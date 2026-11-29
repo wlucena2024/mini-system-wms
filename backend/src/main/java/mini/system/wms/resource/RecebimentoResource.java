@@ -62,7 +62,7 @@ public class RecebimentoResource {
     public record ColetorStatus(boolean ativo) {}
 
     public record ConferirItem(
-            @NotNull @Pattern(regexp = "[0-9]{13}", message = "Informe um EAN-13 de 13 dígitos.") String ean13,
+            @NotNull @Pattern(regexp = "[0-9]{1,32}", message = "Informe um código de barras numérico de até 32 dígitos.") String ean13,
             @Min(-1) @Max(1) int variacao) {}
 
     @GET
@@ -84,6 +84,13 @@ public class RecebimentoResource {
     public RecebimentoResponse concluirColetor(@PathParam("id") Long id) {
         exigirColetorAtivo();
         return RecebimentoResponse.from(service.concluirColetor(id));
+    }
+
+    @POST
+    @Path("/{id}/coletor/desfazer/{produtoId}")
+    public RecebimentoResponse desfazerLeitura(@PathParam("id") Long id, @PathParam("produtoId") Long produtoId) {
+        exigirColetorAtivo();
+        return RecebimentoResponse.from(service.desfazerLeitura(id, produtoId));
     }
 
     private void exigirColetorAtivo() {

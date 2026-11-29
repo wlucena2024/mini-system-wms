@@ -47,6 +47,7 @@ export interface ProdutoResponse {
   descricao: string | null
   unidadeMedidaId: number
   unidadeSigla: string
+  embalagens: ProdutoEmbalagemResponse[]
   estoqueMinimo: number | null
   saldoFisico: number
   saldoReservado: number
@@ -61,12 +62,37 @@ export interface ProdutoResponse {
 export interface CadastroProdutoRequest {
   codigo: string
   ean13?: string
+  embalagens?: {
+    unidadeMedidaId: number
+    ean13: string
+    codigoInterno?: boolean
+    fatorConversao: number
+    palete: ComposicaoPalete | null
+  }[]
   nome: string
   descricao?: string
   unidadeMedidaId: number
   estoqueMinimo?: number | null
   /** Opcional: ausente/null mantem o valor atual. */
   valorUnitario?: number | null
+}
+
+export interface ComposicaoPalete {
+  unidadeComponenteId: number
+  lastro: number
+  camadas: number
+  alturaCm: number | null
+}
+
+export interface ProdutoEmbalagemResponse {
+  unidadeMedidaId: number
+  sigla: string
+  ean13: string
+  codigoInterno: boolean
+  quantidadeNaBase: number
+  fatorConversao: number
+  base: boolean
+  palete: ComposicaoPalete | null
 }
 
 // ---------- Recebimentos ----------
@@ -77,6 +103,8 @@ export interface RecebimentoItemResponse {
   produtoNome: string
   ean13: string | null
   quantidadeConferida: number
+  unidadeSigla: string
+  embalagens: ProdutoEmbalagemResponse[]
   quantidade: number
   valorUnitario: number
   valorTotal: number

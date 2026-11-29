@@ -13,6 +13,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 
 import mini.system.wms.entity.enums.StatusRecebimento;
@@ -44,4 +45,8 @@ public class Recebimento {
 
     @OneToMany(mappedBy = "recebimento", cascade = CascadeType.ALL, orphanRemoval = true)
     public List<RecebimentoItem> itens = new ArrayList<>();
+
+    @OneToMany(mappedBy = "recebimento", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id")
+    public List<LeituraRecebimento> leituras = new ArrayList<>();
 }

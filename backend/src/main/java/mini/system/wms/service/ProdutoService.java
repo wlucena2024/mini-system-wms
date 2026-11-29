@@ -2,18 +2,25 @@ package mini.system.wms.service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
 import mini.system.wms.api.dto.cadastroProduto.CadastroProdutoRequest;
+import mini.system.wms.api.dto.cadastroProduto.CadastroProdutoRequest.EmbalagemRequest;
+import mini.system.wms.api.dto.cadastroProduto.ComposicaoPalete;
 import mini.system.wms.entity.Produto;
+import mini.system.wms.entity.ProdutoEmbalagem;
 import mini.system.wms.entity.UnidadeMedida;
 import mini.system.wms.exception.ConflictException;
 import mini.system.wms.exception.BusinessException;
 import mini.system.wms.exception.EntityNotFoundException;
 import mini.system.wms.repository.ProdutoRepository;
+import mini.system.wms.repository.ProdutoEmbalagemRepository;
 import mini.system.wms.repository.UnidadeMedidaRepository;
 
 /**
@@ -30,13 +37,16 @@ public class ProdutoService {
     private final ProdutoRepository repository;
     private final UnidadeMedidaRepository unidadeRepository;
     private final EstrategiaService estrategiaService;
+    private final ProdutoEmbalagemRepository embalagemRepository;
 
     public ProdutoService(ProdutoRepository repository,
                           UnidadeMedidaRepository unidadeRepository,
-                          EstrategiaService estrategiaService) {
+                          EstrategiaService estrategiaService,
+                          ProdutoEmbalagemRepository embalagemRepository) {
         this.repository = repository;
         this.unidadeRepository = unidadeRepository;
         this.estrategiaService = estrategiaService;
+        this.embalagemRepository = embalagemRepository;
     }
 
     /**
@@ -66,7 +76,6 @@ public class ProdutoService {
 
         Produto entity = new Produto();
         entity.codigo = request.codigo();
-        entity.ean13 = validarEan13(request.ean13(), null);
         entity.nome = request.nome();
         entity.descricao = request.descricao();
         entity.unidadeMedida = unidade;
@@ -75,13 +84,17 @@ public class ProdutoService {
         entity.saldoFisico = 0;
         entity.saldoReservado = 0;
         entity.ativo = true;
+        salvarEmbalagens(entity, request, null, null);
         repository.persist(entity);
         return entity;
     }
 
     @Transactional
     public Produto atualizar(Long id, CadastroProdutoRequest request) {
-        Produto entity = get(id);
+        Produto entity = repository.findByIdForUpdate(id);
+        if (entity == null) throw new EntityNotFoundException("Produto não encontrado: " + id);
+        Long baseAnterior = entity.unidadeMedida.id;
+        String eanAnterior = entity.ean13Base();
         if (!entity.codigo.equals(request.codigo())) {
             repository.findByCodigo(request.codigo()).ifPresent(p -> {
                 throw new ConflictException("Já existe um produto com o código " + request.codigo());
@@ -90,14 +103,12 @@ public class ProdutoService {
         UnidadeMedida unidade = resolverUnidade(request.unidadeMedidaId());
 
         entity.codigo = request.codigo();
-        if (request.ean13() != null) {
-            entity.ean13 = validarEan13(request.ean13(), entity.id);
-        }
         entity.nome = request.nome();
         entity.descricao = request.descricao();
         entity.unidadeMedida = unidade;
         entity.estoqueMinimo = resolverEstoqueMinimo(request.estoqueMinimo());
         entity.valorUnitario = resolverValor(request.valorUnitario(), entity.valorUnitario);
+        salvarEmbalagens(entity, request, baseAnterior, eanAnterior);
         // Saldos nunca são alterados via CRUD (AC-3).
         return entity;
     }
@@ -121,25 +132,114 @@ public class ProdutoService {
         return entity;
     }
 
-    private String validarEan13(String valor, Long produtoId) {
-        if (valor == null || valor.isBlank()) return null;
-        String ean13 = valor.strip();
-        if (!ean13.matches("[0-9]{13}")) {
-            throw new BusinessException("O EAN-13 deve ter 13 dígitos.");
+    private void salvarEmbalagens(Produto produto, CadastroProdutoRequest request,
+            Long baseAnterior, String eanAnterior) {
+        Map<Long, EmbalagemRequest> desejadas = new LinkedHashMap<>();
+        Long base = produto.unidadeMedida.id;
+        String eanBase = request.ean13() == null ? eanAnterior : request.ean13().strip();
+        if (eanBase != null && !eanBase.isEmpty()) {
+            desejadas.put(base, new EmbalagemRequest(base, eanBase, 1, null, false));
         }
-        int soma = 0;
-        for (int i = 0; i < 12; i++) {
-            soma += (ean13.charAt(i) - '0') * (i % 2 == 0 ? 1 : 3);
+
+        Map<Long, EmbalagemRequest> atuais = new LinkedHashMap<>();
+        for (ProdutoEmbalagem embalagem : produto.embalagens) {
+            Long unidade = embalagem.unidadeMedida.id;
+            var atual = new EmbalagemRequest(unidade, embalagem.ean13, embalagem.fatorConversao,
+                    ComposicaoPalete.from(embalagem), embalagem.codigoInterno);
+            atuais.put(unidade, atual);
+            if (request.embalagens() == null && !unidade.equals(baseAnterior) && !unidade.equals(base)) {
+                desejadas.put(unidade, atual);
+            }
         }
-        if ((10 - soma % 10) % 10 != ean13.charAt(12) - '0') {
-            throw new BusinessException("O dígito verificador do EAN-13 está incorreto.");
+        if (request.embalagens() != null) {
+            for (var embalagem : request.embalagens()) {
+                Long unidade = embalagem.unidadeMedidaId();
+                if (unidade.equals(base) || desejadas.containsKey(unidade)) {
+                    throw new BusinessException("Cadastre apenas um código de barras por unidade de medida do produto.");
+                }
+                var atual = atuais.get(unidade);
+                Integer fator = embalagem.fatorConversao() != null ? embalagem.fatorConversao()
+                        : atual == null ? null : atual.fatorConversao();
+                if (fator == null || fator <= 0) {
+                    throw new BusinessException("Informe quantas unidades-base compõem cada embalagem.");
+                }
+                ComposicaoPalete palete = embalagem.palete();
+                if (palete != null && palete.alturaCm() != null) {
+                    palete = new ComposicaoPalete(palete.unidadeComponenteId(), palete.lastro(), palete.camadas(),
+                            palete.alturaCm().stripTrailingZeros());
+                } else if (palete == null && embalagem.fatorConversao() == null && atual != null) {
+                    palete = atual.palete();
+                }
+                String codigo = embalagem.ean13().strip();
+                boolean interno = embalagem.codigoInterno() != null ? embalagem.codigoInterno()
+                        : atual != null && codigo.equals(atual.ean13()) && atual.codigoInterno();
+                desejadas.put(unidade, new EmbalagemRequest(unidade, codigo, fator, palete, interno));
+            }
         }
-        repository.find("ean13", ean13).firstResultOptional()
-                .filter(produto -> !produto.id.equals(produtoId))
-                .ifPresent(produto -> {
-                    throw new ConflictException("Este EAN-13 já está cadastrado nesta unidade.");
+        boolean mesmasEmbalagens = desejadas.equals(atuais);
+        if (mesmasEmbalagens && base.equals(baseAnterior)) return;
+
+        var codigos = new HashSet<String>();
+        var novas = desejadas.values().stream().map(config -> {
+            String ean = config.ean13();
+            validarCodigoBarras(ean, config.codigoInterno(), produto.id);
+            if (!codigos.add(ean)) throw new ConflictException("Cada embalagem precisa de um código de barras diferente.");
+            ProdutoEmbalagem embalagem = new ProdutoEmbalagem();
+            embalagem.produto = produto;
+            embalagem.unidadeMedida = resolverUnidade(config.unidadeMedidaId());
+            embalagem.ean13 = ean;
+            embalagem.codigoInterno = config.codigoInterno();
+            embalagem.fatorConversao = config.fatorConversao();
+            ComposicaoPalete palete = config.palete();
+            if (palete != null) {
+                var componente = desejadas.get(palete.unidadeComponenteId());
+                if (!base.equals(palete.unidadeComponenteId()) && (componente == null || componente.palete() != null)) {
+                    throw new BusinessException("Selecione uma unidade ou caixa do produto para compor o palete.");
+                }
+                embalagem.unidadeComponenteId = palete.unidadeComponenteId();
+                embalagem.lastro = palete.lastro();
+                embalagem.camadas = palete.camadas();
+                embalagem.alturaCm = palete.alturaCm();
+            }
+            return embalagem;
+        }).toList();
+
+        if (mesmasEmbalagens) return;
+        if (!produto.embalagens.isEmpty()) {
+            produto.embalagens.clear();
+            embalagemRepository.flush();
+        }
+        produto.embalagens.addAll(novas);
+    }
+
+    private void validarCodigoBarras(String codigo, boolean interno, Long produtoId) {
+        if (!codigo.matches("[0-9]{1,32}")) {
+            throw new BusinessException("Informe um código de barras com até 32 dígitos, somente números.");
+        }
+        if (!interno) validarGtin(codigo);
+        embalagemRepository.find("ean13", codigo).firstResultOptional()
+                .filter(embalagem -> !embalagem.produto.id.equals(produtoId))
+                .ifPresent(embalagem -> {
+                    throw new ConflictException("Este código de barras já está cadastrado nesta unidade.");
                 });
-        return ean13;
+    }
+
+    private void validarGtin(String codigo) {
+        int tamanho = codigo.length();
+        if (tamanho != 8 && tamanho != 12 && tamanho != 13 && tamanho != 14) {
+            throw new BusinessException("O GTIN " + codigo + " deve ter 8, 12, 13 ou 14 dígitos.");
+        }
+        int peso = 3;
+        int soma = 0;
+        for (int i = tamanho - 2; i >= 0; i--) {
+            soma += (codigo.charAt(i) - '0') * peso;
+            peso = 4 - peso;
+        }
+        int esperado = (10 - soma % 10) % 10;
+        if (esperado != codigo.charAt(tamanho - 1) - '0') {
+            throw new BusinessException("Dígito verificador do GTIN " + codigo + " incorreto. "
+                    + "Para os dígitos informados, o verificador esperado é " + esperado + ". Confira a etiqueta.");
+        }
     }
 
     private UnidadeMedida resolverUnidade(Long unidadeMedidaId) {

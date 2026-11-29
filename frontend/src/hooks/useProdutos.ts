@@ -35,6 +35,7 @@ export function useAtualizarProduto() {
       atualizarProduto(params.id, params.body),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: PRODUTOS_KEY })
+      queryClient.invalidateQueries({ queryKey: ['recebimentos'] })
     },
   })
 }

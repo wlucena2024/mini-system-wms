@@ -45,3 +45,7 @@ export function conferirItem(id: number, ean13: string, variacao: 1 | -1) {
 export function concluirColetor(id: number) {
   return post<RecebimentoResponse>(`${BASE}/${id}/coletor/concluir`)
 }
+
+export function desfazerLeitura(id: number, produtoId: number) {
+  return post<RecebimentoResponse>(`${BASE}/${id}/coletor/desfazer/${produtoId}`)
+}

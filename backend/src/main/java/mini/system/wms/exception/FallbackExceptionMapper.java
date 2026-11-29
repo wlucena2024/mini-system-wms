@@ -54,7 +54,8 @@ public class FallbackExceptionMapper implements ExceptionMapper<Throwable> {
             if (cause instanceof org.hibernate.exception.ConstraintViolationException violation) {
                 String restricao = violation.getConstraintName();
                 String mensagem = "uq_produto_unidade_ean13".equals(restricao)
-                        ? "Este EAN-13 já está cadastrado nesta unidade."
+                        || "uq_produto_embalagem_unidade_ean".equals(restricao)
+                        ? "Este código de barras já está cadastrado nesta unidade."
                         : "uq_recebimento_unidade_nota".equals(restricao)
                             ? "Já existe um recebimento para esta nota fiscal e fornecedor." : null;
                 if (mensagem != null) {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
-import { conferirItem, concluirColetor } from '../api/recebimentos'
+import { conferirItem, concluirColetor, desfazerLeitura } from '../api/recebimentos'
 import type { RecebimentoResponse } from '../api/types'
 import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
@@ -103,13 +103,13 @@ function Coletor() {
     event.preventDefault()
     if (!nota || ocupado.current) return
     const codigo = ean13.trim()
-    if (!/^[0-9]{13}$/.test(codigo)) {
-      setErro('Leia ou digite os 13 dígitos do EAN-13.')
+    if (!/^[0-9]{1,32}$/.test(codigo)) {
+      setErro('Leia ou digite um código de barras numérico de até 32 dígitos.')
       input.current?.focus()
       return
     }
     setEan13('')
-    void operar(() => conferirItem(nota.id, codigo, 1), 'Uma unidade conferida.')
+    void operar(() => conferirItem(nota.id, codigo, 1), 'Leitura registrada.')
   }
 
   if (query.isLoading) return <Spinner label="Carregando notas fiscais..." />
@@ -146,7 +146,7 @@ function Coletor() {
             </div>
             <form className="filters" onSubmit={registrar}>
               <div className="field">
-                <label className="field__label" htmlFor="coletor-ean">Ler EAN-13</label>
+                <label className="field__label" htmlFor="coletor-ean">Ler código de barras</label>
                 <input ref={input} id="coletor-ean" className="field__input" inputMode="numeric" autoComplete="off"
                     aria-describedby="coletor-instrucao coletor-erro" aria-invalid={Boolean(erro)} readOnly={pendente}
                     value={ean13} onChange={(event) => setEan13(event.target.value)} />
@@ -166,7 +166,7 @@ function Coletor() {
           <TablePanel title="Produtos da nota fiscal" count={produtos.length}>
             <table className="table">
               <thead><tr>
-                <th scope="col">Produto</th><th scope="col">EAN-13</th>
+                <th scope="col">Produto</th><th scope="col">Unidades e códigos de barras</th>
                 <th scope="col" className="table__num">Previsto</th>
                 <th scope="col" className="table__num">Conferido</th>
                 <th scope="col" className="table__actions-col">Ações</th>
@@ -175,17 +175,21 @@ function Coletor() {
                 {produtos.map((item) => (
                   <tr key={item.produtoId}>
                     <td><strong>{item.produtoNome}</strong><br />{item.produtoCodigo}</td>
-                    <td>{item.ean13 || 'Sem EAN-13'}</td>
-                    <td className="table__num">{item.quantidade}</td>
-                    <td className="table__num">{item.quantidadeConferida}</td>
+                    <td>
+                      {item.embalagens.length ? item.embalagens.map((embalagem) => (
+                        <div key={embalagem.unidadeMedidaId}>
+                          <strong>{embalagem.sigla}</strong> {embalagem.ean13}
+                          {' · '}{embalagem.quantidadeNaBase} {item.unidadeSigla} por leitura
+                        </div>
+                      )) : 'Sem código de barras'}
+                    </td>
+                    <td className="table__num">{item.quantidade} {item.unidadeSigla}</td>
+                    <td className="table__num">{item.quantidadeConferida} {item.unidadeSigla}</td>
                     <td className="table__actions">
-                      {item.ean13 && (
+                      {item.quantidadeConferida > 0 && (
                         <button type="button" className="icon-btn" disabled={pendente || !item.quantidadeConferida}
                             title="Desfazer uma leitura" aria-label={'Desfazer leitura de ' + item.produtoNome}
-                            onClick={() => {
-                              const codigo = item.ean13
-                              if (codigo) void operar(() => conferirItem(nota.id, codigo, -1), 'Uma leitura desfeita.')
-                            }}>
+                            onClick={() => { void operar(() => desfazerLeitura(nota.id, item.produtoId), 'Última leitura desfeita.') }}>
                           <Minus size={16} aria-hidden="true" />
                         </button>
                       )}
@@ -196,8 +200,8 @@ function Coletor() {
             </table>
           </TablePanel>
           <div className="coletor-acoes">
-            {produtos.some((item) => !item.ean13) && (
-              <p className="field__hint">Cadastre o EAN-13 dos produtos sem código de barras antes de concluir no coletor.</p>
+            {produtos.some((item) => !item.embalagens.length) && (
+              <p className="field__hint">Cadastre os códigos de barras dos produtos antes de concluir no coletor.</p>
             )}
             <Button variant="primary" disabled={pendente || previsto === 0 || conferido !== previsto}
                 iconLeft={<Check size={16} aria-hidden="true" />}

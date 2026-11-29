@@ -1,7 +1,7 @@
 import { TablePanel } from '../components/TablePanel'
 import { PageHeader } from '../components/PageHeader'
 import { Package, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useAbrirCadastroPeloMenu } from '../hooks/useAbrirCadastroPeloMenu'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
@@ -12,6 +12,8 @@ import { EmptyState } from '../components/EmptyState'
 import { ErrorState } from '../components/ErrorState'
 import { FieldError } from '../components/FieldError'
 import { Modal } from '../components/Modal'
+import { codigoDaEmbalagem, preencherGtin14Pendentes, ProdutoEmbalagensFields } from '../components/ProdutoEmbalagensFields'
+import type { EmbalagemForm, UnidadeEmbalagem } from '../components/ProdutoEmbalagensFields'
 import { Spinner } from '../components/Spinner'
 import { StatusBadge } from '../components/StatusBadge'
 import {
@@ -28,6 +30,7 @@ import { formatarMoeda, paraNumero } from '../utils/moeda'
 interface FormState {
   codigo: string
   ean13: string
+  embalagens: EmbalagemForm[]
   nome: string
   descricao: string
   unidadeMedidaId: string
@@ -38,12 +41,16 @@ interface FormState {
 const EMPTY_FORM: FormState = {
   codigo: '',
   ean13: '',
+  embalagens: [],
   nome: '',
   descricao: '',
   unidadeMedidaId: '',
   estoqueMinimo: '',
   valorUnitario: '',
 }
+
+const FORMATO_GTIN = /^(?:[0-9]{8}|[0-9]{12,14})$/
+const FORMATO_CODIGO_INTERNO = /^[0-9]{1,32}$/
 
 // Filtro ativo/inativo da listagem. '' = todos.
 type FiltroAtivo = '' | 'true' | 'false'
@@ -93,6 +100,8 @@ export function ProdutosPage() {
   const reativar = useReativarProduto()
 
   const [modalOpen, setModalOpen] = useState(false)
+  const [secao, setSecao] = useState<'dados' | 'embalagens'>('dados')
+  const proximaEmbalagem = useRef(0)
   const [editing, setEditing] = useState<ProdutoResponse | null>(null)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
@@ -100,10 +109,28 @@ export function ProdutosPage() {
   const [toReactivate, setToReactivate] = useState<ProdutoResponse | null>(null)
 
   const saving = criar.isPending || atualizar.isPending
-  const unidadesAtivas = unidadesQuery.data ?? []
+  const unidadesDisponiveis = new Map<number, UnidadeEmbalagem>(
+    (unidadesQuery.data ?? []).map((unidade) => [unidade.id, unidade]),
+  )
+  if (editing && !unidadesDisponiveis.has(editing.unidadeMedidaId)) {
+    unidadesDisponiveis.set(editing.unidadeMedidaId, {
+      id: editing.unidadeMedidaId, sigla: editing.unidadeSigla,
+      descricao: null,
+    })
+  }
+  for (const embalagem of editing?.embalagens ?? []) {
+    if (!unidadesDisponiveis.has(embalagem.unidadeMedidaId)) {
+      unidadesDisponiveis.set(embalagem.unidadeMedidaId, {
+        id: embalagem.unidadeMedidaId, sigla: embalagem.sigla,
+        descricao: null,
+      })
+    }
+  }
+  const unidades = [...unidadesDisponiveis.values()]
 
   function openCreate() {
     setEditing(null)
+    setSecao('dados')
     setForm(EMPTY_FORM)
     setFieldErrors({})
     setModalOpen(true)
@@ -113,9 +140,24 @@ export function ProdutosPage() {
 
   function openEdit(produto: ProdutoResponse) {
     setEditing(produto)
+    setSecao('dados')
     setForm({
       codigo: produto.codigo,
       ean13: produto.ean13 ?? '',
+      embalagens: produto.embalagens.filter((embalagem) => !embalagem.base).map((embalagem) => ({
+        chave: proximaEmbalagem.current++,
+        ean13: embalagem.ean13,
+        indicadorGtin14: null,
+        codigoInterno: embalagem.codigoInterno ?? false,
+        unidadeMedidaId: String(embalagem.unidadeMedidaId),
+        fatorConversao: String(embalagem.fatorConversao),
+        palete: embalagem.palete ? {
+          unidadeComponenteId: String(embalagem.palete.unidadeComponenteId),
+          lastro: String(embalagem.palete.lastro),
+          camadas: String(embalagem.palete.camadas),
+          alturaCm: embalagem.palete.alturaCm === null ? '' : String(embalagem.palete.alturaCm),
+        } : null,
+      })),
       nome: produto.nome,
       descricao: produto.descricao ?? '',
       unidadeMedidaId: String(produto.unidadeMedidaId),
@@ -135,7 +177,10 @@ export function ProdutosPage() {
   function handleApiError(err: unknown, fallback: string) {
     if (err instanceof ApiError) {
       if (err.status === 422 && err.violations.length > 0) {
-        setFieldErrors(violationsToMap(err.violations))
+        const erros = violationsToMap(err.violations)
+        const erroEmbalagem = Object.entries(erros).find(([campo]) => campo.startsWith('embalagens'))?.[1]
+        setFieldErrors({ ...erros, embalagens: erroEmbalagem ?? erros.ean13 })
+        setSecao(erroEmbalagem || erros.ean13 ? 'embalagens' : 'dados')
         return
       }
       showToast(err.message, 'error')
@@ -150,13 +195,57 @@ export function ProdutosPage() {
 
     const estoqueMinimoTrim = form.estoqueMinimo.trim()
     const ean13 = form.ean13.trim()
-    if (ean13 && !/^[0-9]{13}$/.test(ean13)) {
-      setFieldErrors({ ean13: 'Informe os 13 dígitos do código de barras.' })
+    if (!form.unidadeMedidaId) {
+      setFieldErrors({ unidadeMedidaId: 'Selecione a unidade-base do produto.' })
+      setSecao('dados')
+      return
+    }
+    if (ean13 && !FORMATO_GTIN.test(ean13)) {
+      setFieldErrors({ ean13: 'Informe um GTIN de 8, 12, 13 ou 14 dígitos.' })
+      setSecao('embalagens')
+      return
+    }
+    const embalagens = form.embalagens.map((linha) => ({
+      unidadeMedidaId: Number(linha.unidadeMedidaId),
+      ean13: codigoDaEmbalagem(linha, ean13).trim(),
+      codigoInterno: linha.codigoInterno,
+      fatorConversao: Number(linha.fatorConversao),
+      palete: linha.palete ? {
+        unidadeComponenteId: Number(linha.palete.unidadeComponenteId),
+        lastro: Number(linha.palete.lastro),
+        camadas: Number(linha.palete.camadas),
+        alturaCm: paraNumero(linha.palete.alturaCm),
+      } : null,
+    }))
+    const embalagemInvalida = embalagens.find((linha) => !linha.unidadeMedidaId
+        || !(linha.codigoInterno ? FORMATO_CODIGO_INTERNO : FORMATO_GTIN).test(linha.ean13))
+    if (embalagemInvalida) {
+      let mensagem = 'Selecione a unidade de medida de cada embalagem.'
+      if (embalagemInvalida.unidadeMedidaId) {
+        mensagem = embalagemInvalida.codigoInterno
+          ? 'Informe um código interno numérico de até 32 dígitos.'
+          : 'Informe um GTIN de 8, 12, 13 ou 14 dígitos. Para uma etiqueta interna, marque Código interno.'
+      }
+      setFieldErrors({ embalagens: mensagem })
+      setSecao('embalagens')
+      return
+    }
+    const inteiroPositivo = (valor: number) => Number.isInteger(valor) && valor > 0 && valor <= 2147483647
+    if (embalagens.some((linha) => !inteiroPositivo(linha.fatorConversao))) {
+      setFieldErrors({ embalagens: 'Informe a quantidade inteira de unidades-base em cada embalagem.' })
+      setSecao('embalagens')
+      return
+    }
+    if (embalagens.some(({ palete }) => palete &&
+        (!palete.unidadeComponenteId || !inteiroPositivo(palete.lastro) || !inteiroPositivo(palete.camadas)))) {
+      setFieldErrors({ embalagens: 'Informe a unidade que compõe o palete, o lastro e o número de camadas.' })
+      setSecao('embalagens')
       return
     }
     const body: CadastroProdutoRequest = {
       codigo: form.codigo.trim(),
       ean13,
+      embalagens,
       nome: form.nome.trim(),
       descricao: form.descricao.trim() ? form.descricao.trim() : undefined,
       unidadeMedidaId: Number(form.unidadeMedidaId),
@@ -282,7 +371,7 @@ export function ProdutosPage() {
                 <tr>
                   <th>Codigo</th>
                   <th>Nome</th>
-                  <th>EAN-13</th>
+                  <th>GTIN</th>
                   <th>Unid.</th>
                   <th className="table__num">Fisico</th>
                   <th className="table__num">Reservado</th>
@@ -389,6 +478,13 @@ export function ProdutosPage() {
             }
         >
           <form id="produto-form" className="form form--grid" onSubmit={handleSubmit} noValidate>
+            <div className="field--wide produto-form__secoes" role="group" aria-label="Seções do cadastro">
+              <Button variant={secao === 'dados' ? 'primary' : 'secondary'} aria-pressed={secao === 'dados'}
+                  onClick={() => setSecao('dados')}>Dados gerais</Button>
+              <Button variant={secao === 'embalagens' ? 'primary' : 'secondary'} aria-pressed={secao === 'embalagens'}
+                  onClick={() => setSecao('embalagens')}>Unidades e EANs</Button>
+            </div>
+            {secao === 'dados' ? <>
             <div className="field">
               <label className="field__label" htmlFor="produto-codigo">
                 Código *
@@ -424,16 +520,6 @@ export function ProdutosPage() {
             </div>
 
             <div className="field">
-              <label className="field__label" htmlFor="produto-ean13">EAN-13</label>
-              <input id="produto-ean13" className="field__input" inputMode="numeric"
-                  value={form.ean13} aria-invalid={Boolean(fieldErrors.ean13)}
-                  aria-describedby="produto-ean13-hint produto-ean13-error"
-                  onChange={(e) => setForm((f) => ({ ...f, ean13: e.target.value }))} />
-              <p id="produto-ean13-hint" className="field__hint">Código de barras do produto com 13 dígitos.</p>
-              <FieldError id="produto-ean13-error" message={fieldErrors.ean13} />
-            </div>
-
-            <div className="field">
               <label className="field__label" htmlFor="produto-descricao">
                 Descrição
               </label>
@@ -453,7 +539,7 @@ export function ProdutosPage() {
 
             <div className="field">
               <label className="field__label" htmlFor="produto-unidade">
-                Unidade de medida *
+                Unidade-base *
               </label>
               <select
                   id="produto-unidade"
@@ -473,7 +559,7 @@ export function ProdutosPage() {
                       ? 'Carregando unidades...'
                       : 'Selecione uma unidade'}
                 </option>
-                {unidadesAtivas.map((u) => (
+                {unidades.map((u) => (
                     <option key={u.id} value={u.id}>
                       {u.sigla}
                       {u.descricao ? ` - ${u.descricao}` : ''}
@@ -536,6 +622,35 @@ export function ProdutosPage() {
                   message={fieldErrors.valorUnitario}
               />
             </div>
+            </> : (
+              <ProdutoEmbalagensFields
+                  baseId={form.unidadeMedidaId}
+                  eanBase={form.ean13}
+                  unidades={unidades}
+                  embalagens={form.embalagens}
+                  erro={fieldErrors.embalagens ?? fieldErrors.ean13}
+                  onEanBase={(ean13) => setForm((f) => ({
+                    ...f, ean13, embalagens: preencherGtin14Pendentes(f.embalagens, ean13),
+                  }))}
+                  onAdd={() => {
+                    const chave = proximaEmbalagem.current++
+                    setForm((f) => ({
+                      ...f, embalagens: [...f.embalagens, {
+                        chave, unidadeMedidaId: '', ean13: '', indicadorGtin14: null,
+                        codigoInterno: false, fatorConversao: '', palete: null,
+                      }],
+                    }))
+                  }}
+                  onUpdate={(chave, alteracao) => setForm((f) => {
+                    const embalagens = f.embalagens.map((item) => item.chave === chave ? { ...item, ...alteracao } : item)
+                    const preencher = alteracao.unidadeMedidaId !== undefined || alteracao.codigoInterno === false
+                    return { ...f, embalagens: preencher ? preencherGtin14Pendentes(embalagens, f.ean13) : embalagens }
+                  })}
+                  onRemove={(chave) => setForm((f) => ({
+                    ...f, embalagens: f.embalagens.filter((item) => item.chave !== chave),
+                  }))}
+              />
+            )}
           </form>
         </Modal>
 

@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 import mini.system.wms.entity.Recebimento;
+import mini.system.wms.api.dto.cadastroProduto.ProdutoEmbalagemResponse;
 import mini.system.wms.entity.enums.StatusRecebimento;
 
 /**
@@ -31,7 +32,9 @@ public record RecebimentoResponse(
             BigDecimal valorUnitario,
             BigDecimal valorTotal,
             String ean13,
-            int quantidadeConferida) {
+            int quantidadeConferida,
+            String unidadeSigla,
+            List<ProdutoEmbalagemResponse> embalagens) {
     }
 
     public static RecebimentoResponse from(Recebimento entity) {
@@ -46,8 +49,12 @@ public record RecebimentoResponse(
                             item.quantidade,
                             valor,
                             valor.multiply(BigDecimal.valueOf(item.quantidade)),
-                            item.produto != null ? item.produto.ean13 : null,
-                            item.quantidadeConferida);
+                            item.produto != null ? item.produto.ean13Base() : null,
+                            item.quantidadeConferida,
+                            item.produto != null ? item.produto.unidadeMedida.sigla : null,
+                            item.produto != null
+                                    ? item.produto.embalagens.stream().map(ProdutoEmbalagemResponse::from).toList()
+                                    : List.of());
                 })
                 .toList();
         BigDecimal total = itens.stream()

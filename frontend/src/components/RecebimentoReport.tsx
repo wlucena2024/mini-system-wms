@@ -41,7 +41,7 @@ export function RecebimentoReport({ recebimento, onClose }: RecebimentoReportPro
               <tr key={item.id}>
                 <td>{item.produtoCodigo}</td>
                 <td>{item.produtoNome}</td>
-                <td className="table__num">{item.quantidade}</td>
+                <td className="table__num">{item.quantidade} {item.unidadeSigla}</td>
                 <td className="table__num">{formatarMoeda(item.valorUnitario)}</td>
                 <td className="table__num">{formatarMoeda(item.valorTotal)}</td>
               </tr>

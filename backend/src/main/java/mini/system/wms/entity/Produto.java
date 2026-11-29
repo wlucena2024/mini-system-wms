@@ -1,7 +1,10 @@
 package mini.system.wms.entity;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -9,6 +12,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 
 /**
@@ -28,9 +33,6 @@ public class Produto {
 
     @Column(nullable = false)
     public String codigo;
-
-    @Column(length = 13)
-    public String ean13;
 
     @Column(nullable = false)
     public String nome;
@@ -61,4 +63,15 @@ public class Produto {
 
     @Column(nullable = false)
     public boolean ativo = true;
+
+    @OneToMany(mappedBy = "produto", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id")
+    public List<ProdutoEmbalagem> embalagens = new ArrayList<>();
+
+    public String ean13Base() {
+        return embalagens.stream()
+                .filter(embalagem -> embalagem.unidadeMedida.id.equals(unidadeMedida.id))
+                .map(embalagem -> embalagem.ean13)
+                .findFirst().orElse(null);
+    }
 }

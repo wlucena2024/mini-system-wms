@@ -33,6 +33,8 @@ export function useAtualizarUnidade() {
       atualizarUnidade(params.id, params.body),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: UNIDADES_KEY })
+      queryClient.invalidateQueries({ queryKey: ['produtos'] })
+      queryClient.invalidateQueries({ queryKey: ['recebimentos'] })
     },
   })
 }

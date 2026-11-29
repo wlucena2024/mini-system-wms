@@ -3,6 +3,7 @@ package mini.system.wms.api.dto.cadastroProduto;
 import mini.system.wms.entity.Produto;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 /**
  * Representação de resposta de um produto. {@code saldoDisponivel} é calculado
@@ -23,7 +24,8 @@ public record ProdutoResponse(
         BigDecimal valorUnitario,
         BigDecimal valorEstoque,
         boolean ativo,
-        String ean13) {
+        String ean13,
+        List<ProdutoEmbalagemResponse> embalagens) {
 
     public static ProdutoResponse from(Produto entity) {
         BigDecimal valor = entity.valorUnitario != null ? entity.valorUnitario : BigDecimal.ZERO;
@@ -43,6 +45,7 @@ public record ProdutoResponse(
                 valor,
                 valor.multiply(BigDecimal.valueOf(entity.saldoFisico)),
                 entity.ativo,
-                entity.ean13);
+                entity.ean13Base(),
+                entity.embalagens.stream().map(ProdutoEmbalagemResponse::from).toList());
     }
 }

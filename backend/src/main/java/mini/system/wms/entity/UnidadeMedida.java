@@ -26,4 +26,5 @@ public class UnidadeMedida {
 
     @Column(nullable = false)
     public boolean ativo = true;
+
 }

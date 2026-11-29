@@ -467,6 +467,7 @@ export function RecebimentosPage() {
 
             <fieldset className="items-fieldset">
               <legend className="field__label">Itens *</legend>
+              <p className="field__hint">Informe a quantidade e o valor unitário na unidade-base do produto.</p>
               <div className="item-columns" aria-hidden="true">
                 <span>Produto</span>
                 <span>Quantidade</span>

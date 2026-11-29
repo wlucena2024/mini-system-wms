@@ -17,11 +17,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.quarkus.test.TestTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import mini.system.wms.api.dto.auth.LoginRequest;
 import mini.system.wms.api.dto.cadastroProduto.CadastroProdutoRequest;
+import mini.system.wms.api.dto.cadastroProduto.CadastroProdutoRequest.EmbalagemRequest;
+import mini.system.wms.api.dto.cadastroProduto.ComposicaoPalete;
+import mini.system.wms.api.dto.cadastroProduto.ProdutoResponse;
+import mini.system.wms.api.dto.cadastroUnidade.CadastroUnidadeRequest;
 import mini.system.wms.api.dto.expedicao.CadastroExpedicaoRequest;
 import mini.system.wms.api.dto.expedicao.EdicaoExpedicaoRequest;
 import mini.system.wms.api.dto.pedido.CadastroPedidoRequest;
@@ -55,13 +60,16 @@ class ReaberturaServiceTest {
     @Inject AuthService auth;
     @Inject SenhaService senhas;
     @Inject ProdutoService produtos;
+    @Inject UnidadeMedidaService unidades;
 
     @Test
     @TestTransaction
     void coletorAgrupaPelaNotaEConferenciaNaoMudaEstoqueAteConfirmar() {
         definirUnidade(novaUnidade());
         Produto produto = novoProduto();
-        produto.ean13 = "0123456789012";
+        String ean = "0123456789012";
+        produtos.atualizar(produto.id, new CadastroProdutoRequest(
+                produto.codigo, produto.nome, null, produto.unidadeMedida.id, 0, null, ean, null));
         estrategias.getRecebimento().autoConfirmar = true;
         estrategias.getRecebimento().coletorAtivo = true;
         var item = new CadastroRecebimentoRequest.ItemRequest(produto.id, 1, BigDecimal.TEN);
@@ -70,14 +78,14 @@ class ReaberturaServiceTest {
         assertEquals(StatusRecebimento.RASCUNHO, nota.status);
         assertEquals("S1/45", nota.notaFiscal);
 
-        recebimentos.conferir(nota.id, produto.ean13, 1);
+        recebimentos.conferir(nota.id, ean, 1);
         renovarContexto();
         assertEquals(1, conferidas(nota.id));
         assertSaldos(produto.id, 0, 0);
-        recebimentos.conferir(nota.id, produto.ean13, -1);
+        recebimentos.conferir(nota.id, ean, -1);
         assertEquals(0, conferidas(nota.id));
-        recebimentos.conferir(nota.id, produto.ean13, 1);
-        recebimentos.conferir(nota.id, produto.ean13, 1);
+        recebimentos.conferir(nota.id, ean, 1);
+        recebimentos.conferir(nota.id, ean, 1);
         assertEquals(2, conferidas(nota.id));
         assertEquals(StatusRecebimento.CONFIRMADO, recebimentos.concluirColetor(nota.id).status);
         renovarContexto();
@@ -96,20 +104,112 @@ class ReaberturaServiceTest {
         Produto amostra = novoProduto();
         Long medida = amostra.unidadeMedida.id;
         String ean = "0123456789012";
-        Produto primeiro = produtos.criar(new CadastroProdutoRequest("EAN-A", "Caixa", null, medida, 0, null, ean));
+        Produto primeiro = produtos.criar(new CadastroProdutoRequest("EAN-A", "Caixa", null, medida, 0, null, ean, null));
         renovarContexto();
-        assertEquals(ean, produtos.get(primeiro.id).ean13);
+        assertEquals(ean, produtos.get(primeiro.id).ean13Base());
         assertThrows(ConflictException.class, () -> produtos.criar(
-                new CadastroProdutoRequest("EAN-B", "Caixa 2", null, medida, 0, null, ean)));
+                new CadastroProdutoRequest("EAN-B", "Caixa 2", null, medida, 0, null, ean, null)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0123456789013", "20908016675997"})
+    @TestTransaction
+    void gtinRejeitaDigitoVerificadorIncorreto(String gtin) {
+        definirUnidade(novaUnidade());
+        Long medida = novoProduto().unidadeMedida.id;
+        assertThrows(BusinessException.class, () -> produtos.criar(
+                new CadastroProdutoRequest("EAN-INVALIDO", "Caixa", null, medida, 0, null, gtin, null)));
     }
 
     @Test
     @TestTransaction
-    void ean13RejeitaDigitoVerificadorIncorreto() {
+    void embalagemSomaNasLinhasDaNotaEDesfazFatorOriginal() {
         definirUnidade(novaUnidade());
-        Long medida = novoProduto().unidadeMedida.id;
-        assertThrows(BusinessException.class, () -> produtos.criar(
-                new CadastroProdutoRequest("EAN-INVALIDO", "Caixa", null, medida, 0, null, "0123456789013")));
+        var un = unidades.criar(new CadastroUnidadeRequest("UN", "Unidade", true));
+        var cx = unidades.criar(new CadastroUnidadeRequest("CX", "Caixa", true));
+        var pp = unidades.criar(new CadastroUnidadeRequest("PP", "Palete", true));
+        String eanPalete = "4006381333931";
+        var composicao = new ComposicaoPalete(cx.id, 5, 4, BigDecimal.valueOf(160));
+        var caixa = new EmbalagemRequest(cx.id, "5901234123457", 35, null, false);
+        Produto produto = produtos.criar(new CadastroProdutoRequest("CONV", "Produto", null,
+                un.id, 0, null, "0123456789012", List.of(
+                        caixa, new EmbalagemRequest(pp.id, eanPalete, 700, composicao, false))));
+        Long notaId = recebimentos.criar(new CadastroRecebimentoRequest("Teste", null, List.of(
+                new CadastroRecebimentoRequest.ItemRequest(produto.id, 300, BigDecimal.ONE),
+                new CadastroRecebimentoRequest.ItemRequest(produto.id, 400, BigDecimal.ONE)), "700")).id;
+        renovarContexto();
+
+        recebimentos.conferir(notaId, eanPalete, 1);
+        renovarContexto();
+        assertEquals(700, conferidas(notaId));
+        assertSaldos(produto.id, 0, 0);
+        produtos.atualizar(produto.id, new CadastroProdutoRequest("CONV", "Produto", null,
+                un.id, 0, null, null, List.of(caixa, new EmbalagemRequest(pp.id, eanPalete, 500, composicao, false))));
+        renovarContexto();
+        var palete = ProdutoResponse.from(produtos.get(produto.id)).embalagens().stream()
+                .filter(embalagem -> pp.id.equals(embalagem.unidadeMedidaId())).findFirst().orElseThrow();
+        assertEquals(500, palete.fatorConversao());
+        assertEquals(composicao.lastro(), palete.palete().lastro());
+        assertEquals(composicao.camadas(), palete.palete().camadas());
+        assertEquals(0, composicao.alturaCm().compareTo(palete.palete().alturaCm()));
+        recebimentos.desfazerLeitura(notaId, produto.id);
+        renovarContexto();
+        assertEquals(0, conferidas(notaId));
+
+        produtos.atualizar(produto.id, new CadastroProdutoRequest("CONV", "Produto", null,
+                un.id, 0, null, null, List.of(caixa, new EmbalagemRequest(pp.id, eanPalete, 700, composicao, false))));
+        recebimentos.conferir(notaId, eanPalete, 1);
+        recebimentos.concluirColetor(notaId);
+        renovarContexto();
+        assertSaldos(produto.id, 700, 0);
+    }
+
+    @Test
+    @TestTransaction
+    void mesmaUnidadeCaixaUsaFatoresDiferentesPorProduto() {
+        definirUnidade(novaUnidade());
+        var un = unidades.criar(new CadastroUnidadeRequest("UN", "Unidade", true));
+        var cx = unidades.criar(new CadastroUnidadeRequest("CX", "Caixa", true));
+        String eanA = "0123456789012";
+        String eanB = "5901234123457";
+        Produto produtoA = produtos.criar(new CadastroProdutoRequest("A", "Produto A", null,
+                un.id, 0, null, null, List.of(new EmbalagemRequest(cx.id, eanA, 48, null, false))));
+        Produto produtoB = produtos.criar(new CadastroProdutoRequest("B", "Produto B", null,
+                un.id, 0, null, null, List.of(new EmbalagemRequest(cx.id, eanB, 12, null, false))));
+        Long nota = recebimentos.criar(new CadastroRecebimentoRequest("Teste", null, List.of(
+                new CadastroRecebimentoRequest.ItemRequest(produtoA.id, 48, BigDecimal.ONE),
+                new CadastroRecebimentoRequest.ItemRequest(produtoB.id, 12, BigDecimal.ONE)), "48-12")).id;
+        renovarContexto();
+        recebimentos.conferir(nota, eanA, 1);
+        recebimentos.conferir(nota, eanB, 1);
+        recebimentos.concluirColetor(nota);
+        renovarContexto();
+        assertSaldos(produtoA.id, 48, 0);
+        assertSaldos(produtoB.id, 12, 0);
+    }
+
+    @Test
+    @TestTransaction
+    void coletorLeGtin14ECodigoInternoDe15Digitos() {
+        definirUnidade(novaUnidade());
+        var un = unidades.criar(new CadastroUnidadeRequest("UN", "Unidade", true));
+        var cx = unidades.criar(new CadastroUnidadeRequest("CX", "Caixa", true));
+        var pp = unidades.criar(new CadastroUnidadeRequest("PP", "Palete", true));
+        String codigoCx = "177908016675997";
+        String gtinPp = "20908016675998";
+        Produto produto = produtos.criar(new CadastroProdutoRequest("CODIGO", "Produto", null, un.id, 0,
+                null, "7908016675997", List.of(
+                        new EmbalagemRequest(cx.id, codigoCx, 48, null, true),
+                        new EmbalagemRequest(pp.id, gtinPp, 960, null, false))));
+        Long notaId = recebimentos.criar(nota(produto.id, 1008, "CODIGOS")).id;
+        renovarContexto();
+
+        recebimentos.conferir(notaId, codigoCx, 1);
+        recebimentos.conferir(notaId, gtinPp, 1);
+        assertEquals(1008, conferidas(notaId));
+        recebimentos.concluirColetor(notaId);
+        renovarContexto();
+        assertSaldos(produto.id, 1008, 0);
     }
 
     private int conferidas(Long id) {
@@ -257,8 +357,12 @@ class ReaberturaServiceTest {
     }
 
     private CadastroRecebimentoRequest nota(Long produtoId, int quantidade) {
+        return nota(produtoId, quantidade, null);
+    }
+
+    private CadastroRecebimentoRequest nota(Long produtoId, int quantidade, String notaFiscal) {
         return new CadastroRecebimentoRequest("Fornecedor de teste", null,
-                List.of(new CadastroRecebimentoRequest.ItemRequest(produtoId, quantidade, BigDecimal.TEN)), null);
+                List.of(new CadastroRecebimentoRequest.ItemRequest(produtoId, quantidade, BigDecimal.TEN)), notaFiscal);
     }
 
     private void renovarContexto() {

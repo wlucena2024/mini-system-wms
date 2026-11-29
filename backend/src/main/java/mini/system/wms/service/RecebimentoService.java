@@ -12,6 +12,8 @@ import jakarta.transaction.Transactional;
 
 import mini.system.wms.api.dto.recebimento.CadastroRecebimentoRequest;
 import mini.system.wms.entity.Produto;
+import mini.system.wms.entity.ProdutoEmbalagem;
+import mini.system.wms.entity.LeituraRecebimento;
 import mini.system.wms.entity.Recebimento;
 import mini.system.wms.entity.RecebimentoItem;
 import mini.system.wms.entity.enums.OrigemDocumento;
@@ -125,6 +127,7 @@ public class RecebimentoService {
             item.quantidadeConferida = 0;
         }
         entity.status = StatusRecebimento.RASCUNHO;
+        entity.leituras.clear();
         return entity;
     }
 
@@ -155,6 +158,7 @@ public class RecebimentoService {
         entity.notaFiscal = nota == null || nota.isEmpty() ? null : nota;
         entity.data = request.data() != null ? request.data() : LocalDate.now();
         entity.itens.clear();
+        entity.leituras.clear();
 
         for (CadastroRecebimentoRequest.ItemRequest itemReq : request.itens()) {
             Produto produto = resolverProduto(itemReq.produtoId());
@@ -173,20 +177,63 @@ public class RecebimentoService {
     @Transactional
     public Recebimento conferir(Long id, String ean13, int variacao) {
         Recebimento entity = bloquearNota(id);
-        List<RecebimentoItem> correspondentes = entity.itens.stream()
-                .filter(item -> ean13.equals(item.produto.ean13)).toList();
-        if (correspondentes.isEmpty()) {
-            throw new BusinessException("Este EAN-13 não corresponde a um produto da nota fiscal.");
+        ProdutoEmbalagem embalagem = entity.itens.stream()
+                .flatMap(item -> item.produto.embalagens.stream())
+                .filter(item -> ean13.equals(item.ean13))
+                .findFirst().orElseThrow(() ->
+                    new BusinessException("Este código de barras não corresponde a um produto da nota fiscal."));
+        if (variacao == -1) {
+            desfazerLeitura(entity, embalagem.produto.id);
+            return entity;
         }
-        RecebimentoItem linha = correspondentes.stream()
-                .filter(item -> variacao == 1
-                        ? item.quantidadeConferida < item.quantidade : item.quantidadeConferida > 0)
-                .findFirst()
-                .orElseThrow(() -> new ConflictException(variacao == 1
-                        ? "A quantidade prevista para este produto já foi conferida."
-                        : "Este produto ainda não tem unidades conferidas."));
-        linha.quantidadeConferida += variacao;
+        int quantidade = embalagem.fatorConversao;
+        List<RecebimentoItem> linhas = linhasDoProduto(entity, embalagem.produto.id);
+        long faltam = linhas.stream().mapToLong(linha -> linha.quantidade - linha.quantidadeConferida).sum();
+        if (faltam < quantidade) {
+            throw new ConflictException("Esta leitura soma " + quantidade + " " + embalagem.produto.unidadeMedida.sigla
+                    + ", mas faltam apenas " + faltam + " para completar o produto na nota.");
+        }
+        ajustarConferencia(linhas, quantidade, true);
+        LeituraRecebimento leitura = new LeituraRecebimento();
+        leitura.recebimento = entity;
+        leitura.produto = embalagem.produto;
+        leitura.quantidade = quantidade;
+        entity.leituras.add(leitura);
         return entity;
+    }
+
+    @Transactional
+    public Recebimento desfazerLeitura(Long id, Long produtoId) {
+        Recebimento entity = bloquearNota(id);
+        desfazerLeitura(entity, produtoId);
+        return entity;
+    }
+
+    private void desfazerLeitura(Recebimento entity, Long produtoId) {
+        List<RecebimentoItem> linhas = linhasDoProduto(entity, produtoId);
+        var ultimaLeitura = entity.leituras.reversed().stream()
+                .filter(leitura -> leitura.produto.id.equals(produtoId))
+                .findFirst().orElse(null);
+        int quantidade = ultimaLeitura == null ? 1 : ultimaLeitura.quantidade;
+        if (linhas.stream().mapToLong(linha -> linha.quantidadeConferida).sum() < quantidade) {
+            throw new ConflictException("Este produto não tem uma leitura para desfazer.");
+        }
+        ajustarConferencia(linhas.reversed(), quantidade, false);
+        if (ultimaLeitura != null) entity.leituras.remove(ultimaLeitura);
+    }
+
+    private List<RecebimentoItem> linhasDoProduto(Recebimento entity, Long produtoId) {
+        return entity.itens.stream().filter(item -> item.produto.id.equals(produtoId)).toList();
+    }
+
+    private void ajustarConferencia(List<RecebimentoItem> linhas, int quantidade, boolean somar) {
+        for (RecebimentoItem linha : linhas) {
+            int limite = somar ? linha.quantidade - linha.quantidadeConferida : linha.quantidadeConferida;
+            int ajuste = Math.min(quantidade, limite);
+            linha.quantidadeConferida += somar ? ajuste : -ajuste;
+            quantidade -= ajuste;
+            if (quantidade == 0) return;
+        }
     }
 
     @Transactional

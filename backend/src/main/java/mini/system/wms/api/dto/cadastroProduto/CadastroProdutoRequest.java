@@ -4,8 +4,11 @@ import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.Valid;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 /**
  * Payload de criação/atualização de produto. {@code estoqueMinimo} é um
@@ -20,5 +23,10 @@ public record CadastroProdutoRequest(
         @NotNull Long unidadeMedidaId,
         @PositiveOrZero Integer estoqueMinimo,
         @PositiveOrZero @Digits( integer = 12, fraction = 2) BigDecimal valorUnitario,
-        String ean13) {
+        String ean13,
+        List<@NotNull @Valid EmbalagemRequest> embalagens) {
+
+    public record EmbalagemRequest(
+            @NotNull Long unidadeMedidaId, @NotBlank String ean13,
+            @Positive Integer fatorConversao, @Valid ComposicaoPalete palete, Boolean codigoInterno) {}
 }
