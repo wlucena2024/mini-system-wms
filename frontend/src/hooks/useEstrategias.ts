@@ -68,6 +68,7 @@ export function useSalvarEstrategiaRecebimento() {
     mutationFn: (body: EstrategiaRecebimentoDto) => atualizarEstrategiaRecebimento(body),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [...ESTRATEGIAS_KEY, 'recebimento'] })
+      queryClient.invalidateQueries({ queryKey: ['coletor-recebimento'] })
     },
   })
 }

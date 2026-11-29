@@ -18,4 +18,7 @@ public class EstrategiaRecebimento {
 
     @Column(nullable = false)
     public boolean autoConfirmar = false;
+
+    @Column(name = "coletor_ativo", nullable = false, columnDefinition = "boolean default false")
+    public boolean coletorAtivo;
 }

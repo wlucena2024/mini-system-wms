@@ -6,6 +6,9 @@ import java.util.List;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
@@ -26,6 +29,9 @@ import mini.system.wms.service.AuthService;
 import mini.system.wms.api.dto.recebimento.CadastroRecebimentoRequest;
 import mini.system.wms.api.dto.recebimento.RecebimentoResponse;
 import mini.system.wms.service.RecebimentoService;
+import mini.system.wms.service.EstrategiaService;
+import mini.system.wms.exception.AcessoNegadoException;
+import mini.system.wms.exception.BusinessException;
 
 /**
  * Endpoints de recebimento (entrada de mercadoria) com ações de confirmar e
@@ -43,12 +49,47 @@ public class RecebimentoResource {
 
     private final AuthService authService;
     private final ArmazemAutenticado armazemAutenticado;
+    private final EstrategiaService estrategias;
 
     public RecebimentoResource(RecebimentoService service, AuthService authService,
-            ArmazemAutenticado armazemAutenticado) {
+            ArmazemAutenticado armazemAutenticado, EstrategiaService estrategias) {
         this.service = service;
         this.authService = authService;
         this.armazemAutenticado = armazemAutenticado;
+        this.estrategias = estrategias;
+    }
+
+    public record ColetorStatus(boolean ativo) {}
+
+    public record ConferirItem(
+            @NotNull @Pattern(regexp = "[0-9]{13}", message = "Informe um EAN-13 de 13 dígitos.") String ean13,
+            @Min(-1) @Max(1) int variacao) {}
+
+    @GET
+    @Path("/coletor")
+    public ColetorStatus coletor() {
+        return new ColetorStatus(estrategias.coletorRecebimentoAtivo());
+    }
+
+    @POST
+    @Path("/{id}/coletor/conferir")
+    public RecebimentoResponse conferir(@PathParam("id") Long id, @NotNull @Valid ConferirItem request) {
+        exigirColetorAtivo();
+        if (request.variacao() == 0) throw new BusinessException("Informe uma leitura ou um desfazimento.");
+        return RecebimentoResponse.from(service.conferir(id, request.ean13(), request.variacao()));
+    }
+
+    @POST
+    @Path("/{id}/coletor/concluir")
+    public RecebimentoResponse concluirColetor(@PathParam("id") Long id) {
+        exigirColetorAtivo();
+        return RecebimentoResponse.from(service.concluirColetor(id));
+    }
+
+    private void exigirColetorAtivo() {
+        if (!estrategias.coletorRecebimentoAtivo()) {
+            throw new AcessoNegadoException("Ative o coletor de recebimento nas estratégias da unidade.");
+        }
     }
 
     @GET

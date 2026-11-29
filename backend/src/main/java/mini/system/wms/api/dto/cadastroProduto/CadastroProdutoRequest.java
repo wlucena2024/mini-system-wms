@@ -19,5 +19,6 @@ public record CadastroProdutoRequest(
         String descricao,
         @NotNull Long unidadeMedidaId,
         @PositiveOrZero Integer estoqueMinimo,
-        @PositiveOrZero @Digits( integer = 12, fraction = 2) BigDecimal valorUnitario) {
+        @PositiveOrZero @Digits( integer = 12, fraction = 2) BigDecimal valorUnitario,
+        String ean13) {
 }

@@ -22,7 +22,8 @@ public record ProdutoResponse(
         int saldoDisponivel,
         BigDecimal valorUnitario,
         BigDecimal valorEstoque,
-        boolean ativo) {
+        boolean ativo,
+        String ean13) {
 
     public static ProdutoResponse from(Produto entity) {
         BigDecimal valor = entity.valorUnitario != null ? entity.valorUnitario : BigDecimal.ZERO;
@@ -41,6 +42,7 @@ public record ProdutoResponse(
                 entity.saldoFisico - entity.saldoReservado,
                 valor,
                 valor.multiply(BigDecimal.valueOf(entity.saldoFisico)),
-                entity.ativo);
+                entity.ativo,
+                entity.ean13);
     }
 }

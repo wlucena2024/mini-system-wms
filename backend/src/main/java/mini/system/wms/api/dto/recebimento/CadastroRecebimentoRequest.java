@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 
 /**
  * Payload de criação de recebimento, com seus itens.
@@ -17,7 +18,8 @@ import jakarta.validation.constraints.PositiveOrZero;
 public record CadastroRecebimentoRequest(
         String fornecedor,
         LocalDate data,
-        @NotEmpty @Valid List<ItemRequest> itens) {
+        @NotEmpty List<@NotNull @Valid ItemRequest> itens,
+        @Size(max = 60) String notaFiscal) {
 
     /**
      * Item do recebimento: produto, quantidade e valor unitário da nota. Se o

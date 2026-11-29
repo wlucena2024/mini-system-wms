@@ -3,6 +3,7 @@ package mini.system.wms.security;
 import jakarta.enterprise.context.RequestScoped;
 
 import mini.system.wms.entity.Usuario;
+import mini.system.wms.entity.enums.TipoArmazem;
 import mini.system.wms.exception.AcessoNegadoException;
 
 @RequestScoped
@@ -23,5 +24,9 @@ public class ArmazemAutenticado {
             throw new AcessoNegadoException("A operação exige um armazém ou uma loja autenticada.");
         }
         return usuario;
+    }
+
+    public boolean ehArmazem() {
+        return usuario != null && usuario.armazem != null && usuario.armazem.tipo == TipoArmazem.ARMAZEM;
     }
 }

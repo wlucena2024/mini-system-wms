@@ -21,6 +21,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import io.quarkus.test.TestTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import mini.system.wms.api.dto.auth.LoginRequest;
+import mini.system.wms.api.dto.cadastroProduto.CadastroProdutoRequest;
 import mini.system.wms.api.dto.expedicao.CadastroExpedicaoRequest;
 import mini.system.wms.api.dto.expedicao.EdicaoExpedicaoRequest;
 import mini.system.wms.api.dto.pedido.CadastroPedidoRequest;
@@ -39,6 +40,8 @@ import mini.system.wms.entity.enums.TipoDocumento;
 import mini.system.wms.entity.enums.TipoMovimentacao;
 import mini.system.wms.entity.enums.TipoPedido;
 import mini.system.wms.exception.AcessoNegadoException;
+import mini.system.wms.exception.BusinessException;
+import mini.system.wms.exception.ConflictException;
 import mini.system.wms.security.SenhaService;
 
 @QuarkusTest
@@ -51,6 +54,67 @@ class ReaberturaServiceTest {
     @Inject EstrategiaService estrategias;
     @Inject AuthService auth;
     @Inject SenhaService senhas;
+    @Inject ProdutoService produtos;
+
+    @Test
+    @TestTransaction
+    void coletorAgrupaPelaNotaEConferenciaNaoMudaEstoqueAteConfirmar() {
+        definirUnidade(novaUnidade());
+        Produto produto = novoProduto();
+        produto.ean13 = "0123456789012";
+        estrategias.getRecebimento().autoConfirmar = true;
+        estrategias.getRecebimento().coletorAtivo = true;
+        var item = new CadastroRecebimentoRequest.ItemRequest(produto.id, 1, BigDecimal.TEN);
+        var request = new CadastroRecebimentoRequest("Fornecedor de teste", null, List.of(item, item), "s1/45");
+        var nota = recebimentos.criar(request);
+        assertEquals(StatusRecebimento.RASCUNHO, nota.status);
+        assertEquals("S1/45", nota.notaFiscal);
+
+        recebimentos.conferir(nota.id, produto.ean13, 1);
+        renovarContexto();
+        assertEquals(1, conferidas(nota.id));
+        assertSaldos(produto.id, 0, 0);
+        recebimentos.conferir(nota.id, produto.ean13, -1);
+        assertEquals(0, conferidas(nota.id));
+        recebimentos.conferir(nota.id, produto.ean13, 1);
+        recebimentos.conferir(nota.id, produto.ean13, 1);
+        assertEquals(2, conferidas(nota.id));
+        assertEquals(StatusRecebimento.CONFIRMADO, recebimentos.concluirColetor(nota.id).status);
+        renovarContexto();
+        assertSaldos(produto.id, 2, 0);
+        recebimentos.reabrir(nota.id, "Teste");
+        renovarContexto();
+        assertEquals(0, conferidas(nota.id));
+        assertSaldos(produto.id, 0, 0);
+        assertThrows(ConflictException.class, () -> recebimentos.concluirColetor(nota.id));
+    }
+
+    @Test
+    @TestTransaction
+    void ean13PreservaZeroInicialEImpedeDuplicataNaUnidade() {
+        definirUnidade(novaUnidade());
+        Produto amostra = novoProduto();
+        Long medida = amostra.unidadeMedida.id;
+        String ean = "0123456789012";
+        Produto primeiro = produtos.criar(new CadastroProdutoRequest("EAN-A", "Caixa", null, medida, 0, null, ean));
+        renovarContexto();
+        assertEquals(ean, produtos.get(primeiro.id).ean13);
+        assertThrows(ConflictException.class, () -> produtos.criar(
+                new CadastroProdutoRequest("EAN-B", "Caixa 2", null, medida, 0, null, ean)));
+    }
+
+    @Test
+    @TestTransaction
+    void ean13RejeitaDigitoVerificadorIncorreto() {
+        definirUnidade(novaUnidade());
+        Long medida = novoProduto().unidadeMedida.id;
+        assertThrows(BusinessException.class, () -> produtos.criar(
+                new CadastroProdutoRequest("EAN-INVALIDO", "Caixa", null, medida, 0, null, "0123456789013")));
+    }
+
+    private int conferidas(Long id) {
+        return recebimentos.get(id).itens.stream().mapToInt(item -> item.quantidadeConferida).sum();
+    }
 
     static boolean isolamentoDisponivel() {
         String url = System.getenv("WMS_DB_URL");
@@ -194,7 +258,7 @@ class ReaberturaServiceTest {
 
     private CadastroRecebimentoRequest nota(Long produtoId, int quantidade) {
         return new CadastroRecebimentoRequest("Fornecedor de teste", null,
-                List.of(new CadastroRecebimentoRequest.ItemRequest(produtoId, quantidade, BigDecimal.TEN)));
+                List.of(new CadastroRecebimentoRequest.ItemRequest(produtoId, quantidade, BigDecimal.TEN)), null);
     }
 
     private void renovarContexto() {

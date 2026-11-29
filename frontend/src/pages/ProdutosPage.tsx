@@ -27,6 +27,7 @@ import { formatarMoeda, paraNumero } from '../utils/moeda'
 
 interface FormState {
   codigo: string
+  ean13: string
   nome: string
   descricao: string
   unidadeMedidaId: string
@@ -36,6 +37,7 @@ interface FormState {
 
 const EMPTY_FORM: FormState = {
   codigo: '',
+  ean13: '',
   nome: '',
   descricao: '',
   unidadeMedidaId: '',
@@ -113,6 +115,7 @@ export function ProdutosPage() {
     setEditing(produto)
     setForm({
       codigo: produto.codigo,
+      ean13: produto.ean13 ?? '',
       nome: produto.nome,
       descricao: produto.descricao ?? '',
       unidadeMedidaId: String(produto.unidadeMedidaId),
@@ -146,8 +149,14 @@ export function ProdutosPage() {
     setFieldErrors({})
 
     const estoqueMinimoTrim = form.estoqueMinimo.trim()
+    const ean13 = form.ean13.trim()
+    if (ean13 && !/^[0-9]{13}$/.test(ean13)) {
+      setFieldErrors({ ean13: 'Informe os 13 dígitos do código de barras.' })
+      return
+    }
     const body: CadastroProdutoRequest = {
       codigo: form.codigo.trim(),
+      ean13,
       nome: form.nome.trim(),
       descricao: form.descricao.trim() ? form.descricao.trim() : undefined,
       unidadeMedidaId: Number(form.unidadeMedidaId),
@@ -273,6 +282,7 @@ export function ProdutosPage() {
                 <tr>
                   <th>Codigo</th>
                   <th>Nome</th>
+                  <th>EAN-13</th>
                   <th>Unid.</th>
                   <th className="table__num">Fisico</th>
                   <th className="table__num">Reservado</th>
@@ -291,6 +301,7 @@ export function ProdutosPage() {
                       <tr key={produto.id} className={baixo ? 'row--alert' : undefined}>
                         <td>{produto.codigo}</td>
                         <td>{produto.nome}</td>
+                        <td>{produto.ean13 || '—'}</td>
                         <td>{produto.unidadeSigla}</td>
                         <td className="table__num">{produto.saldoFisico}</td>
                         <td className="table__num">{produto.saldoReservado}</td>
@@ -410,6 +421,16 @@ export function ProdutosPage() {
                   onChange={(e) => setForm((f) => ({ ...f, nome: e.target.value }))}
               />
               <FieldError id="produto-nome-error" message={fieldErrors.nome} />
+            </div>
+
+            <div className="field">
+              <label className="field__label" htmlFor="produto-ean13">EAN-13</label>
+              <input id="produto-ean13" className="field__input" inputMode="numeric"
+                  value={form.ean13} aria-invalid={Boolean(fieldErrors.ean13)}
+                  aria-describedby="produto-ean13-hint produto-ean13-error"
+                  onChange={(e) => setForm((f) => ({ ...f, ean13: e.target.value }))} />
+              <p id="produto-ean13-hint" className="field__hint">Código de barras do produto com 13 dígitos.</p>
+              <FieldError id="produto-ean13-error" message={fieldErrors.ean13} />
             </div>
 
             <div className="field">

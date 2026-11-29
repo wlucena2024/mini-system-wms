@@ -3,6 +3,7 @@ package mini.system.wms.service;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -16,6 +17,7 @@ import mini.system.wms.entity.RecebimentoItem;
 import mini.system.wms.entity.enums.OrigemDocumento;
 import mini.system.wms.entity.enums.StatusRecebimento;
 import mini.system.wms.exception.ConflictException;
+import mini.system.wms.exception.BusinessException;
 import mini.system.wms.exception.EntityNotFoundException;
 import mini.system.wms.repository.ProdutoRepository;
 import mini.system.wms.repository.RecebimentoRepository;
@@ -71,7 +73,8 @@ public class RecebimentoService {
         preencher(entity, request);
         repository.persist(entity);
 
-        if (estrategiaService.getRecebimento().autoConfirmar) {
+        if (estrategiaService.getRecebimento().autoConfirmar
+                && (entity.notaFiscal == null || !estrategiaService.coletorRecebimentoAtivo())) {
             aplicarConfirmacao(entity);
         }
         return entity;
@@ -84,6 +87,10 @@ public class RecebimentoService {
     @Transactional
     public Recebimento confirmar(Long id) {
         Recebimento entity = bloquear(id);
+        if (entity.itens.stream().anyMatch(item -> item.quantidadeConferida > 0)
+                && !conferenciaCompleta(entity) && estrategiaService.coletorRecebimentoAtivo()) {
+            throw new ConflictException("Conclua a conferência da nota no coletor antes de confirmar.");
+        }
         aplicarConfirmacao(entity);
         return entity;
     }
@@ -115,6 +122,7 @@ public class RecebimentoService {
         for (RecebimentoItem item : entity.itens) {
             movimentacaoService.estornarRecebimento(item.produto.id, item.quantidade,
                     entity.id, autorizacao, transacaoId);
+            item.quantidadeConferida = 0;
         }
         entity.status = StatusRecebimento.RASCUNHO;
         return entity;
@@ -133,7 +141,18 @@ public class RecebimentoService {
     }
 
     private void preencher(Recebimento entity, CadastroRecebimentoRequest request) {
-        entity.fornecedor = request.fornecedor() == null ? "" : request.fornecedor();
+        String fornecedor = request.fornecedor() == null ? "" : request.fornecedor().strip();
+        String nota = request.notaFiscal() == null ? entity.notaFiscal : request.notaFiscal().strip().toUpperCase(Locale.ROOT);
+        if (nota != null && !nota.isEmpty()) {
+            if (fornecedor.isEmpty()) throw new BusinessException("Informe o fornecedor da nota fiscal.");
+            boolean duplicada = repository.find("lower(trim(fornecedor)) = lower(?1) and notaFiscal = ?2",
+                    fornecedor, nota).firstResultOptional().filter(outra -> !outra.id.equals(entity.id)).isPresent();
+            if (duplicada) {
+                throw new ConflictException("Já existe um recebimento para esta nota fiscal e fornecedor.");
+            }
+        }
+        entity.fornecedor = fornecedor;
+        entity.notaFiscal = nota == null || nota.isEmpty() ? null : nota;
         entity.data = request.data() != null ? request.data() : LocalDate.now();
         entity.itens.clear();
 
@@ -149,6 +168,49 @@ public class RecebimentoService {
                     : produto.valorUnitario).setScale(2, RoundingMode.HALF_UP);
             entity.itens.add(item);
         }
+    }
+
+    @Transactional
+    public Recebimento conferir(Long id, String ean13, int variacao) {
+        Recebimento entity = bloquearNota(id);
+        List<RecebimentoItem> correspondentes = entity.itens.stream()
+                .filter(item -> ean13.equals(item.produto.ean13)).toList();
+        if (correspondentes.isEmpty()) {
+            throw new BusinessException("Este EAN-13 não corresponde a um produto da nota fiscal.");
+        }
+        RecebimentoItem linha = correspondentes.stream()
+                .filter(item -> variacao == 1
+                        ? item.quantidadeConferida < item.quantidade : item.quantidadeConferida > 0)
+                .findFirst()
+                .orElseThrow(() -> new ConflictException(variacao == 1
+                        ? "A quantidade prevista para este produto já foi conferida."
+                        : "Este produto ainda não tem unidades conferidas."));
+        linha.quantidadeConferida += variacao;
+        return entity;
+    }
+
+    @Transactional
+    public Recebimento concluirColetor(Long id) {
+        Recebimento entity = bloquearNota(id);
+        if (!conferenciaCompleta(entity)) {
+            throw new ConflictException("Confira todas as quantidades da nota fiscal antes de concluir.");
+        }
+        aplicarConfirmacao(entity);
+        return entity;
+    }
+
+    private Recebimento bloquearNota(Long id) {
+        Recebimento entity = bloquear(id);
+        exigirRascunho(entity);
+        if (entity.notaFiscal == null) {
+            throw new ConflictException("Informe a nota fiscal do recebimento antes de usar o coletor.");
+        }
+        return entity;
+    }
+
+    private boolean conferenciaCompleta(Recebimento entity) {
+        return !entity.itens.isEmpty()
+                && entity.itens.stream().allMatch(item -> item.quantidadeConferida == item.quantidade);
     }
 
     private void aplicarConfirmacao(Recebimento entity) {

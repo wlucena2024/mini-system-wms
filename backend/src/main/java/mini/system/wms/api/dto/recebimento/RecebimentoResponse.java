@@ -16,7 +16,8 @@ public record RecebimentoResponse(
         LocalDate data,
         StatusRecebimento status,
         BigDecimal valorTotal,
-        List<ItemResponse> itens) {
+        List<ItemResponse> itens,
+        String notaFiscal) {
 
     /**
      * Item do recebimento na resposta.
@@ -28,7 +29,9 @@ public record RecebimentoResponse(
             String produtoNome,
             int quantidade,
             BigDecimal valorUnitario,
-            BigDecimal valorTotal) {
+            BigDecimal valorTotal,
+            String ean13,
+            int quantidadeConferida) {
     }
 
     public static RecebimentoResponse from(Recebimento entity) {
@@ -42,12 +45,14 @@ public record RecebimentoResponse(
                             item.produto != null ? item.produto.nome : null,
                             item.quantidade,
                             valor,
-                            valor.multiply(BigDecimal.valueOf(item.quantidade)));
+                            valor.multiply(BigDecimal.valueOf(item.quantidade)),
+                            item.produto != null ? item.produto.ean13 : null,
+                            item.quantidadeConferida);
                 })
                 .toList();
         BigDecimal total = itens.stream()
                 .map(ItemResponse::valorTotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        return new RecebimentoResponse(entity.id, entity.fornecedor, entity.data, entity.status, total, itens);
+        return new RecebimentoResponse(entity.id, entity.fornecedor, entity.data, entity.status, total, itens, entity.notaFiscal);
     }
 }

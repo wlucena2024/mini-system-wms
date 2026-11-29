@@ -11,6 +11,7 @@ import mini.system.wms.api.dto.cadastroProduto.CadastroProdutoRequest;
 import mini.system.wms.entity.Produto;
 import mini.system.wms.entity.UnidadeMedida;
 import mini.system.wms.exception.ConflictException;
+import mini.system.wms.exception.BusinessException;
 import mini.system.wms.exception.EntityNotFoundException;
 import mini.system.wms.repository.ProdutoRepository;
 import mini.system.wms.repository.UnidadeMedidaRepository;
@@ -65,6 +66,7 @@ public class ProdutoService {
 
         Produto entity = new Produto();
         entity.codigo = request.codigo();
+        entity.ean13 = validarEan13(request.ean13(), null);
         entity.nome = request.nome();
         entity.descricao = request.descricao();
         entity.unidadeMedida = unidade;
@@ -88,6 +90,9 @@ public class ProdutoService {
         UnidadeMedida unidade = resolverUnidade(request.unidadeMedidaId());
 
         entity.codigo = request.codigo();
+        if (request.ean13() != null) {
+            entity.ean13 = validarEan13(request.ean13(), entity.id);
+        }
         entity.nome = request.nome();
         entity.descricao = request.descricao();
         entity.unidadeMedida = unidade;
@@ -114,6 +119,27 @@ public class ProdutoService {
         Produto entity = get(id);
         entity.ativo = true;
         return entity;
+    }
+
+    private String validarEan13(String valor, Long produtoId) {
+        if (valor == null || valor.isBlank()) return null;
+        String ean13 = valor.strip();
+        if (!ean13.matches("[0-9]{13}")) {
+            throw new BusinessException("O EAN-13 deve ter 13 dígitos.");
+        }
+        int soma = 0;
+        for (int i = 0; i < 12; i++) {
+            soma += (ean13.charAt(i) - '0') * (i % 2 == 0 ? 1 : 3);
+        }
+        if ((10 - soma % 10) % 10 != ean13.charAt(12) - '0') {
+            throw new BusinessException("O dígito verificador do EAN-13 está incorreto.");
+        }
+        repository.find("ean13", ean13).firstResultOptional()
+                .filter(produto -> !produto.id.equals(produtoId))
+                .ifPresent(produto -> {
+                    throw new ConflictException("Este EAN-13 já está cadastrado nesta unidade.");
+                });
+        return ean13;
     }
 
     private UnidadeMedida resolverUnidade(Long unidadeMedidaId) {

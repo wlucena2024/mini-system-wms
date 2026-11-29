@@ -50,6 +50,21 @@ public class FallbackExceptionMapper implements ExceptionMapper<Throwable> {
     public Response toResponse(Throwable exception) {
         String path = uriInfo != null ? uriInfo.getPath() : null;
 
+        for (Throwable cause = exception; cause != null && cause.getCause() != cause; cause = cause.getCause()) {
+            if (cause instanceof org.hibernate.exception.ConstraintViolationException violation) {
+                String restricao = violation.getConstraintName();
+                String mensagem = "uq_produto_unidade_ean13".equals(restricao)
+                        ? "Este EAN-13 já está cadastrado nesta unidade."
+                        : "uq_recebimento_unidade_nota".equals(restricao)
+                            ? "Já existe um recebimento para esta nota fiscal e fornecedor." : null;
+                if (mensagem != null) {
+                    return Response.status(Response.Status.CONFLICT)
+                            .entity(ErrorResponse.of(Response.Status.CONFLICT, mensagem, path))
+                            .type(MediaType.APPLICATION_JSON).build();
+                }
+            }
+        }
+
         SQLException sqlException = findSqlException(exception);
         if (sqlException != null) {
             String sqlState = sqlException.getSQLState();

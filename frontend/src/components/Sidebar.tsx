@@ -10,6 +10,7 @@ import {
   PanelLeftOpen,
   PackageCheck,
   Ruler,
+  ScanBarcode,
   Send,
   Settings,
   SlidersHorizontal,
@@ -24,8 +25,9 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { podeGerenciarUsuarios } from '../api/authTypes'
 import { useAuth } from '../auth/AuthContext'
-import { podeAcessarRota, temPermissaoTela } from '../auth/permissoesTelas'
+import { podeAcessarRota, ROTA_COLETOR_RECEBIMENTO, temPermissaoTela } from '../auth/permissoesTelas'
 import { useAlertas } from '../hooks/useAlertas'
+import { useStatusColetor } from '../hooks/useRecebimentos'
 
 interface NavItem {
   to: string
@@ -52,6 +54,7 @@ const GRUPOS: { id: string; label: string; icon: LucideIcon; secoes: { titulo?: 
   ] }] },
   { id: 'entrada', label: 'Entrada', icon: PackageCheck, secoes: [{ items: [
     { to: '/recebimentos', label: 'Recebimento de mercadorias', icon: PackageCheck },
+    { to: ROTA_COLETOR_RECEBIMENTO, label: 'Coletor de recebimento', icon: ScanBarcode },
   ] }] },
   { id: 'saida', label: 'Saída', icon: Truck, secoes: [{ items: [
     { to: '/expedicoes', label: 'Expedição', icon: Truck },
@@ -88,7 +91,9 @@ function iniciais(nome: string): string {
 export function Sidebar({ open = false, collapsed = false, onToggleCollapse, onNavigate, onClose }: SidebarProps) {
   const { usuario, sair } = useAuth()
   const { pathname } = useLocation()
-  const atalhoPermitido = (item: NavItem) => podeAcessarRota(usuario, item.to.split('?')[0])
+  const coletorAtivo = useStatusColetor(temPermissaoTela(usuario, 'RECEBIMENTOS')).data?.ativo
+  const atalhoPermitido = (item: NavItem) =>
+    (item.to !== ROTA_COLETOR_RECEBIMENTO || coletorAtivo) && podeAcessarRota(usuario, item.to.split('?')[0])
   const atalhos = ACESSO_RAPIDO.filter(atalhoPermitido)
   const grupos = GRUPOS.map((grupo) => ({ ...grupo,
     secoes: grupo.secoes.map((secao) => ({ ...secao, items: secao.items.filter(atalhoPermitido) }))

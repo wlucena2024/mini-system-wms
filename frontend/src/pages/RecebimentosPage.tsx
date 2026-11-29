@@ -1,7 +1,8 @@
 import { TablePanel } from '../components/TablePanel'
 import { PageHeader } from '../components/PageHeader'
-import { FileText, PackageCheck, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { FileText, PackageCheck, Pencil, Plus, RotateCcw, ScanBarcode, Trash2 } from 'lucide-react'
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { reabrirRecebimento } from '../api/recebimentos'
 import { ReabrirDocumentoDialog } from '../components/ReabrirDocumentoDialog'
@@ -29,6 +30,7 @@ import {
   useEditarRecebimento,
   invalidarRecebimentos,
   useRecebimentos,
+  useStatusColetor,
 } from '../hooks/useRecebimentos'
 import { useToast } from '../hooks/useToast'
 import { formatarMoeda, paraNumero } from '../utils/moeda'
@@ -41,6 +43,7 @@ interface ItemForm {
 
 interface FormState {
   fornecedor: string
+  notaFiscal: string
   data: string
   itens: ItemForm[]
 }
@@ -49,6 +52,7 @@ const EMPTY_ITEM: ItemForm = { produtoId: '', quantidade: '', valorUnitario: '' 
 
 const EMPTY_FORM: FormState = {
   fornecedor: '',
+  notaFiscal: '',
   data: '',
   itens: [{ ...EMPTY_ITEM }],
 }
@@ -71,6 +75,8 @@ function violationsToMap(violations: Violation[]): Record<string, string> {
 export function RecebimentosPage() {
   const { showToast } = useToast()
   const query = useRecebimentos()
+  const coletorAtivo = useStatusColetor().data?.ativo
+  const navigate = useNavigate()
   const produtosQuery = useProdutosParaRecebimento()
   const criar = useCriarRecebimento()
   const editar = useEditarRecebimento()
@@ -106,7 +112,7 @@ export function RecebimentosPage() {
 
   function openCreate() {
     setEditing(null)
-    setForm({ fornecedor: '', data: '', itens: [{ ...EMPTY_ITEM }] })
+    setForm(EMPTY_FORM)
     setFieldErrors({})
     setItensError(null)
     setModalOpen(true)
@@ -116,6 +122,7 @@ export function RecebimentosPage() {
     setEditing(recebimento)
     setForm({
       fornecedor: recebimento.fornecedor ?? '',
+      notaFiscal: recebimento.notaFiscal ?? '',
       data: recebimento.data,
       itens: recebimento.itens.map((item) => ({
         produtoId: String(item.produtoId),
@@ -170,6 +177,11 @@ export function RecebimentosPage() {
     setFieldErrors({})
     setItensError(null)
 
+    if (form.notaFiscal.trim() && !form.fornecedor.trim()) {
+      setFieldErrors({ fornecedor: 'Informe o fornecedor da nota fiscal.' })
+      return
+    }
+
     const itensPreenchidos = form.itens.filter((item) =>
       item.produtoId !== '' || item.quantidade.trim() !== '' || item.valorUnitario.trim() !== '')
     if (itensPreenchidos.length === 0 || itensPreenchidos.some((item) => item.produtoId === '')) {
@@ -195,6 +207,7 @@ export function RecebimentosPage() {
 
     const body: CadastroRecebimentoRequest = {
       fornecedor: form.fornecedor.trim() ? form.fornecedor.trim() : undefined,
+      notaFiscal: form.notaFiscal.trim(),
       data: form.data.trim() ? form.data.trim() : undefined,
       itens: itensValidos.map((item) => ({
         produtoId: item.produtoId,
@@ -244,6 +257,12 @@ export function RecebimentosPage() {
   return (
       <section className="page">
         <PageHeader title="Recebimentos" icon={PackageCheck}>
+          {coletorAtivo && (
+            <Button variant="secondary" onClick={() => navigate('/recebimentos/coletor')}
+                iconLeft={<ScanBarcode size={16} aria-hidden="true" />}>
+              Coletor virtual
+            </Button>
+          )}
           <Button
               variant="primary"
               onClick={openCreate}
@@ -284,6 +303,7 @@ export function RecebimentosPage() {
                 <thead>
                 <tr>
                   <th className="table__num">#</th>
+                  <th>Nota fiscal</th>
                   <th>Fornecedor</th>
                   <th>Data</th>
                   <th>Itens</th>
@@ -296,6 +316,7 @@ export function RecebimentosPage() {
                 {query.data.map((recebimento) => (
                     <tr key={recebimento.id}>
                       <td className="table__num">{recebimento.id}</td>
+                      <td>{recebimento.notaFiscal || '—'}</td>
                       <td>{recebimento.fornecedor ?? '-'}</td>
                       <td>{recebimento.data}</td>
                       <td>{recebimento.itens.length}</td>
@@ -318,6 +339,12 @@ export function RecebimentosPage() {
                         )}
                         {recebimento.status === 'RASCUNHO' && (
                             <>
+                              {coletorAtivo && recebimento.notaFiscal && (
+                                <Button variant="secondary" size="sm" iconLeft={<ScanBarcode size={16} aria-hidden="true" />}
+                                    onClick={() => navigate('/recebimentos/coletor?nota=' + recebimento.id)}>
+                                  Conferir
+                                </Button>
+                              )}
                               <Button variant="secondary" size="sm" iconLeft={<Pencil size={16} aria-hidden="true" />}
                                   onClick={() => openEdit(recebimento)}>
                                 Editar
@@ -424,6 +451,18 @@ export function RecebimentosPage() {
                   onChange={(e) => setForm((f) => ({ ...f, data: e.target.value }))}
               />
               <FieldError id="recebimento-data-error" message={fieldErrors.data} />
+            </div>
+
+            <div className="field field--wide">
+              <label className="field__label" htmlFor="recebimento-nota-fiscal">Nota fiscal</label>
+              <input id="recebimento-nota-fiscal" className="field__input" maxLength={60} value={form.notaFiscal}
+                  aria-describedby="recebimento-nota-hint recebimento-nota-error"
+                  onChange={(e) => setForm((f) => ({ ...f, notaFiscal: e.target.value }))} />
+              <p id="recebimento-nota-hint" className="field__hint">
+                Informe o número com a série ou a chave da NF-e. O coletor usa a nota para agrupar os itens.
+                {editing?.itens.some((item) => item.quantidadeConferida > 0) && ' Salvar alterações reinicia a conferência.'}
+              </p>
+              <FieldError id="recebimento-nota-error" message={fieldErrors.notaFiscal} />
             </div>
 
             <fieldset className="items-fieldset">

@@ -16,6 +16,7 @@ export const TELAS = [
 ] as const satisfies ReadonlyArray<{ permissao: PermissaoTela; rota: string; nome: string }>
 
 export const ROTA_GESTAO_USUARIOS = '/configuracoes/usuarios'
+export const ROTA_COLETOR_RECEBIMENTO = '/recebimentos/coletor'
 
 export function temPermissaoTela(usuario: UsuarioLogado | null, permissao: PermissaoTela): boolean {
   return usuario?.perfil === 'SUPERVISOR' || (usuario?.perfil === 'OPERADOR' && (usuario.permissoesTelas?.includes(permissao) ?? true))
@@ -23,6 +24,9 @@ export function temPermissaoTela(usuario: UsuarioLogado | null, permissao: Permi
 
 export function identificarTela(rota: string) {
   const normalizada = rota.split('?')[0].replace(/\/+$/, '') || '/'
+  if (normalizada === ROTA_COLETOR_RECEBIMENTO) {
+    return { permissao: 'RECEBIMENTOS', rota: ROTA_COLETOR_RECEBIMENTO, nome: 'Coletor de recebimento' } as const
+  }
   return TELAS.find((tela) => tela.rota === normalizada)
 }
 

@@ -32,6 +32,9 @@ public class Recebimento {
     @Column(nullable = false)
     public String fornecedor;
 
+    @Column(name = "nota_fiscal", length = 60)
+    public String notaFiscal;
+
     @Column(nullable = false)
     public LocalDate data;
 

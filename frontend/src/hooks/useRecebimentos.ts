@@ -5,6 +5,7 @@ import {
   criarRecebimento,
   editarRecebimento,
   listarRecebimentos,
+  obterStatusColetor,
 } from '../api/recebimentos'
 import type { CadastroRecebimentoRequest, RecebimentoResponse } from '../api/types'
 
@@ -15,6 +16,14 @@ export function useRecebimentos() {
   return useQuery<RecebimentoResponse[]>({
     queryKey: RECEBIMENTOS_KEY,
     queryFn: listarRecebimentos,
+  })
+}
+
+export function useStatusColetor(habilitado = true) {
+  return useQuery({
+    queryKey: ['coletor-recebimento'],
+    queryFn: obterStatusColetor,
+    enabled: habilitado,
   })
 }
 

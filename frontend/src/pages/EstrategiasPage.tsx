@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query'
 import { ApiError } from '../api/client'
+import { useAuth } from '../auth/AuthContext'
 import type {
   EstrategiaEstoqueDto,
   EstrategiaExpedicaoDto,
@@ -448,22 +449,26 @@ function PedidoArea() {
 // RECEBIMENTO
 // ============================================================
 function RecebimentoArea() {
+  const { usuario } = useAuth()
+  const ehArmazem = usuario?.armazemTipo === 'ARMAZEM'
   const query = useEstrategiaRecebimento()
   const mutation = useSalvarEstrategiaRecebimento()
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const salvar = useSalvarArea(mutation, setFieldErrors)
 
   const [autoConfirmar, setAutoConfirmar] = useState(false)
+  const [coletorAtivo, setColetorAtivo] = useState(false)
 
   useEffect(() => {
     if (query.data) {
       setAutoConfirmar(query.data.autoConfirmar)
+      setColetorAtivo(query.data.coletorAtivo)
     }
   }, [query.data])
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    const body: EstrategiaRecebimentoDto = { autoConfirmar }
+    const body: EstrategiaRecebimentoDto = { autoConfirmar, coletorAtivo: ehArmazem || coletorAtivo }
     await salvar(body)
   }
 
@@ -487,6 +492,18 @@ function RecebimentoArea() {
           </label>
         </div>
         <FieldError message={fieldErrors.autoConfirmar} />
+        <div className="field field--checkbox">
+          <input id="recebimento-coletor-ativo" type="checkbox" checked={ehArmazem || coletorAtivo}
+              disabled={ehArmazem} onChange={(e) => setColetorAtivo(e.target.checked)}
+              aria-describedby="recebimento-coletor-hint" />
+          <label className="field__label" htmlFor="recebimento-coletor-ativo">Coletor virtual de recebimento</label>
+        </div>
+        <p id="recebimento-coletor-hint" className="field__hint">
+          {ehArmazem
+            ? 'O coletor fica sempre disponível no armazém.'
+            : 'Ative para usar o coletor em Entrada e conferir os produtos por nota fiscal.'}
+          {' '}Com o coletor ativo, as notas fiscais são salvas em rascunho para conferência.
+        </p>
       </AreaCard>
   )
 }

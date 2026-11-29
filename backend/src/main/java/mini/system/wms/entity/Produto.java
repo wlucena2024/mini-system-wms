@@ -29,6 +29,9 @@ public class Produto {
     @Column(nullable = false)
     public String codigo;
 
+    @Column(length = 13)
+    public String ean13;
+
     @Column(nullable = false)
     public String nome;
 

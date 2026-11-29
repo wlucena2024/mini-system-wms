@@ -21,6 +21,7 @@ import mini.system.wms.repository.EstrategiaEstoqueRepository;
 import mini.system.wms.repository.EstrategiaExpedicaoRepository;
 import mini.system.wms.repository.EstrategiaPedidoRepository;
 import mini.system.wms.repository.EstrategiaRecebimentoRepository;
+import mini.system.wms.security.ArmazemAutenticado;
 
 /**
  * Serviço do painel de estratégias. Cada área é um singleton (id fixo = 1),
@@ -38,6 +39,8 @@ public class EstrategiaService {
     private final EstrategiaExpedicaoRepository expedicaoRepository;
     @Inject
     EntityManager entityManager;
+    @Inject
+    ArmazemAutenticado armazemAutenticado;
 
     public EstrategiaService(EstrategiaEstoqueRepository estoqueRepository,
             EstrategiaPedidoRepository pedidoRepository,
@@ -130,7 +133,7 @@ public class EstrategiaService {
         return switch (area) {
             case ESTOQUE -> EstrategiaEstoqueDto.from(getEstoque());
             case PEDIDO -> EstrategiaPedidoDto.from(getPedido());
-            case RECEBIMENTO -> EstrategiaRecebimentoDto.from(getRecebimento());
+            case RECEBIMENTO -> EstrategiaRecebimentoDto.from(getRecebimento(), armazemAutenticado.ehArmazem());
             case EXPEDICAO -> EstrategiaExpedicaoDto.from(getExpedicao());
         };
     }
@@ -172,7 +175,15 @@ public class EstrategiaService {
     public EstrategiaRecebimentoDto updateRecebimento(EstrategiaRecebimentoDto dto) {
         EstrategiaRecebimento entity = getRecebimento();
         entity.autoConfirmar = dto.autoConfirmar();
-        return EstrategiaRecebimentoDto.from(entity);
+        boolean ehArmazem = armazemAutenticado.ehArmazem();
+        if (!ehArmazem && dto.coletorAtivo() != null) {
+            entity.coletorAtivo = dto.coletorAtivo();
+        }
+        return EstrategiaRecebimentoDto.from(entity, ehArmazem);
+    }
+
+    public boolean coletorRecebimentoAtivo() {
+        return armazemAutenticado.ehArmazem() || getRecebimento().coletorAtivo;
     }
 
     /**

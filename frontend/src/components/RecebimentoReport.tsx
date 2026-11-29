@@ -21,6 +21,7 @@ export function RecebimentoReport({ recebimento, onClose }: RecebimentoReportPro
       <dl className="recebimento-report__details">
         <div><dt>Unidade</dt><dd>{usuario?.armazemNome ?? '—'}</dd></div>
         <div><dt>Fornecedor</dt><dd>{recebimento.fornecedor || '—'}</dd></div>
+        <div><dt>Nota fiscal</dt><dd>{recebimento.notaFiscal || '—'}</dd></div>
         <div><dt>Data do recebimento</dt><dd>{formatarDataIso(recebimento.data)}</dd></div>
         <div><dt>Situação</dt><dd>Confirmado</dd></div>
       </dl>

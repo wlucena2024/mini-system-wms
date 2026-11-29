@@ -42,6 +42,7 @@ export interface CadastroUnidadeRequest {
 export interface ProdutoResponse {
   id: number
   codigo: string
+  ean13: string | null
   nome: string
   descricao: string | null
   unidadeMedidaId: number
@@ -59,6 +60,7 @@ export interface ProdutoResponse {
 
 export interface CadastroProdutoRequest {
   codigo: string
+  ean13?: string
   nome: string
   descricao?: string
   unidadeMedidaId: number
@@ -73,6 +75,8 @@ export interface RecebimentoItemResponse {
   produtoId: number
   produtoCodigo: string
   produtoNome: string
+  ean13: string | null
+  quantidadeConferida: number
   quantidade: number
   valorUnitario: number
   valorTotal: number
@@ -81,6 +85,7 @@ export interface RecebimentoItemResponse {
 export interface RecebimentoResponse {
   id: number
   fornecedor: string | null
+  notaFiscal: string | null
   data: string
   status: StatusRecebimento
   valorTotal: number
@@ -96,6 +101,7 @@ export interface CadastroRecebimentoItemRequest {
 
 export interface CadastroRecebimentoRequest {
   fornecedor?: string
+  notaFiscal?: string
   data?: string
   itens: CadastroRecebimentoItemRequest[]
 }
@@ -197,6 +203,7 @@ export interface EstrategiaPedidoDto {
 
 export interface EstrategiaRecebimentoDto {
   autoConfirmar: boolean
+  coletorAtivo: boolean
 }
 
 export interface EstrategiaExpedicaoDto {

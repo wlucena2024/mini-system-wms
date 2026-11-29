@@ -33,3 +33,15 @@ export function editarRecebimento(id: number, body: CadastroRecebimentoRequest) 
 export function reabrirRecebimento(id: number, credenciais: LoginRequest) {
   return post<RecebimentoResponse>(`${BASE}/${id}/reabrir`, credenciais)
 }
+
+export function obterStatusColetor() {
+  return get<{ ativo: boolean }>(`${BASE}/coletor`)
+}
+
+export function conferirItem(id: number, ean13: string, variacao: 1 | -1) {
+  return post<RecebimentoResponse>(`${BASE}/${id}/coletor/conferir`, { ean13, variacao })
+}
+
+export function concluirColetor(id: number) {
+  return post<RecebimentoResponse>(`${BASE}/${id}/coletor/concluir`)
+}
