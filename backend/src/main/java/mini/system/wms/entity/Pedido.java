@@ -1,6 +1,7 @@
 package mini.system.wms.entity;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -58,6 +59,9 @@ public class Pedido {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     public ModoBaixa modoBaixa;
+
+    @Column(name = "separado_em")
+    public LocalDateTime separadoEm;
 
     @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true)
     public List<PedidoItem> itens = new ArrayList<>();

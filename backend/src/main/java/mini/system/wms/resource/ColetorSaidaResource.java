@@ -1,0 +1,97 @@
+package mini.system.wms.resource;
+
+import java.util.List;
+
+import jakarta.transaction.Transactional;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
+import mini.system.wms.api.dto.expedicao.ColetorSaidaResponse;
+import mini.system.wms.api.dto.expedicao.ColetorSaidaResponse.Documento;
+import mini.system.wms.entity.enums.EtapaSaida;
+import mini.system.wms.exception.AcessoNegadoException;
+import mini.system.wms.exception.EntityNotFoundException;
+import mini.system.wms.security.OperacaoArmazem;
+import mini.system.wms.service.ColetorSaidaService;
+import mini.system.wms.service.EstrategiaService;
+import mini.system.wms.service.ExpedicaoService;
+
+@Transactional
+@OperacaoArmazem
+@Path("/api/expedicoes/coletor")
+@Produces(MediaType.APPLICATION_JSON)
+@Consumes(MediaType.APPLICATION_JSON)
+public class ColetorSaidaResource {
+    private final ColetorSaidaService coletor;
+    private final ExpedicaoService expedicoes;
+    private final EstrategiaService estrategias;
+
+    public ColetorSaidaResource(ColetorSaidaService coletor, ExpedicaoService expedicoes, EstrategiaService estrategias) {
+        this.coletor = coletor;
+        this.expedicoes = expedicoes;
+        this.estrategias = estrategias;
+    }
+
+    public record Status(boolean ativo) {}
+    public record Leitura(@NotNull @Pattern(regexp = "[0-9]{1,32}") String codigo) {}
+
+    @GET
+    @Path("/status")
+    public Status status() {
+        return new Status(estrategias.coletoresSaidaAtivos());
+    }
+
+    @GET
+    @Path("/{etapa}")
+    public List<Documento> listar(@PathParam("etapa") String etapa) {
+        return coletor.listar(etapaAtiva(etapa));
+    }
+
+    @GET
+    @Path("/{etapa}/{id}")
+    public ColetorSaidaResponse detalhes(@PathParam("etapa") String etapa, @PathParam("id") Long id) {
+        return coletor.detalhes(etapaAtiva(etapa), id);
+    }
+
+    @POST
+    @Path("/{etapa}/{id}/ler")
+    public ColetorSaidaResponse ler(@PathParam("etapa") String etapa, @PathParam("id") Long id,
+            @NotNull @Valid Leitura leitura) {
+        return coletor.ler(etapaAtiva(etapa), id, leitura.codigo());
+    }
+
+    @POST
+    @Path("/{etapa}/{id}/desfazer/{produtoId}")
+    public ColetorSaidaResponse desfazer(@PathParam("etapa") String etapa, @PathParam("id") Long id,
+            @PathParam("produtoId") Long produtoId) {
+        return coletor.desfazer(etapaAtiva(etapa), id, produtoId);
+    }
+
+    @POST
+    @Path("/{etapa}/{id}/concluir")
+    public void concluir(@PathParam("etapa") String etapa, @PathParam("id") Long id) {
+        if (etapaAtiva(etapa) == EtapaSaida.SEPARACAO) {
+            coletor.concluirSeparacao(id);
+        } else {
+            expedicoes.expedir(id);
+        }
+    }
+
+    private EtapaSaida etapaAtiva(String etapa) {
+        if (!estrategias.coletoresSaidaAtivos()) {
+            throw new AcessoNegadoException("Ative os coletores de saída nas estratégias da unidade.");
+        }
+        return switch (etapa) {
+            case "separacao" -> EtapaSaida.SEPARACAO;
+            case "expedicao" -> EtapaSaida.EXPEDICAO;
+            default -> throw new EntityNotFoundException("Etapa do coletor não encontrada.");
+        };
+    }
+}

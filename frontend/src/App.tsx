@@ -18,6 +18,7 @@ import { PedidosPage } from './pages/PedidosPage'
 import { ProdutosPage } from './pages/ProdutosPage'
 import { RecebimentosPage } from './pages/RecebimentosPage'
 import { ColetorRecebimentoPage } from './pages/ColetorRecebimentoPage'
+import { ColetorSaidaPage } from './pages/ColetorSaidaPage'
 import { UnidadesPage } from './pages/UnidadesPage'
 import './styles/auth-admin.css'
 import './styles/dashboard-alertas.css'
@@ -53,6 +54,8 @@ export function App() {
           <Route path="pedidos" element={<PedidosPage />} />
           <Route path="pedidos/reservas" element={<PedidosPage somenteReservas />} />
           <Route path="expedicoes" element={<ExpedicoesPage />} />
+          <Route path="expedicoes/coletor/separacao" element={<ColetorSaidaPage etapa="separacao" />} />
+          <Route path="expedicoes/coletor/expedicao" element={<ColetorSaidaPage etapa="expedicao" />} />
           <Route path="estrategias" element={<EstrategiasPage />} />
           <Route path="configuracoes/usuarios" element={<UsuariosOperacionaisPage />} />
         </Route>

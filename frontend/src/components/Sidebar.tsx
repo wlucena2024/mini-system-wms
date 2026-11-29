@@ -25,9 +25,10 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { podeGerenciarUsuarios } from '../api/authTypes'
 import { useAuth } from '../auth/AuthContext'
-import { podeAcessarRota, ROTA_COLETOR_RECEBIMENTO, temPermissaoTela } from '../auth/permissoesTelas'
+import { podeAcessarRota, ROTA_COLETOR_RECEBIMENTO, ROTAS_COLETORES_SAIDA, temPermissaoTela } from '../auth/permissoesTelas'
 import { useAlertas } from '../hooks/useAlertas'
 import { useStatusColetor } from '../hooks/useRecebimentos'
+import { useStatusColetoresSaida } from '../hooks/useExpedicoes'
 
 interface NavItem {
   to: string
@@ -57,7 +58,9 @@ const GRUPOS: { id: string; label: string; icon: LucideIcon; secoes: { titulo?: 
     { to: ROTA_COLETOR_RECEBIMENTO, label: 'Coletor de recebimento', icon: ScanBarcode },
   ] }] },
   { id: 'saida', label: 'Saída', icon: Truck, secoes: [{ items: [
+    { to: ROTAS_COLETORES_SAIDA.separacao, label: 'Coletor de separação', icon: ScanBarcode },
     { to: '/expedicoes', label: 'Expedição', icon: Truck },
+    { to: ROTAS_COLETORES_SAIDA.expedicao, label: 'Coletor de expedição', icon: ScanBarcode },
   ] }] },
   { id: 'estoque', label: 'Estoque', icon: Boxes, secoes: [{ items: [
     { to: '/estoque', label: 'Saldo de estoque', icon: Boxes },
@@ -92,8 +95,13 @@ export function Sidebar({ open = false, collapsed = false, onToggleCollapse, onN
   const { usuario, sair } = useAuth()
   const { pathname } = useLocation()
   const coletorAtivo = useStatusColetor(temPermissaoTela(usuario, 'RECEBIMENTOS')).data?.ativo
-  const atalhoPermitido = (item: NavItem) =>
-    (item.to !== ROTA_COLETOR_RECEBIMENTO || coletorAtivo) && podeAcessarRota(usuario, item.to.split('?')[0])
+  const coletoresSaidaAtivos = useStatusColetoresSaida(temPermissaoTela(usuario, 'EXPEDICOES')).data?.ativo
+  const atalhoPermitido = (item: NavItem) => {
+    if (item.to === ROTA_COLETOR_RECEBIMENTO && !coletorAtivo) return false
+    if ((item.to === ROTAS_COLETORES_SAIDA.separacao || item.to === ROTAS_COLETORES_SAIDA.expedicao)
+        && !coletoresSaidaAtivos) return false
+    return podeAcessarRota(usuario, item.to.split('?')[0])
+  }
   const atalhos = ACESSO_RAPIDO.filter(atalhoPermitido)
   const grupos = GRUPOS.map((grupo) => ({ ...grupo,
     secoes: grupo.secoes.map((secao) => ({ ...secao, items: secao.items.filter(atalhoPermitido) }))

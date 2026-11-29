@@ -87,6 +87,8 @@ export function useSalvarEstrategiaExpedicao() {
     mutationFn: (body: EstrategiaExpedicaoDto) => atualizarEstrategiaExpedicao(body),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [...ESTRATEGIAS_KEY, 'expedicao'] })
+      queryClient.invalidateQueries({ queryKey: ['coletor-saida-status'] })
+      queryClient.invalidateQueries({ queryKey: ['coletor-saida'] })
     },
   })
 }

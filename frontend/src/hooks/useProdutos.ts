@@ -36,6 +36,7 @@ export function useAtualizarProduto() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: PRODUTOS_KEY })
       queryClient.invalidateQueries({ queryKey: ['recebimentos'] })
+      queryClient.invalidateQueries({ queryKey: ['coletor-saida'] })
     },
   })
 }

@@ -36,6 +36,7 @@ import mini.system.wms.entity.Produto;
 import mini.system.wms.entity.UnidadeMedida;
 import mini.system.wms.entity.Usuario;
 import mini.system.wms.entity.enums.ModoBaixa;
+import mini.system.wms.entity.enums.EtapaSaida;
 import mini.system.wms.entity.enums.PerfilUsuario;
 import mini.system.wms.entity.enums.StatusExpedicao;
 import mini.system.wms.entity.enums.StatusPedido;
@@ -61,6 +62,53 @@ class ReaberturaServiceTest {
     @Inject SenhaService senhas;
     @Inject ProdutoService produtos;
     @Inject UnidadeMedidaService unidades;
+    @Inject ColetorSaidaService coletorSaida;
+
+    @ParameterizedTest
+    @EnumSource(ModoBaixa.class)
+    @TestTransaction
+    void separacaoEExpedicaoTemConferenciasIndependentes(ModoBaixa modo) {
+        definirUnidade(novaUnidade());
+        var un = unidades.criar(new CadastroUnidadeRequest("UN", "Unidade", true));
+        var cx = unidades.criar(new CadastroUnidadeRequest("CX", "Caixa", true));
+        String codigoCx = "177908016675997";
+        Produto produto = produtos.criar(new CadastroProdutoRequest("SAIDA", "Produto", null, un.id, 0, null,
+                "7908016675997", List.of(new EmbalagemRequest(cx.id, codigoCx, 4, null, true))));
+        recebimentos.confirmar(recebimentos.criar(nota(produto.id, 10)).id);
+        estrategias.getPedido().modoBaixa = modo;
+        estrategias.getExpedicao().coletoresAtivos = true;
+        Long pedidoId = pedidos.criar(new CadastroPedidoRequest(TipoPedido.FISICO, "Teste", null, null,
+                List.of(new CadastroPedidoRequest.ItemRequest(produto.id, 4)))).id;
+        Long expedicaoId = expedicoes.criar(new CadastroExpedicaoRequest(pedidoId, "Transportadora de teste", null)).id;
+        renovarContexto();
+        int fisicoAntes = modo == ModoBaixa.RESERVA ? 10 : 6;
+        int reservadoAntes = modo == ModoBaixa.RESERVA ? 4 : 0;
+        assertSaldos(produto.id, fisicoAntes, reservadoAntes);
+        assertEquals(pedidoId, coletorSaida.listar(EtapaSaida.SEPARACAO).getFirst().id());
+        assertEquals(0, coletorSaida.listar(EtapaSaida.EXPEDICAO).size());
+
+        assertEquals(4, coletorSaida.ler(EtapaSaida.SEPARACAO, pedidoId, codigoCx).itens().getFirst().quantidadeConferida());
+        renovarContexto();
+        assertEquals(0, coletorSaida.desfazer(EtapaSaida.SEPARACAO, pedidoId, produto.id).itens().getFirst().quantidadeConferida());
+        coletorSaida.ler(EtapaSaida.SEPARACAO, pedidoId, codigoCx);
+        coletorSaida.concluirSeparacao(pedidoId);
+        renovarContexto();
+        assertEquals(0, coletorSaida.listar(EtapaSaida.SEPARACAO).size());
+        assertEquals(expedicaoId, coletorSaida.listar(EtapaSaida.EXPEDICAO).getFirst().id());
+        assertEquals(0, coletorSaida.detalhes(EtapaSaida.EXPEDICAO, expedicaoId).itens().getFirst().quantidadeConferida());
+        assertSaldos(produto.id, fisicoAntes, reservadoAntes);
+
+        coletorSaida.ler(EtapaSaida.EXPEDICAO, expedicaoId, codigoCx);
+        assertSaldos(produto.id, fisicoAntes, reservadoAntes);
+        assertEquals(StatusExpedicao.EXPEDIDO, expedicoes.expedir(expedicaoId).status);
+        renovarContexto();
+        assertSaldos(produto.id, 6, 0);
+        expedicoes.reabrir(expedicaoId, "Teste");
+        renovarContexto();
+        assertSaldos(produto.id, 10, 4);
+        assertEquals(0, coletorSaida.detalhes(EtapaSaida.EXPEDICAO, expedicaoId).itens().getFirst().quantidadeConferida());
+        assertThrows(ConflictException.class, () -> expedicoes.expedir(expedicaoId));
+    }
 
     @Test
     @TestTransaction

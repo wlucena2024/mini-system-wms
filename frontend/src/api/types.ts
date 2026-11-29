@@ -202,6 +202,7 @@ export interface ExpedicaoResponse {
   status: StatusExpedicao
   transportadora: string | null
   observacao: string | null
+  pedidoSeparado: boolean
 }
 
 export interface CadastroExpedicaoRequest {
@@ -236,6 +237,7 @@ export interface EstrategiaRecebimentoDto {
 
 export interface EstrategiaExpedicaoDto {
   observacoes: string
+  coletoresAtivos: boolean
 }
 
 // ---------- Alertas ----------

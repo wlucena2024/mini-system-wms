@@ -43,6 +43,7 @@ export function useCriarPedido() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: PEDIDOS_KEY })
       queryClient.invalidateQueries({ queryKey: ['produtos'] })
+      queryClient.invalidateQueries({ queryKey: ['coletor-saida'] })
     },
   })
 }
@@ -54,6 +55,7 @@ export function useCancelarPedido(somenteReserva = false) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: PEDIDOS_KEY })
       queryClient.invalidateQueries({ queryKey: ['produtos'] })
+      queryClient.invalidateQueries({ queryKey: ['coletor-saida'] })
     },
   })
 }
@@ -66,6 +68,7 @@ export function useImportarPedidosCsv() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: PEDIDOS_KEY })
       queryClient.invalidateQueries({ queryKey: ['produtos'] })
+      queryClient.invalidateQueries({ queryKey: ['coletor-saida'] })
     },
   })
 }

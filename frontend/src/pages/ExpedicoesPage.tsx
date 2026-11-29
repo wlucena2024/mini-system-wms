@@ -1,9 +1,11 @@
 import { TablePanel } from '../components/TablePanel'
 import { PageHeader } from '../components/PageHeader'
-import { Truck, Pencil, Plus, RotateCcw } from 'lucide-react'
+import { Truck, Pencil, Plus, RotateCcw, ScanBarcode } from 'lucide-react'
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { reabrirExpedicao } from '../api/expedicoes'
+import { ROTAS_COLETORES_SAIDA } from '../auth/permissoesTelas'
 import { ReabrirDocumentoDialog } from '../components/ReabrirDocumentoDialog'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
@@ -26,6 +28,7 @@ import {
   invalidarExpedicoes,
   useExpedicoes,
   useExpedir,
+  useStatusColetoresSaida,
 } from '../hooks/useExpedicoes'
 import { usePedidosParaExpedicao } from '../hooks/useConsultasOperacionais'
 import { useToast } from '../hooks/useToast'
@@ -59,6 +62,9 @@ function violationsToMap(violations: Violation[]): Record<string, string> {
 
 export function ExpedicoesPage() {
   const { showToast } = useToast()
+  const navigate = useNavigate()
+  const estadoColetores = useStatusColetoresSaida()
+  const coletoresAtivos = estadoColetores.data?.ativo
   const query = useExpedicoes()
   const pedidosQuery = usePedidosParaExpedicao()
   const criar = useCriarExpedicao()
@@ -211,6 +217,7 @@ export function ExpedicoesPage() {
                 <th>Data</th>
                 <th>Transportadora</th>
                 <th>Status</th>
+                {coletoresAtivos && <th>Separação</th>}
                 <th className="table__actions-col">Ações</th>
               </tr>
             </thead>
@@ -224,6 +231,9 @@ export function ExpedicoesPage() {
                   <td>
                     <StatusBadge status={expedicao.status} />
                   </td>
+                  {coletoresAtivos && (
+                    <td>{expedicao.pedidoSeparado ? 'Concluída' : expedicao.status === 'PENDENTE' ? 'Pendente' : '—'}</td>
+                  )}
                   <td className="table__actions">
                     {expedicao.status === 'EXPEDIDO' && (
                       <Button variant="secondary" size="sm" iconLeft={<RotateCcw size={16} aria-hidden="true" />}
@@ -237,13 +247,18 @@ export function ExpedicoesPage() {
                             onClick={() => openEdit(expedicao)}>
                           Editar
                         </Button>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => setPending({ kind: 'expedir', expedicao })}
-                        >
-                          Expedir
-                        </Button>
+                        {coletoresAtivos ? (
+                          <Button variant="secondary" size="sm" iconLeft={<ScanBarcode size={16} aria-hidden="true" />}
+                              onClick={() => navigate(expedicao.pedidoSeparado
+                                ? ROTAS_COLETORES_SAIDA.expedicao + '?documento=' + expedicao.id
+                                : ROTAS_COLETORES_SAIDA.separacao + '?documento=' + expedicao.pedidoId)}>
+                            {expedicao.pedidoSeparado ? 'Conferir expedição' : 'Separar pedido'}
+                          </Button>
+                        ) : estadoColetores.isSuccess && (
+                          <Button variant="secondary" size="sm" onClick={() => setPending({ kind: 'expedir', expedicao })}>
+                            Expedir
+                          </Button>
+                        )}
                         <Button
                           variant="danger"
                           size="sm"

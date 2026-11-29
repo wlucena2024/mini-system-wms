@@ -14,6 +14,7 @@ import mini.system.wms.entity.Pedido;
 import mini.system.wms.entity.PedidoItem;
 import mini.system.wms.api.dto.expedicao.EdicaoExpedicaoRequest;
 import mini.system.wms.entity.enums.OrigemDocumento;
+import mini.system.wms.entity.enums.EtapaSaida;
 import mini.system.wms.entity.enums.StatusExpedicao;
 import mini.system.wms.entity.enums.StatusPedido;
 import mini.system.wms.exception.ConflictException;
@@ -34,13 +35,17 @@ public class ExpedicaoService {
     private final ExpedicaoRepository repository;
     private final PedidoRepository pedidoRepository;
     private final MovimentacaoEstoqueService movimentacaoService;
+    private final EstrategiaService estrategias;
+    private final ColetorSaidaService coletor;
 
     public ExpedicaoService(ExpedicaoRepository repository,
             PedidoRepository pedidoRepository,
-            MovimentacaoEstoqueService movimentacaoService) {
+            MovimentacaoEstoqueService movimentacaoService, EstrategiaService estrategias, ColetorSaidaService coletor) {
         this.repository = repository;
         this.pedidoRepository = pedidoRepository;
         this.movimentacaoService = movimentacaoService;
+        this.estrategias = estrategias;
+        this.coletor = coletor;
     }
 
     public List<Expedicao> listar() {
@@ -83,11 +88,18 @@ public class ExpedicaoService {
     /** Expede e consome o estoque se o pedido tem uma reserva ativa. */
     @Transactional
     public Expedicao expedir(Long id) {
+        boolean exigirColetor = estrategias.coletoresSaidaAtivos();
         Expedicao entity = bloquear(id);
         exigirPendente(entity);
         Pedido pedido = bloquearPedido(entity);
         if (pedido.status != StatusPedido.RESERVADO && pedido.status != StatusPedido.BAIXADO) {
             throw new ConflictException("Pedido não pode ser expedido no status " + pedido.status);
+        }
+        if (exigirColetor) {
+            if (pedido.separadoEm == null) {
+                throw new ConflictException("Conclua a separação do pedido antes de expedir.");
+            }
+            coletor.exigirCompleta(pedido, EtapaSaida.EXPEDICAO);
         }
 
         lockItens(pedido);
@@ -140,6 +152,7 @@ public class ExpedicaoService {
         }
         pedido.status = StatusPedido.RESERVADO;
         entity.status = StatusExpedicao.PENDENTE;
+        coletor.limparExpedicao(pedido.id);
         return entity;
     }
 

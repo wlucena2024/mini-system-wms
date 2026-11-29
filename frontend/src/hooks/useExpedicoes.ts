@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { statusColetoresSaida } from '../api/coletorSaida'
 import {
   cancelarExpedicao,
   criarExpedicao,
@@ -18,6 +19,10 @@ export function useExpedicoes() {
   })
 }
 
+export function useStatusColetoresSaida(habilitado = true) {
+  return useQuery({ queryKey: ['coletor-saida-status'], queryFn: statusColetoresSaida, enabled: habilitado })
+}
+
 /** Invalida expedicoes e produtos (expedir/cancelar mexem nos saldos). */
 export function invalidarExpedicoes(queryClient: ReturnType<typeof useQueryClient>) {
   queryClient.invalidateQueries({ queryKey: EXPEDICOES_KEY })
@@ -25,6 +30,7 @@ export function invalidarExpedicoes(queryClient: ReturnType<typeof useQueryClien
   queryClient.invalidateQueries({ queryKey: ['pedidos'] })
   queryClient.invalidateQueries({ queryKey: ['movimentacoes'] })
   queryClient.invalidateQueries({ queryKey: ['alertas'] })
+  queryClient.invalidateQueries({ queryKey: ['coletor-saida'] })
 }
 
 export function useCriarExpedicao() {

@@ -8,8 +8,7 @@ import jakarta.persistence.Table;
 /**
  * Estratégia da área EXPEDICAO (singleton, id fixo = 1). Não há flag de modo de
  * estoque: a primeira expedição segue o {@code modoBaixa}
- * fotografado no pedido. O único campo é {@code observacoes}, reservado para
- * parâmetros futuros, mantendo a superfície GET/PUT das quatro áreas uniforme.
+ * fotografado no pedido.
  */
 @Entity
 @Table(name = "estrategia_expedicao")
@@ -20,4 +19,7 @@ public class EstrategiaExpedicao {
 
     @Column
     public String observacoes;
+
+    @Column(name = "coletores_ativos", nullable = false, columnDefinition = "boolean default false")
+    public boolean coletoresAtivos;
 }

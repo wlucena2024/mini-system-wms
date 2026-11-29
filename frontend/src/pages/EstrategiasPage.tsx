@@ -512,28 +512,32 @@ function RecebimentoArea() {
 // EXPEDICAO
 // ============================================================
 function ExpedicaoArea() {
+  const { usuario } = useAuth()
+  const ehArmazem = usuario?.armazemTipo === 'ARMAZEM'
   const query = useEstrategiaExpedicao()
   const mutation = useSalvarEstrategiaExpedicao()
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const salvar = useSalvarArea(mutation, setFieldErrors)
 
   const [observacoes, setObservacoes] = useState('')
+  const [coletoresAtivos, setColetoresAtivos] = useState(false)
 
   useEffect(() => {
     if (query.data) {
-      setObservacoes(query.data.observacoes)
+      setObservacoes(query.data.observacoes ?? '')
+      setColetoresAtivos(query.data.coletoresAtivos)
     }
   }, [query.data])
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    const body: EstrategiaExpedicaoDto = { observacoes }
+    const body: EstrategiaExpedicaoDto = { observacoes, coletoresAtivos: ehArmazem || coletoresAtivos }
     await salvar(body)
   }
 
   return (
       <AreaCard
-          title="Expedicao"
+          title="Expedição"
           query={query}
           formId="estrategia-expedicao-form"
           saving={mutation.isPending}
@@ -556,6 +560,16 @@ function ExpedicaoArea() {
           />
           <FieldError id="expedicao-observacoes-error" message={fieldErrors.observacoes} />
         </div>
+        <div className="field field--checkbox">
+          <input id="expedicao-coletores-ativos" type="checkbox" checked={ehArmazem || coletoresAtivos}
+              disabled={ehArmazem} onChange={(event) => setColetoresAtivos(event.target.checked)}
+              aria-describedby="expedicao-coletores-dica" />
+          <label className="field__label" htmlFor="expedicao-coletores-ativos">Coletores de separação e expedição</label>
+        </div>
+        <p id="expedicao-coletores-dica" className="field__hint">
+          {ehArmazem ? 'No armazém, os dois coletores ficam sempre ativos.'
+            : 'Ative para conferir por código de barras antes da expedição.'}
+        </p>
       </AreaCard>
   )
 }

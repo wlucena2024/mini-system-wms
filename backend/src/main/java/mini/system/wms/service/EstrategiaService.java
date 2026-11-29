@@ -134,7 +134,7 @@ public class EstrategiaService {
             case ESTOQUE -> EstrategiaEstoqueDto.from(getEstoque());
             case PEDIDO -> EstrategiaPedidoDto.from(getPedido());
             case RECEBIMENTO -> EstrategiaRecebimentoDto.from(getRecebimento(), armazemAutenticado.ehArmazem());
-            case EXPEDICAO -> EstrategiaExpedicaoDto.from(getExpedicao());
+            case EXPEDICAO -> EstrategiaExpedicaoDto.from(getExpedicao(), armazemAutenticado.ehArmazem());
         };
     }
 
@@ -193,7 +193,15 @@ public class EstrategiaService {
     public EstrategiaExpedicaoDto updateExpedicao(EstrategiaExpedicaoDto dto) {
         EstrategiaExpedicao entity = getExpedicao();
         entity.observacoes = dto.observacoes();
-        return EstrategiaExpedicaoDto.from(entity);
+        boolean ehArmazem = armazemAutenticado.ehArmazem();
+        if (!ehArmazem && dto.coletoresAtivos() != null) {
+            entity.coletoresAtivos = dto.coletoresAtivos();
+        }
+        return EstrategiaExpedicaoDto.from(entity, ehArmazem);
+    }
+
+    public boolean coletoresSaidaAtivos() {
+        return armazemAutenticado.ehArmazem() || getExpedicao().coletoresAtivos;
     }
 
     /**
