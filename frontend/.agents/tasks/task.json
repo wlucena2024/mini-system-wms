@@ -1,0 +1,7 @@
+{
+  "task_id": "task-frontend-wms",
+  "task_description": "Construir o frontend (Fase 2) do mini WMS: SPA React 18 + TypeScript (strict) + Vite + lucide-react + react-router-dom + @tanstack/react-query, consumindo o backend Quarkus existente em http://localhost:8080 sob /api. 7 modulos de UI (Dashboard, Unidades, Produtos, Recebimentos, Pedidos, Expedicoes, Estrategias), design minimalista, acessivel, em portugues. Trabalhar em c:\\mini-system-wms\\frontend. Sem git, sem servidor de dev em foreground.",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003", "FEAT-004", "FEAT-005"],
+  "blocked_reason": null
+}

@@ -1,0 +1,117 @@
+import { LogIn, Warehouse } from 'lucide-react'
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { loginAdmin, loginArmazem } from '../api/auth'
+import { ApiError } from '../api/client'
+import { useAuth } from '../auth/AuthContext'
+import { Button } from './Button'
+
+interface LoginFormProps {
+  titulo: string
+  subtitulo: string
+  /** admin = login do administrador geral; armazem = supervisor/operador. */
+  modo: 'admin' | 'armazem'
+  linkAlternativo: { to: string; texto: string }
+}
+
+/** Cartao de login compartilhado pelas duas telas (armazem/loja e administrador geral). */
+export function LoginForm({ titulo, subtitulo, modo, linkAlternativo }: LoginFormProps) {
+  const { entrar, aviso } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [login, setLogin] = useState('')
+  const [senha, setSenha] = useState('')
+  const [erro, setErro] = useState<string | null>(null)
+  const [enviando, setEnviando] = useState(false)
+
+  function destinoAposLogin(): string {
+    const origem = (location.state as { from?: string } | null)?.from
+    if (modo === 'admin') {
+      return origem?.startsWith('/admin') && origem !== '/admin/login' ? origem : '/admin'
+    }
+    return origem && !origem.startsWith('/admin') && origem !== '/login' ? origem : '/'
+  }
+
+  async function handleSubmit(evento: FormEvent) {
+    evento.preventDefault()
+    if (!login.trim() || !senha) {
+      setErro('Informe o login e a senha.')
+      return
+    }
+    setEnviando(true)
+    setErro(null)
+    try {
+      const resposta = await (modo === 'admin' ? loginAdmin : loginArmazem)({
+        login: login.trim(),
+        senha,
+      })
+      entrar(resposta)
+      navigate(destinoAposLogin(), { replace: true })
+    } catch (err) {
+      setErro(err instanceof ApiError ? err.message : 'Não foi possível entrar. Tente novamente.')
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  return (
+    <main className="auth-page">
+      <section className="auth-card" aria-labelledby="auth-titulo">
+        <span className="brand-mark auth-card__logo" aria-hidden="true"><Warehouse size={28} /></span>
+        <h1 className="auth-card__title" id="auth-titulo">
+          {titulo}
+        </h1>
+        <p className="auth-card__subtitle">{subtitulo}</p>
+
+        {aviso && !erro && (
+          <p className="auth-alert auth-alert--warning" role="status">
+            {aviso}
+          </p>
+        )}
+        {erro && (
+          <p className="auth-alert auth-alert--danger" role="alert">
+            {erro}
+          </p>
+        )}
+
+        <form className="form" onSubmit={handleSubmit} noValidate>
+          <div className="field">
+            <label className="field__label" htmlFor="login-usuario">
+              Login
+            </label>
+            <input
+              id="login-usuario"
+              className="field__input"
+              type="text"
+              autoComplete="username"
+              autoFocus
+              value={login}
+              onChange={(e) => setLogin(e.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label className="field__label" htmlFor="login-senha">
+              Senha
+            </label>
+            <input
+              id="login-senha"
+              className="field__input"
+              type="password"
+              autoComplete="current-password"
+              value={senha}
+              onChange={(e) => setSenha(e.target.value)}
+            />
+          </div>
+          <Button type="submit" loading={enviando} iconLeft={<LogIn size={16} aria-hidden="true" />}>
+            Entrar
+          </Button>
+        </form>
+
+        <Link className="auth-link" to={linkAlternativo.to}>
+          {linkAlternativo.texto}
+        </Link>
+      </section>
+    </main>
+  )
+}

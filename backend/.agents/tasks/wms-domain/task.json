@@ -1,0 +1,7 @@
+{
+  "task_id": "task-wms-domain",
+  "task_description": "Implement the domain layer of the Quarkus mini-WMS backend from the approved design.md (AC-1..AC-16, package map §2.13): enums, JPA entities, Panache repositories, exception layer + mappers, DTO records, @Transactional services (stock ledger + denormalized balances under pessimistic lock, two order modes RESERVA/BAIXA_DIRETA, LJ/PV numbering, atomic JDK CSV import, low-stock alerts, cancel/compensation), and thin JAX-RS resources under /api. Resolve the 4 open implementation findings (MEDIUM-1 lock->409 via SQLState in FallbackExceptionMapper; NIT-1 CSV tipo required->422; NIT-2 estoqueMinimo nullable Integer; NIT-3 always auto-number).",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003"],
+  "blocked_reason": null
+}

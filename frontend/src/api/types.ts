@@ -1,0 +1,252 @@
+// Tipos espelhando frontend-contract.md (fonte da verdade dos endpoints/DTOs).
+
+// ---------- Enums ----------
+export type TipoPedido = 'FISICO' | 'VIRTUAL'
+export type StatusPedido = 'RESERVADO' | 'BAIXADO' | 'EXPEDIDO' | 'CANCELADO'
+export type StatusRecebimento = 'RASCUNHO' | 'CONFIRMADO' | 'CANCELADO'
+export type StatusExpedicao = 'PENDENTE' | 'EXPEDIDO' | 'CANCELADO'
+export type ModoBaixa = 'RESERVA' | 'BAIXA_DIRETA'
+export type TipoMovimentacao = 'ENTRADA' | 'SAIDA' | 'RESERVA' | 'LIBERACAO_RESERVA'
+
+// ---------- Erro uniforme ----------
+export interface Violation {
+  field: string
+  message: string
+}
+
+export interface ErrorResponse {
+  status: number
+  error?: string
+  message: string
+  timestamp: string
+  path?: string
+  violations?: Violation[]
+}
+
+// ---------- Unidades de Medida ----------
+export interface UnidadeResponse {
+  id: number
+  sigla: string
+  descricao: string | null
+  ativo: boolean
+}
+
+export interface CadastroUnidadeRequest {
+  sigla: string
+  descricao?: string
+  ativo?: boolean
+}
+
+// ---------- Produtos ----------
+export interface ProdutoResponse {
+  id: number
+  codigo: string
+  nome: string
+  descricao: string | null
+  unidadeMedidaId: number
+  unidadeSigla: string
+  estoqueMinimo: number | null
+  saldoFisico: number
+  saldoReservado: number
+  saldoDisponivel: number
+  /** Valor unitario vigente (R$), atualizado pelo ultimo recebimento confirmado. */
+  valorUnitario: number
+  /** Saldo fisico x valor unitario (R$). */
+  valorEstoque: number
+  ativo: boolean
+}
+
+export interface CadastroProdutoRequest {
+  codigo: string
+  nome: string
+  descricao?: string
+  unidadeMedidaId: number
+  estoqueMinimo?: number | null
+  /** Opcional: ausente/null mantem o valor atual. */
+  valorUnitario?: number | null
+}
+
+// ---------- Recebimentos ----------
+export interface RecebimentoItemResponse {
+  id: number
+  produtoId: number
+  produtoCodigo: string
+  quantidade: number
+  valorUnitario: number
+  valorTotal: number
+}
+
+export interface RecebimentoResponse {
+  id: number
+  fornecedor: string | null
+  data: string
+  status: StatusRecebimento
+  valorTotal: number
+  itens: RecebimentoItemResponse[]
+}
+
+export interface CadastroRecebimentoItemRequest {
+  produtoId: number
+  quantidade: number
+  /** Valor unitario da nota fiscal (R$). */
+  valorUnitario?: number
+}
+
+export interface CadastroRecebimentoRequest {
+  fornecedor?: string
+  data?: string
+  itens: CadastroRecebimentoItemRequest[]
+}
+
+// ---------- Pedidos ----------
+export interface PedidoItemResponse {
+  id: number
+  produtoId: number
+  produtoCodigo: string
+  quantidade: number
+  valorUnitario: number
+  valorTotal: number
+}
+
+export interface PedidoResponse {
+  id: number
+  numero: string
+  tipo: TipoPedido
+  plataforma: string | null
+  numeroExterno: string | null
+  cliente: string | null
+  data: string
+  status: StatusPedido
+  modoBaixa: ModoBaixa
+  valorTotal: number
+  itens: PedidoItemResponse[]
+}
+
+export interface CadastroPedidoItemRequest {
+  produtoId: number
+  quantidade: number
+}
+
+export interface CadastroPedidoRequest {
+  tipo: TipoPedido
+  cliente?: string
+  plataforma?: string
+  numeroExterno?: string
+  itens: CadastroPedidoItemRequest[]
+}
+
+export interface RelatorioPedidoResponse {
+  qtdFisico: number
+  totalUnidadesFisico: number
+  qtdVirtual: number
+  totalUnidadesVirtual: number
+  inicio: string | null
+  fim: string | null
+}
+
+export interface ImportarCsvErro {
+  linha: number
+  mensagem: string
+}
+
+export interface ImportarCsvResult {
+  sucesso: boolean
+  pedidoId: number | null
+  numero: string | null
+  linhasProcessadas: number
+  erros: ImportarCsvErro[]
+}
+
+// ---------- Expedições ----------
+export interface ExpedicaoResponse {
+  id: number
+  pedidoId: number
+  pedidoNumero: string
+  data: string
+  status: StatusExpedicao
+  transportadora: string | null
+  observacao: string | null
+}
+
+export interface CadastroExpedicaoRequest {
+  pedidoId: number
+  transportadora?: string
+  observacao?: string
+}
+
+// ---------- Estratégias ----------
+export interface EstrategiaEstoqueDto {
+  estoqueMinimoPadrao: number
+  alertaBaixoEstoqueAtivo: boolean
+}
+
+export interface EstrategiaPedidoDto {
+  modoBaixa: ModoBaixa
+  prefixoFisico: string
+  prefixoVirtual: string
+  numeroInicialFisico: number
+  numeroInicialVirtual: number
+  incremento: number
+  numeracaoAutomaticaAtiva: boolean
+  diasSemanaDashboard: number
+}
+
+export interface EstrategiaRecebimentoDto {
+  autoConfirmar: boolean
+}
+
+export interface EstrategiaExpedicaoDto {
+  observacoes: string
+}
+
+// ---------- Alertas ----------
+export interface AlertaResponse {
+  id: number
+  produtoId: number
+  produtoCodigo: string
+  produtoNome: string
+  saldoNoMomento: number
+  estoqueMinimo: number
+  dataHora: string
+  lido: boolean
+}
+
+export interface ProdutoBaixoEstoqueResponse {
+  produtoId: number
+  codigo: string
+  nome: string
+  saldoFisico: number
+  saldoReservado: number
+  saldoDisponivel: number
+  estoqueMinimo: number
+}
+
+// ---------- Movimentações (log de estoque) ----------
+export interface MovimentacaoResponse {
+  id: number
+  transacaoId: string
+  produtoId: number
+  produtoCodigo: string
+  produtoNome: string
+  tipo: TipoMovimentacao
+  quantidade: number
+  dataHora: string
+  origemTipo: string | null
+  origemId: number | null
+  origemNumero: string | null
+  observacao: string | null
+}
+
+// ---------- Financeiro ----------
+export interface ResumoFinanceiroResponse {
+  /** Recebimentos confirmados no periodo (R$). */
+  entradas: number
+  vendasFisico: number
+  vendasVirtual: number
+  /** Pedidos efetivos no periodo (R$). */
+  vendas: number
+  /** entradas + vendas (R$). */
+  totalMovimentado: number
+  inicio: string
+  fim: string
+}

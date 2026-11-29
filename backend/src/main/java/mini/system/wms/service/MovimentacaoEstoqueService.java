@@ -1,0 +1,206 @@
+package mini.system.wms.service;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.transaction.Transactional;
+
+import mini.system.wms.entity.MovimentacaoEstoque;
+import mini.system.wms.entity.Produto;
+import mini.system.wms.entity.enums.OrigemDocumento;
+import mini.system.wms.entity.enums.TipoMovimentacao;
+import mini.system.wms.exception.EntityNotFoundException;
+import mini.system.wms.exception.SaldoInsuficienteException;
+import mini.system.wms.repository.MovimentacaoEstoqueRepository;
+import mini.system.wms.repository.ProdutoRepository;
+
+/**
+ * Único ponto de passagem (chokepoint) para alterações de saldo. Cada método
+ * mutante: (a) trava a linha do Produto com lock pessimista (PESSIMISTIC_WRITE);
+ * (b) valida o invariante de saldo (FR-4/A-1) — ENTRADA/LIBERACAO sempre
+ * permitidas, RESERVA bloqueada se deixaria {@code saldoDisponivel < 0}, SAIDA
+ * bloqueada se deixaria {@code saldoFisico < 0}; (c) atualiza os saldos
+ * denormalizados; (d) grava a linha append-only do livro-razão; (e) para RESERVA
+ * e SAIDA, avalia o alerta de estoque baixo com o disponível antes/depois.
+ *
+ * <p>O helper {@link #lockProdutos(List)} é a defesa primária contra deadlock
+ * (MEDIUM-1): travar ids distintos em ordem crescente antes de qualquer mutação.
+ */
+@ApplicationScoped
+public class MovimentacaoEstoqueService {
+
+    private final ProdutoRepository produtoRepository;
+    private final MovimentacaoEstoqueRepository movimentacaoRepository;
+    private final AlertaEstoqueService alertaService;
+
+    public MovimentacaoEstoqueService(ProdutoRepository produtoRepository,
+            MovimentacaoEstoqueRepository movimentacaoRepository,
+            AlertaEstoqueService alertaService) {
+        this.produtoRepository = produtoRepository;
+        this.movimentacaoRepository = movimentacaoRepository;
+        this.alertaService = alertaService;
+    }
+
+    /**
+     * Trava, em ordem crescente de id (sem duplicatas), cada Produto indicado —
+     * mecanismo determinístico de prevenção de deadlock (MEDIUM-1). Operações
+     * multi-item (FEAT-003) devem chamar este helper antes de qualquer alteração
+     * de saldo. Retorna os produtos travados. Id inexistente -> 404.
+     */
+    @Transactional
+    public List<Produto> lockProdutos(List<Long> produtoIds) {
+        List<Produto> travados = new ArrayList<>();
+        produtoIds.stream()
+                .distinct()
+                .sorted()
+                .forEach(id -> travados.add(lock(id)));
+        return travados;
+    }
+
+    /**
+     * Registra uma ENTRADA (ex.: confirmação de recebimento, estorno de SAIDA).
+     * Sempre permitida: adicionar estoque nunca viola o invariante.
+     */
+    @Transactional
+    public MovimentacaoEstoque registrarEntrada(Long produtoId, int quantidade,
+            OrigemDocumento origemTipo, Long origemId, String origemNumero, String observacao) {
+        return registrarEntrada(produtoId, quantidade, origemTipo, origemId, origemNumero,
+                observacao, UUID.randomUUID());
+    }
+
+    /**
+     * Sobrecarga que agrupa a movimentação na transação de negócio informada
+     * (todas as movimentações de uma mesma operação compartilham o
+     * {@code transacaoId}).
+     */
+    @Transactional
+    public MovimentacaoEstoque registrarEntrada(Long produtoId, int quantidade,
+            OrigemDocumento origemTipo, Long origemId, String origemNumero, String observacao,
+            UUID transacaoId) {
+        Produto produto = lock(produtoId);
+        produto.saldoFisico += quantidade;
+        return gravar(produto, TipoMovimentacao.ENTRADA, quantidade, origemTipo, origemId,
+                origemNumero, observacao, transacaoId);
+    }
+
+    /**
+     * Registra uma RESERVA. Bloqueada (SaldoInsuficienteException, 422) se
+     * deixaria o saldo disponível negativo; nada é persistido nesse caso.
+     */
+    @Transactional
+    public MovimentacaoEstoque registrarReserva(Long produtoId, int quantidade,
+            OrigemDocumento origemTipo, Long origemId, String origemNumero, String observacao) {
+        return registrarReserva(produtoId, quantidade, origemTipo, origemId, origemNumero,
+                observacao, UUID.randomUUID());
+    }
+
+    /**
+     * Sobrecarga que agrupa a movimentação na transação de negócio informada.
+     */
+    @Transactional
+    public MovimentacaoEstoque registrarReserva(Long produtoId, int quantidade,
+            OrigemDocumento origemTipo, Long origemId, String origemNumero, String observacao,
+            UUID transacaoId) {
+        Produto produto = lock(produtoId);
+        int dispAntes = produto.saldoFisico - produto.saldoReservado;
+        if (dispAntes - quantidade < 0) {
+            throw new SaldoInsuficienteException(
+                    "Saldo disponível insuficiente para reserva do produto " + produto.codigo
+                            + " (disponível " + dispAntes + ", solicitado " + quantidade + ")");
+        }
+        produto.saldoReservado += quantidade;
+        MovimentacaoEstoque mov = gravar(produto, TipoMovimentacao.RESERVA, quantidade,
+                origemTipo, origemId, origemNumero, observacao, transacaoId);
+        int dispDepois = produto.saldoFisico - produto.saldoReservado;
+        alertaService.avaliar(produto, dispAntes, dispDepois);
+        return mov;
+    }
+
+    /**
+     * Registra uma SAIDA. Bloqueada (SaldoInsuficienteException, 422) se deixaria
+     * o saldo físico negativo; nada é persistido nesse caso.
+     */
+    @Transactional
+    public MovimentacaoEstoque registrarSaida(Long produtoId, int quantidade,
+            OrigemDocumento origemTipo, Long origemId, String origemNumero, String observacao) {
+        return registrarSaida(produtoId, quantidade, origemTipo, origemId, origemNumero,
+                observacao, UUID.randomUUID());
+    }
+
+    /**
+     * Sobrecarga que agrupa a movimentação na transação de negócio informada.
+     */
+    @Transactional
+    public MovimentacaoEstoque registrarSaida(Long produtoId, int quantidade,
+            OrigemDocumento origemTipo, Long origemId, String origemNumero, String observacao,
+            UUID transacaoId) {
+        Produto produto = lock(produtoId);
+        int dispAntes = produto.saldoFisico - produto.saldoReservado;
+        if (produto.saldoFisico - quantidade < 0) {
+            throw new SaldoInsuficienteException(
+                    "Saldo físico insuficiente para saída do produto " + produto.codigo
+                            + " (físico " + produto.saldoFisico + ", solicitado " + quantidade + ")");
+        }
+        produto.saldoFisico -= quantidade;
+        MovimentacaoEstoque mov = gravar(produto, TipoMovimentacao.SAIDA, quantidade,
+                origemTipo, origemId, origemNumero, observacao, transacaoId);
+        int dispDepois = produto.saldoFisico - produto.saldoReservado;
+        alertaService.avaliar(produto, dispAntes, dispDepois);
+        return mov;
+    }
+
+    /**
+     * Registra uma LIBERACAO_RESERVA (libera unidades reservadas). Sempre
+     * permitida: devolver ao disponível nunca viola o invariante.
+     */
+    @Transactional
+    public MovimentacaoEstoque liberarReserva(Long produtoId, int quantidade,
+            OrigemDocumento origemTipo, Long origemId, String origemNumero, String observacao) {
+        return liberarReserva(produtoId, quantidade, origemTipo, origemId, origemNumero,
+                observacao, UUID.randomUUID());
+    }
+
+    /**
+     * Sobrecarga que agrupa a movimentação na transação de negócio informada.
+     */
+    @Transactional
+    public MovimentacaoEstoque liberarReserva(Long produtoId, int quantidade,
+            OrigemDocumento origemTipo, Long origemId, String origemNumero, String observacao,
+            UUID transacaoId) {
+        Produto produto = lock(produtoId);
+        produto.saldoReservado -= quantidade;
+        if (produto.saldoReservado < 0) {
+            produto.saldoReservado = 0;
+        }
+        return gravar(produto, TipoMovimentacao.LIBERACAO_RESERVA, quantidade,
+                origemTipo, origemId, origemNumero, observacao, transacaoId);
+    }
+
+    private Produto lock(Long produtoId) {
+        Produto produto = produtoRepository.findByIdForUpdate(produtoId);
+        if (produto == null) {
+            throw new EntityNotFoundException("Produto não encontrado: " + produtoId);
+        }
+        return produto;
+    }
+
+    private MovimentacaoEstoque gravar(Produto produto, TipoMovimentacao tipo, int quantidade,
+            OrigemDocumento origemTipo, Long origemId, String origemNumero, String observacao,
+            UUID transacaoId) {
+        MovimentacaoEstoque mov = new MovimentacaoEstoque();
+        mov.produto = produto;
+        mov.transacaoId = transacaoId;
+        mov.tipo = tipo;
+        mov.quantidade = quantidade;
+        mov.dataHora = LocalDateTime.now();
+        mov.origemTipo = origemTipo;
+        mov.origemId = origemId;
+        mov.origemNumero = origemNumero;
+        mov.observacao = observacao;
+        movimentacaoRepository.persist(mov);
+        return mov;
+    }
+}

@@ -1,0 +1,849 @@
+import { Plus, Trash2, Upload } from 'lucide-react'
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { ApiError } from '../api/client'
+import type {
+  CadastroPedidoRequest,
+  ImportarCsvResult,
+  ModoBaixa,
+  PedidoResponse,
+  TipoPedido,
+  Violation,
+} from '../api/types'
+import { Button } from '../components/Button'
+import { ConfirmDialog } from '../components/ConfirmDialog'
+import { EmptyState } from '../components/EmptyState'
+import { ErrorState } from '../components/ErrorState'
+import { FieldError } from '../components/FieldError'
+import { Modal } from '../components/Modal'
+import { Spinner } from '../components/Spinner'
+import { StatusBadge } from '../components/StatusBadge'
+import {
+  useCancelarPedido,
+  useCriarPedido,
+  useImportarPedidosCsv,
+  usePedidos,
+  useRelatorioPedidos,
+} from '../hooks/usePedidos'
+import { useProdutos } from '../hooks/useProdutos'
+import { formatarMoeda } from '../utils/moeda'
+import { useToast } from '../hooks/useToast'
+import type { ListarPedidosFiltro } from '../api/pedidos'
+
+const MODO_BAIXA_LABEL: Record<ModoBaixa, string> = {
+  RESERVA: 'Reserva',
+  BAIXA_DIRETA: 'Baixa direta',
+}
+
+const TIPO_LABEL: Record<TipoPedido, string> = {
+  FISICO: 'Fisico',
+  VIRTUAL: 'Virtual',
+}
+
+// ---------- Formulario de criacao ----------
+interface ItemForm {
+  produtoId: string
+  quantidade: string
+}
+
+interface FormState {
+  tipo: TipoPedido
+  cliente: string
+  plataforma: string
+  numeroExterno: string
+  itens: ItemForm[]
+}
+
+const EMPTY_ITEM: ItemForm = { produtoId: '', quantidade: '' }
+
+const EMPTY_FORM: FormState = {
+  tipo: 'FISICO',
+  cliente: '',
+  plataforma: '',
+  numeroExterno: '',
+  itens: [{ ...EMPTY_ITEM }],
+}
+
+// ---------- Filtros de listagem ----------
+interface FiltroState {
+  tipo: '' | TipoPedido
+  inicio: string
+  fim: string
+}
+
+const EMPTY_FILTRO: FiltroState = { tipo: '', inicio: '', fim: '' }
+
+// ---------- Importacao CSV ----------
+interface CsvFormState {
+  tipo: TipoPedido
+  cliente: string
+  plataforma: string
+  conteudo: string
+}
+
+const EMPTY_CSV_FORM: CsvFormState = {
+  tipo: 'FISICO',
+  cliente: '',
+  plataforma: '',
+  conteudo: '',
+}
+
+function violationsToMap(violations: Violation[]): Record<string, string> {
+  const map: Record<string, string> = {}
+  for (const v of violations) {
+    if (!map[v.field]) {
+      map[v.field] = v.message
+    }
+  }
+  return map
+}
+
+/**
+ * Extrai o ImportarCsvResult de um ApiError 422. O backend responde 422 com o
+ * proprio ImportarCsvResult (erros por linha); o client guarda o corpo parseado
+ * em err.body, entao o recuperamos quando ele tem o formato de resultado.
+ */
+function csvResultFromError(err: ApiError): ImportarCsvResult | null {
+  const body = err.body as unknown
+  if (
+      body &&
+      typeof body === 'object' &&
+      'erros' in body &&
+      Array.isArray((body as ImportarCsvResult).erros)
+  ) {
+    return body as ImportarCsvResult
+  }
+  return null
+}
+
+export function PedidosPage() {
+  const { showToast } = useToast()
+
+  const [filtro, setFiltro] = useState<FiltroState>(EMPTY_FILTRO)
+  const listarFiltro: ListarPedidosFiltro = {
+    tipo: filtro.tipo === '' ? undefined : filtro.tipo,
+    inicio: filtro.inicio.trim() ? filtro.inicio.trim() : undefined,
+    fim: filtro.fim.trim() ? filtro.fim.trim() : undefined,
+  }
+
+  const query = usePedidos(listarFiltro)
+  const produtosQuery = useProdutos()
+  const criar = useCriarPedido()
+  const cancelar = useCancelarPedido()
+  const importar = useImportarPedidosCsv()
+
+  // Relatorio: periodo controlado por inputs, consultado sob demanda.
+  const [relInicio, setRelInicio] = useState('')
+  const [relFim, setRelFim] = useState('')
+  const relatorioQuery = useRelatorioPedidos({
+    inicio: relInicio.trim() ? relInicio.trim() : undefined,
+    fim: relFim.trim() ? relFim.trim() : undefined,
+  })
+
+  // Modal de criacao
+  const [modalOpen, setModalOpen] = useState(false)
+  const [form, setForm] = useState<FormState>(EMPTY_FORM)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [itensError, setItensError] = useState<string | null>(null)
+
+  // Modal de importacao CSV
+  const [csvOpen, setCsvOpen] = useState(false)
+  const [csvForm, setCsvForm] = useState<CsvFormState>(EMPTY_CSV_FORM)
+  const [csvFieldErrors, setCsvFieldErrors] = useState<Record<string, string>>({})
+  const [csvResult, setCsvResult] = useState<ImportarCsvResult | null>(null)
+
+  // Cancelamento
+  const [toCancel, setToCancel] = useState<PedidoResponse | null>(null)
+
+  const produtosAtivos = produtosQuery.data ?? []
+
+  // Valor estimado de cada item (valor unitario atual do produto x quantidade).
+  function valorDoItem(item: ItemForm): number {
+    const produto = produtosAtivos.find((p) => String(p.id) === item.produtoId)
+    return (produto?.valorUnitario ?? 0) * (Number(item.quantidade) || 0)
+  }
+  const totalForm = form.itens.reduce((soma, item) => soma + valorDoItem(item), 0)
+
+  // ---------- Criacao ----------
+  function openCreate() {
+    setForm({ ...EMPTY_FORM, itens: [{ ...EMPTY_ITEM }] })
+    setFieldErrors({})
+    setItensError(null)
+    setModalOpen(true)
+  }
+
+  function closeModal() {
+    setModalOpen(false)
+    setFieldErrors({})
+    setItensError(null)
+  }
+
+  function updateItem(index: number, patch: Partial<ItemForm>) {
+    setForm((f) => ({
+      ...f,
+      itens: f.itens.map((item, i) => (i === index ? { ...item, ...patch } : item)),
+    }))
+  }
+
+  function addItem() {
+    setForm((f) => ({ ...f, itens: [...f.itens, { ...EMPTY_ITEM }] }))
+  }
+
+  function removeItem(index: number) {
+    setForm((f) => ({
+      ...f,
+      itens: f.itens.length > 1 ? f.itens.filter((_, i) => i !== index) : f.itens,
+    }))
+  }
+
+  function handleApiError(
+      err: unknown,
+      fallback: string,
+      setErrors: (map: Record<string, string>) => void,
+  ) {
+    if (err instanceof ApiError) {
+      if (err.status === 422 && err.violations.length > 0) {
+        setErrors(violationsToMap(err.violations))
+        return
+      }
+      showToast(err.message, 'error')
+      return
+    }
+    showToast(fallback, 'error')
+  }
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault()
+    setFieldErrors({})
+    setItensError(null)
+
+    const itensValidos = form.itens
+        .filter((item) => item.produtoId !== '' && item.quantidade.trim() !== '')
+        .map((item) => ({
+          produtoId: Number(item.produtoId),
+          quantidade: Number(item.quantidade),
+        }))
+
+    if (itensValidos.length === 0) {
+      setItensError('Adicione ao menos um item com produto e quantidade.')
+      return
+    }
+    if (itensValidos.some((item) => item.quantidade <= 0)) {
+      setItensError('A quantidade de cada item deve ser maior que zero.')
+      return
+    }
+
+    const isVirtual = form.tipo === 'VIRTUAL'
+    const body: CadastroPedidoRequest = {
+      tipo: form.tipo,
+      cliente: form.cliente.trim() ? form.cliente.trim() : undefined,
+      plataforma:
+          isVirtual && form.plataforma.trim() ? form.plataforma.trim() : undefined,
+      numeroExterno:
+          isVirtual && form.numeroExterno.trim() ? form.numeroExterno.trim() : undefined,
+      itens: itensValidos,
+    }
+
+    try {
+      const pedido = await criar.mutateAsync(body)
+      showToast(
+          `Pedido ${pedido.numero} criado (${STATUS_LABEL(pedido)}, ${MODO_BAIXA_LABEL[pedido.modoBaixa]}).`,
+          'success',
+      )
+      closeModal()
+    } catch (err) {
+      handleApiError(err, 'Nao foi possivel criar o pedido.', setFieldErrors)
+    }
+  }
+
+  // ---------- Importacao CSV ----------
+  function openCsv() {
+    setCsvForm(EMPTY_CSV_FORM)
+    setCsvFieldErrors({})
+    setCsvResult(null)
+    setCsvOpen(true)
+  }
+
+  function closeCsv() {
+    setCsvOpen(false)
+    setCsvFieldErrors({})
+    setCsvResult(null)
+  }
+
+  async function handleCsvSubmit(event: FormEvent) {
+    event.preventDefault()
+    setCsvFieldErrors({})
+    setCsvResult(null)
+
+    const conteudo = csvForm.conteudo.trim()
+    if (!conteudo) {
+      setCsvFieldErrors({ conteudo: 'Informe o conteudo CSV (linhas codigoProduto,quantidade).' })
+      return
+    }
+
+    const isVirtual = csvForm.tipo === 'VIRTUAL'
+    try {
+      const result = await importar.mutateAsync({
+        csvBody: conteudo,
+        params: {
+          tipo: csvForm.tipo,
+          cliente: csvForm.cliente.trim() ? csvForm.cliente.trim() : undefined,
+          plataforma:
+              isVirtual && csvForm.plataforma.trim()
+                  ? csvForm.plataforma.trim()
+                  : undefined,
+        },
+      })
+      setCsvResult(result)
+      if (result.sucesso) {
+        showToast(`Pedido ${result.numero} importado.`, 'success')
+      }
+    } catch (err) {
+      if (err instanceof ApiError) {
+        const result = csvResultFromError(err)
+        if (result) {
+          setCsvResult(result)
+          return
+        }
+        if (err.status === 422 && err.violations.length > 0) {
+          setCsvFieldErrors(violationsToMap(err.violations))
+          return
+        }
+        showToast(err.message, 'error')
+        return
+      }
+      showToast('Nao foi possivel importar o CSV.', 'error')
+    }
+  }
+
+  // ---------- Cancelamento ----------
+  async function handleCancel() {
+    if (!toCancel) {
+      return
+    }
+    const alvo = toCancel
+    try {
+      await cancelar.mutateAsync(alvo.id)
+      showToast(`Pedido ${alvo.numero} cancelado.`, 'success')
+    } catch (err) {
+      if (err instanceof ApiError) {
+        showToast(err.message, 'error')
+      } else {
+        showToast('Nao foi possivel cancelar o pedido.', 'error')
+      }
+    } finally {
+      setToCancel(null)
+    }
+  }
+
+  const isVirtualForm = form.tipo === 'VIRTUAL'
+  const isVirtualCsv = csvForm.tipo === 'VIRTUAL'
+
+  return (
+      <section className="page">
+        <div className="page__header">
+          <h1 className="page__title">Pedidos</h1>
+          <div className="page__actions">
+            <Button
+                variant="secondary"
+                onClick={openCsv}
+                iconLeft={<Upload size={16} aria-hidden="true" />}
+            >
+              Importar CSV
+            </Button>
+            <Button
+                variant="primary"
+                onClick={openCreate}
+                iconLeft={<Plus size={16} aria-hidden="true" />}
+            >
+              Novo pedido
+            </Button>
+          </div>
+        </div>
+
+        {/* ---------- Relatorio fisico vs virtual ---------- */}
+        <section className="panel" aria-label="Relatorio de pedidos">
+          <h2 className="panel__title">Relatorio fisico vs virtual</h2>
+          <div className="filters">
+            <div className="field">
+              <label className="field__label" htmlFor="rel-inicio">
+                Inicio
+              </label>
+              <input
+                  id="rel-inicio"
+                  className="field__input"
+                  type="date"
+                  value={relInicio}
+                  onChange={(e) => setRelInicio(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label className="field__label" htmlFor="rel-fim">
+                Fim
+              </label>
+              <input
+                  id="rel-fim"
+                  className="field__input"
+                  type="date"
+                  value={relFim}
+                  onChange={(e) => setRelFim(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {relatorioQuery.isLoading && <Spinner label="Carregando relatorio..." />}
+          {relatorioQuery.isError && (
+              <ErrorState
+                  message="Nao foi possivel carregar o relatorio."
+                  onRetry={() => relatorioQuery.refetch()}
+              />
+          )}
+          {relatorioQuery.isSuccess && (
+              <div className="stat-grid">
+                <div className="stat-card">
+                  <span className="stat-card__label">Pedidos fisicos</span>
+                  <span className="stat-card__value">{relatorioQuery.data.qtdFisico}</span>
+                  <span className="stat-card__hint">
+                {relatorioQuery.data.totalUnidadesFisico} unidades
+              </span>
+                </div>
+                <div className="stat-card">
+                  <span className="stat-card__label">Pedidos virtuais</span>
+                  <span className="stat-card__value">{relatorioQuery.data.qtdVirtual}</span>
+                  <span className="stat-card__hint">
+                {relatorioQuery.data.totalUnidadesVirtual} unidades
+              </span>
+                </div>
+              </div>
+          )}
+        </section>
+
+        {/* ---------- Filtros de listagem ---------- */}
+        <div className="filters">
+          <div className="field">
+            <label className="field__label" htmlFor="filtro-tipo">
+              Tipo
+            </label>
+            <select
+                id="filtro-tipo"
+                className="field__input"
+                value={filtro.tipo}
+                onChange={(e) =>
+                    setFiltro((f) => ({ ...f, tipo: e.target.value as FiltroState['tipo'] }))
+                }
+            >
+              <option value="">Todos</option>
+              <option value="FISICO">Fisico</option>
+              <option value="VIRTUAL">Virtual</option>
+            </select>
+          </div>
+          <div className="field">
+            <label className="field__label" htmlFor="filtro-inicio">
+              Inicio
+            </label>
+            <input
+                id="filtro-inicio"
+                className="field__input"
+                type="date"
+                value={filtro.inicio}
+                onChange={(e) => setFiltro((f) => ({ ...f, inicio: e.target.value }))}
+            />
+          </div>
+          <div className="field">
+            <label className="field__label" htmlFor="filtro-fim">
+              Fim
+            </label>
+            <input
+                id="filtro-fim"
+                className="field__input"
+                type="date"
+                value={filtro.fim}
+                onChange={(e) => setFiltro((f) => ({ ...f, fim: e.target.value }))}
+            />
+          </div>
+        </div>
+
+        {/* ---------- Listagem ---------- */}
+        {query.isLoading && <Spinner label="Carregando pedidos..." />}
+
+        {query.isError && (
+            <ErrorState
+                message="Nao foi possivel carregar os pedidos."
+                onRetry={() => query.refetch()}
+            />
+        )}
+
+        {query.isSuccess && query.data.length === 0 && (
+            <EmptyState
+                title="Nenhum pedido"
+                message="Crie o primeiro pedido ou ajuste os filtros."
+                action={
+                  <Button
+                      variant="primary"
+                      onClick={openCreate}
+                      iconLeft={<Plus size={16} aria-hidden="true" />}
+                  >
+                    Novo pedido
+                  </Button>
+                }
+            />
+        )}
+
+        {query.isSuccess && query.data.length > 0 && (
+            <div className="table-wrapper">
+              <table className="table">
+                <thead>
+                <tr>
+                  <th>Numero</th>
+                  <th>Tipo</th>
+                  <th>Cliente</th>
+                  <th>Data</th>
+                  <th>Status</th>
+                  <th>Baixa</th>
+                  <th className="table__num">Valor</th>
+                  <th className="table__actions-col">Acoes</th>
+                </tr>
+                </thead>
+                <tbody>
+                {query.data.map((pedido) => (
+                    <tr key={pedido.id}>
+                      <td>{pedido.numero}</td>
+                      <td>{TIPO_LABEL[pedido.tipo]}</td>
+                      <td>{pedido.cliente ?? '-'}</td>
+                      <td>{pedido.data}</td>
+                      <td>
+                        <StatusBadge status={pedido.status} />
+                      </td>
+                      <td>{MODO_BAIXA_LABEL[pedido.modoBaixa]}</td>
+                      <td className="table__num">{formatarMoeda(pedido.valorTotal)}</td>
+                      <td className="table__actions">
+                        {pedido.status !== 'CANCELADO' && pedido.status !== 'EXPEDIDO' && (
+                            <Button
+                                variant="danger"
+                                size="sm"
+                                onClick={() => setToCancel(pedido)}
+                            >
+                              Cancelar
+                            </Button>
+                        )}
+                      </td>
+                    </tr>
+                ))}
+                </tbody>
+              </table>
+            </div>
+        )}
+
+        {/* ---------- Modal de criacao ---------- */}
+        <Modal
+            open={modalOpen}
+            title="Novo pedido"
+            onClose={closeModal}
+            footer={
+              <>
+                <Button variant="secondary" onClick={closeModal}>
+                  Cancelar
+                </Button>
+                <Button
+                    type="submit"
+                    form="pedido-form"
+                    variant="primary"
+                    loading={criar.isPending}
+                >
+                  {criar.isPending ? 'Salvando...' : 'Salvar'}
+                </Button>
+              </>
+            }
+        >
+          <form id="pedido-form" className="form" onSubmit={handleSubmit} noValidate>
+            <div className="field">
+              <label className="field__label" htmlFor="pedido-tipo">
+                Tipo *
+              </label>
+              <select
+                  id="pedido-tipo"
+                  className="field__input"
+                  value={form.tipo}
+                  aria-invalid={Boolean(fieldErrors.tipo)}
+                  aria-describedby={fieldErrors.tipo ? 'pedido-tipo-error' : undefined}
+                  onChange={(e) =>
+                      setForm((f) => ({ ...f, tipo: e.target.value as TipoPedido }))
+                  }
+              >
+                <option value="FISICO">Fisico</option>
+                <option value="VIRTUAL">Virtual</option>
+              </select>
+              <FieldError id="pedido-tipo-error" message={fieldErrors.tipo} />
+            </div>
+
+            <div className="field">
+              <label className="field__label" htmlFor="pedido-cliente">
+                Cliente
+              </label>
+              <input
+                  id="pedido-cliente"
+                  className="field__input"
+                  type="text"
+                  value={form.cliente}
+                  aria-invalid={Boolean(fieldErrors.cliente)}
+                  aria-describedby={fieldErrors.cliente ? 'pedido-cliente-error' : undefined}
+                  onChange={(e) => setForm((f) => ({ ...f, cliente: e.target.value }))}
+              />
+              <FieldError id="pedido-cliente-error" message={fieldErrors.cliente} />
+            </div>
+
+            {isVirtualForm && (
+                <>
+                  <div className="field">
+                    <label className="field__label" htmlFor="pedido-plataforma">
+                      Plataforma
+                    </label>
+                    <input
+                        id="pedido-plataforma"
+                        className="field__input"
+                        type="text"
+                        value={form.plataforma}
+                        aria-invalid={Boolean(fieldErrors.plataforma)}
+                        aria-describedby={
+                          fieldErrors.plataforma ? 'pedido-plataforma-error' : undefined
+                        }
+                        onChange={(e) =>
+                            setForm((f) => ({ ...f, plataforma: e.target.value }))
+                        }
+                    />
+                    <FieldError
+                        id="pedido-plataforma-error"
+                        message={fieldErrors.plataforma}
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label className="field__label" htmlFor="pedido-numero-externo">
+                      Numero externo
+                    </label>
+                    <input
+                        id="pedido-numero-externo"
+                        className="field__input"
+                        type="text"
+                        value={form.numeroExterno}
+                        aria-invalid={Boolean(fieldErrors.numeroExterno)}
+                        aria-describedby={
+                          fieldErrors.numeroExterno ? 'pedido-numero-externo-error' : undefined
+                        }
+                        onChange={(e) =>
+                            setForm((f) => ({ ...f, numeroExterno: e.target.value }))
+                        }
+                    />
+                    <FieldError
+                        id="pedido-numero-externo-error"
+                        message={fieldErrors.numeroExterno}
+                    />
+                  </div>
+                </>
+            )}
+
+            <fieldset className="items-fieldset">
+              <legend className="field__label">Itens *</legend>
+              {form.itens.map((item, index) => (
+                  <div className="item-row" key={index}>
+                    <select
+                        className="field__input"
+                        aria-label={`Produto do item ${index + 1}`}
+                        value={item.produtoId}
+                        onChange={(e) => updateItem(index, { produtoId: e.target.value })}
+                    >
+                      <option value="" disabled>
+                        {produtosQuery.isLoading
+                            ? 'Carregando produtos...'
+                            : 'Selecione um produto'}
+                      </option>
+                      {produtosAtivos.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.codigo} - {p.nome}
+                          </option>
+                      ))}
+                    </select>
+                    <input
+                        className="field__input item-row__qty"
+                        type="number"
+                        min={1}
+                        aria-label={`Quantidade do item ${index + 1}`}
+                        placeholder="Qtd"
+                        value={item.quantidade}
+                        onChange={(e) => updateItem(index, { quantidade: e.target.value })}
+                    />
+                    <span className="item-row__subtotal">{formatarMoeda(valorDoItem(item))}</span>
+                    <button
+                        type="button"
+                        className="icon-btn icon-btn--danger"
+                        aria-label={`Remover item ${index + 1}`}
+                        disabled={form.itens.length === 1}
+                        onClick={() => removeItem(index)}
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+              ))}
+              <Button
+                  variant="secondary"
+                  onClick={addItem}
+                  iconLeft={<Plus size={16} aria-hidden="true" />}
+              >
+                Adicionar item
+              </Button>
+              <FieldError message={itensError ?? fieldErrors.itens} />
+              <p className="items-total">
+                Total do pedido: <strong>{formatarMoeda(totalForm)}</strong>
+              </p>
+              <p className="field__hint">
+                O valor unitario vem do cadastro do produto (ultimo valor de recebimento).
+              </p>
+            </fieldset>
+          </form>
+        </Modal>
+
+        {/* ---------- Modal de importacao CSV ---------- */}
+        <Modal
+            open={csvOpen}
+            title="Importar pedidos por CSV"
+            onClose={closeCsv}
+            footer={
+              <>
+                <Button variant="secondary" onClick={closeCsv}>
+                  Fechar
+                </Button>
+                <Button
+                    type="submit"
+                    form="pedido-csv-form"
+                    variant="primary"
+                    loading={importar.isPending}
+                >
+                  {importar.isPending ? 'Importando...' : 'Importar'}
+                </Button>
+              </>
+            }
+        >
+          <form id="pedido-csv-form" className="form" onSubmit={handleCsvSubmit} noValidate>
+            <div className="field">
+              <label className="field__label" htmlFor="csv-tipo">
+                Tipo *
+              </label>
+              <select
+                  id="csv-tipo"
+                  className="field__input"
+                  value={csvForm.tipo}
+                  aria-invalid={Boolean(csvFieldErrors.tipo)}
+                  aria-describedby={csvFieldErrors.tipo ? 'csv-tipo-error' : undefined}
+                  onChange={(e) =>
+                      setCsvForm((f) => ({ ...f, tipo: e.target.value as TipoPedido }))
+                  }
+              >
+                <option value="FISICO">Fisico</option>
+                <option value="VIRTUAL">Virtual</option>
+              </select>
+              <FieldError id="csv-tipo-error" message={csvFieldErrors.tipo} />
+            </div>
+
+            <div className="field">
+              <label className="field__label" htmlFor="csv-cliente">
+                Cliente
+              </label>
+              <input
+                  id="csv-cliente"
+                  className="field__input"
+                  type="text"
+                  value={csvForm.cliente}
+                  onChange={(e) => setCsvForm((f) => ({ ...f, cliente: e.target.value }))}
+              />
+            </div>
+
+            {isVirtualCsv && (
+                <div className="field">
+                  <label className="field__label" htmlFor="csv-plataforma">
+                    Plataforma
+                  </label>
+                  <input
+                      id="csv-plataforma"
+                      className="field__input"
+                      type="text"
+                      value={csvForm.plataforma}
+                      onChange={(e) =>
+                          setCsvForm((f) => ({ ...f, plataforma: e.target.value }))
+                      }
+                  />
+                </div>
+            )}
+
+            <div className="field">
+              <label className="field__label" htmlFor="csv-conteudo">
+                Conteudo CSV *
+              </label>
+              <textarea
+                  id="csv-conteudo"
+                  className="field__input"
+                  rows={6}
+                  placeholder={'codigoProduto,quantidade\nPROD-1,10\nPROD-2,5'}
+                  value={csvForm.conteudo}
+                  aria-invalid={Boolean(csvFieldErrors.conteudo)}
+                  aria-describedby={csvFieldErrors.conteudo ? 'csv-conteudo-error' : undefined}
+                  onChange={(e) => setCsvForm((f) => ({ ...f, conteudo: e.target.value }))}
+              />
+              <FieldError id="csv-conteudo-error" message={csvFieldErrors.conteudo} />
+            </div>
+
+            {csvResult && (
+                <div
+                    className={`state ${csvResult.sucesso ? 'state--empty' : 'state--error'}`}
+                    role="status"
+                >
+                  {csvResult.sucesso ? (
+                      <>
+                        <p className="state__title">Importacao concluida</p>
+                        <p className="state__message">
+                          Pedido {csvResult.numero} (id {csvResult.pedidoId}) —{' '}
+                          {csvResult.linhasProcessadas} linha(s) processada(s).
+                        </p>
+                      </>
+                  ) : (
+                      <>
+                        <p className="state__title">Importacao com erros</p>
+                        <ul className="csv-errors">
+                          {csvResult.erros.map((erro, i) => (
+                              <li key={i}>
+                                Linha {erro.linha}: {erro.mensagem}
+                              </li>
+                          ))}
+                        </ul>
+                      </>
+                  )}
+                </div>
+            )}
+          </form>
+        </Modal>
+
+        <ConfirmDialog
+            open={toCancel !== null}
+            title="Cancelar pedido"
+            message={
+              toCancel
+                  ? `Cancelar o pedido ${toCancel.numero}? O estoque sera revertido conforme o modo de baixa.`
+                  : ''
+            }
+            confirmLabel="Cancelar pedido"
+            cancelLabel="Voltar"
+            onConfirm={handleCancel}
+            onCancel={() => setToCancel(null)}
+        />
+      </section>
+  )
+}
+
+function STATUS_LABEL(pedido: PedidoResponse): string {
+  const labels: Record<string, string> = {
+    RESERVADO: 'Reservado',
+    BAIXADO: 'Baixado',
+    EXPEDIDO: 'Expedido',
+    CANCELADO: 'Cancelado',
+  }
+  return labels[pedido.status] ?? pedido.status
+}

@@ -1,0 +1,44 @@
+package mini.system.wms.entity;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.Table;
+
+import mini.system.wms.entity.enums.StatusRecebimento;
+
+/**
+ * Recebimento (entrada) de mercadoria, com seus itens. Ao confirmar, gera
+ * movimentações ENTRADA e eleva o saldo físico dos produtos.
+ */
+@Entity
+@Table(name = "recebimento")
+public class Recebimento {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    public Long id;
+
+    @Column(nullable = false)
+    public String fornecedor;
+
+    @Column(nullable = false)
+    public LocalDate data;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    public StatusRecebimento status;
+
+    @OneToMany(mappedBy = "recebimento", cascade = CascadeType.ALL, orphanRemoval = true)
+    public List<RecebimentoItem> itens = new ArrayList<>();
+}

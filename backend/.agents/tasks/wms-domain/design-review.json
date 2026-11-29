@@ -1,0 +1,38 @@
+{
+  "verdict": "CHANGES_REQUESTED",
+  "findings": [
+    {
+      "id": "MEDIUM-1",
+      "severity": "MEDIUM",
+      "title": "Lock-timeout to 409 mapping names JPA exception types that may not be what Hibernate/Postgres actually throws",
+      "location": "§2.3 (deterministic lock ordering), §2.9 (ConflictException bullet), §2.11 (DB lock-acquisition edge case)",
+      "problem": "The design commits to catching PessimisticLockException/LockTimeoutException and rethrowing ConflictException (409). On Hibernate ORM + Postgres a lock wait/deadlock is commonly wrapped (e.g. LockAcquisitionException or a generic PersistenceException), a deadlock surfaces as SQLState 40P01, and a lock timeout only throws if lock_timeout/statement_timeout is configured (otherwise it blocks indefinitely). As written the catch could miss the real exception and fall through to the 500 fallback, contradicting §2.11.",
+      "fix": "Either (a) make the mapping a backstop in FallbackExceptionMapper that unwraps the cause chain and maps SQLState 40P01 (deadlock) and 55P03 (lock_not_available) to 409, and state that a DB lock_timeout must be configured for a contended lock to throw rather than block; or (b) drop the 409-on-timeout guarantee and keep deterministic ascending-id lock ordering as the sole deadlock defense, documenting timeout->409 as conditional. Make §2.3/§2.9/§2.11 agree on the chosen option."
+    },
+    {
+      "id": "NIT-1",
+      "severity": "NIT",
+      "title": "CSV import query-param nullability/validation unspecified",
+      "location": "§2.7 endpoint signature, FR-6, §2.10 POST /importar-csv",
+      "problem": "Behavior for a missing/unparseable tipo query param is undefined (raw JAX-RS enum conversion yields a non-uniform 400/404), and whether cliente/plataforma are required (plataforma for VIRTUAL) is not stated. Only body-level rules are specified.",
+      "fix": "Specify in §2.7: tipo required and normalized to a 422 uniform-body error on missing/unparseable value (validate in resource/service, not raw enum conversion); cliente optional; plataforma optional and ignored for FISICO."
+    },
+    {
+      "id": "NIT-2",
+      "severity": "NIT",
+      "title": "estoqueMinimo @PositiveOrZero conflicts with 'default from strategy at create time'",
+      "location": "§2.8 validation examples, §2.1 Produto, §2.6 EstrategiaEstoque.estoqueMinimoPadrao",
+      "problem": "If CadastroProdutoRequest.estoqueMinimo is a primitive int it can never be null, so the 'default from strategy' path is unreachable (0 always wins). The request field's optionality is not stated.",
+      "fix": "Make CadastroProdutoRequest.estoqueMinimo a nullable Integer with @PositiveOrZero; service applies EstrategiaEstoque.estoqueMinimoPadrao when null. Document in §2.8."
+    },
+    {
+      "id": "NIT-3",
+      "severity": "NIT",
+      "title": "numeracaoAutomaticaAtiva=false leaves required unique numero source undefined",
+      "location": "§2.3 PedidoNumeroGenerator, §2.6 EstrategiaPedido.numeracaoAutomaticaAtiva, §2.1 Pedido/FR-6",
+      "problem": "numero is unique and required and auto-numbering can be disabled, but the design never says where numero comes from when auto-numbering is off, and CadastroPedidoRequest fields are not enumerated.",
+      "fix": "Either state this phase always auto-numbers (defer/reject numeracaoAutomaticaAtiva=false), or add an optional numero to CadastroPedidoRequest that is required and uniqueness-checked only when the flag is off. Document the choice."
+    }
+  ],
+  "reviewDoc": "c:\\mini-system-wms\\backend\\.agents\\tasks\\wms-domain/design-review.md"
+}

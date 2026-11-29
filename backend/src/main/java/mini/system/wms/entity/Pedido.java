@@ -1,0 +1,64 @@
+package mini.system.wms.entity;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.Table;
+
+import mini.system.wms.entity.enums.ModoBaixa;
+import mini.system.wms.entity.enums.StatusPedido;
+import mini.system.wms.entity.enums.TipoPedido;
+
+/**
+ * Pedido físico (loja) ou virtual (plataforma). O {@code modoBaixa} é
+ * fotografado (snapshot) da estratégia na criação, de modo que mudanças
+ * posteriores de estratégia não corrompam pedidos em andamento.
+ */
+@Entity
+@Table(name = "pedido")
+public class Pedido {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    public Long id;
+
+    @Column(unique = true, nullable = false)
+    public String numero;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    public TipoPedido tipo;
+
+    @Column
+    public String plataforma;
+
+    @Column
+    public String numeroExterno;
+
+    @Column
+    public String cliente;
+
+    @Column(nullable = false)
+    public LocalDate data;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    public StatusPedido status;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    public ModoBaixa modoBaixa;
+
+    @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true)
+    public List<PedidoItem> itens = new ArrayList<>();
+}

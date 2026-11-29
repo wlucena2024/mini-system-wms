@@ -1,0 +1,7 @@
+{
+  "task_id": "task-frontend-redesign",
+  "task_description": "Redesign visual completo do Aurax WMS (marca 'Aurax WMS', paleta Aurax indigo, sidebar escura + topbar, componentização) e evolução funcional: regras de botão por status (recebimento/expedição/pedido), separar Produto de Estoque com inativar-vs-excluir, e novas telas Estoque e Movimentações (log de estoque) com cliente/hook/tipos/rotas. Frontend React+TS+Vite em c:\\mini-system-wms\\frontend. Sem git, sem tocar no backend, sem npm run dev, sem novas dependências.",
+  "status": "completed",
+  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003", "FEAT-004"],
+  "blocked_reason": null
+}

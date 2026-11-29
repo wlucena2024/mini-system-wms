@@ -1,0 +1,51 @@
+package mini.system.wms.api.dto.recebimento;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+import mini.system.wms.entity.Recebimento;
+import mini.system.wms.entity.enums.StatusRecebimento;
+
+/**
+ * Representação de resposta de um recebimento, com seus itens.
+ */
+public record RecebimentoResponse(
+        Long id,
+        String fornecedor,
+        LocalDate data,
+        StatusRecebimento status,
+        BigDecimal valorTotal,
+        List<ItemResponse> itens) {
+
+    /**
+     * Item do recebimento na resposta.
+     */
+    public record ItemResponse(
+            Long id,
+            Long produtoId,
+            String produtoCodigo,
+            int quantidade,
+            BigDecimal valorUnitario,
+            BigDecimal valorTotal) {
+    }
+
+    public static RecebimentoResponse from(Recebimento entity) {
+        List<ItemResponse> itens = entity.itens.stream()
+                .map(item -> {
+                    BigDecimal valor = item.valorUnitario != null ? item.valorUnitario : BigDecimal.ZERO;
+                    return new ItemResponse(
+                            item.id,
+                            item.produto != null ? item.produto.id : null,
+                            item.produto != null ? item.produto.codigo : null,
+                            item.quantidade,
+                            valor,
+                            valor.multiply(BigDecimal.valueOf(item.quantidade)));
+                })
+                .toList();
+        BigDecimal total = itens.stream()
+                .map(ItemResponse::valorTotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new RecebimentoResponse(entity.id, entity.fornecedor, entity.data, entity.status, total, itens);
+    }
+}

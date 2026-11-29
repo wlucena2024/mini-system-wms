@@ -1,0 +1,66 @@
+package mini.system.wms.security;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.ws.rs.HttpMethod;
+import jakarta.ws.rs.Priorities;
+import jakarta.ws.rs.container.ContainerRequestContext;
+import jakarta.ws.rs.core.HttpHeaders;
+
+import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.jboss.resteasy.reactive.server.ServerRequestFilter;
+
+import mini.system.wms.entity.Usuario;
+import mini.system.wms.entity.enums.PerfilUsuario;
+import mini.system.wms.exception.AcessoNegadoException;
+import mini.system.wms.service.AuthService;
+
+/**
+ * Exige token JWT em todos os endpoints /api (exceto os de login) e separa as
+ * áreas: /api/admin/** só para o MASTER; os demais endpoints operacionais só
+ * para usuários de armazém/loja. A situação do usuário e do armazém é conferida
+ * a cada requisição, então suspender um armazém bloqueia o acesso na hora.
+ */
+@ApplicationScoped
+public class AuthFilter {
+
+    private final AuthService authService;
+    private final boolean habilitado;
+
+    public AuthFilter(
+            AuthService authService,
+            @ConfigProperty(name = "wms.security.enabled", defaultValue = "true") boolean habilitado) {
+        this.authService = authService;
+        this.habilitado = habilitado;
+    }
+
+    @ServerRequestFilter(priority = Priorities.AUTHENTICATION)
+    public void autenticar(ContainerRequestContext contexto) {
+        if (!habilitado || HttpMethod.OPTIONS.equals(contexto.getMethod())) {
+            return;
+        }
+        String caminho = contexto.getUriInfo().getPath();
+        if (!caminho.startsWith("/")) {
+            caminho = "/" + caminho;
+        }
+        if (!caminho.startsWith("/api/") || ehLogin(caminho)) {
+            return;
+        }
+
+        Usuario usuario = authService.autenticar(contexto.getHeaderString(HttpHeaders.AUTHORIZATION));
+
+        boolean areaAdmin = caminho.startsWith("/api/admin/");
+        boolean areaAuth = caminho.startsWith("/api/auth/");
+        if (usuario.perfil == PerfilUsuario.MASTER) {
+            if (!areaAdmin && !areaAuth) {
+                throw new AcessoNegadoException(
+                        "O administrador geral não opera dados de armazéns. Use o painel administrativo.");
+            }
+        } else if (areaAdmin) {
+            throw new AcessoNegadoException("Acesso restrito ao administrador geral.");
+        }
+    }
+
+    private static boolean ehLogin(String caminho) {
+        return caminho.equals("/api/auth/login") || caminho.equals("/api/auth/admin/login");
+    }
+}

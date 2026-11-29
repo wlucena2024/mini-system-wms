@@ -1,0 +1,349 @@
+import { Plus } from 'lucide-react'
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { ApiError } from '../api/client'
+import type {
+  CadastroExpedicaoRequest,
+  ExpedicaoResponse,
+  Violation,
+} from '../api/types'
+import { Button } from '../components/Button'
+import { ConfirmDialog } from '../components/ConfirmDialog'
+import { EmptyState } from '../components/EmptyState'
+import { ErrorState } from '../components/ErrorState'
+import { FieldError } from '../components/FieldError'
+import { Modal } from '../components/Modal'
+import { Spinner } from '../components/Spinner'
+import { StatusBadge } from '../components/StatusBadge'
+import {
+  useCancelarExpedicao,
+  useCriarExpedicao,
+  useExpedicoes,
+  useExpedir,
+} from '../hooks/useExpedicoes'
+import { usePedidos } from '../hooks/usePedidos'
+import { useToast } from '../hooks/useToast'
+
+interface FormState {
+  pedidoId: string
+  transportadora: string
+  observacao: string
+}
+
+const EMPTY_FORM: FormState = {
+  pedidoId: '',
+  transportadora: '',
+  observacao: '',
+}
+
+type PendingAction = {
+  kind: 'expedir' | 'cancelar'
+  expedicao: ExpedicaoResponse
+}
+
+function violationsToMap(violations: Violation[]): Record<string, string> {
+  const map: Record<string, string> = {}
+  for (const v of violations) {
+    if (!map[v.field]) {
+      map[v.field] = v.message
+    }
+  }
+  return map
+}
+
+export function ExpedicoesPage() {
+  const { showToast } = useToast()
+  const query = useExpedicoes()
+  const pedidosQuery = usePedidos()
+  const criar = useCriarExpedicao()
+  const expedirMut = useExpedir()
+  const cancelar = useCancelarExpedicao()
+
+  const [modalOpen, setModalOpen] = useState(false)
+  const [form, setForm] = useState<FormState>(EMPTY_FORM)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [pending, setPending] = useState<PendingAction | null>(null)
+
+  // Pedidos elegiveis para expedicao: exclui os cancelados.
+  const pedidosDisponiveis = (pedidosQuery.data ?? []).filter(
+    (p) => p.status !== 'CANCELADO',
+  )
+
+  function openCreate() {
+    setForm(EMPTY_FORM)
+    setFieldErrors({})
+    setModalOpen(true)
+  }
+
+  function closeModal() {
+    setModalOpen(false)
+    setFieldErrors({})
+  }
+
+  function handleApiError(err: unknown, fallback: string) {
+    if (err instanceof ApiError) {
+      if (err.status === 422 && err.violations.length > 0) {
+        setFieldErrors(violationsToMap(err.violations))
+        return
+      }
+      showToast(err.message, 'error')
+      return
+    }
+    showToast(fallback, 'error')
+  }
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault()
+    setFieldErrors({})
+
+    if (form.pedidoId === '') {
+      setFieldErrors({ pedidoId: 'Selecione um pedido.' })
+      return
+    }
+
+    const body: CadastroExpedicaoRequest = {
+      pedidoId: Number(form.pedidoId),
+      transportadora: form.transportadora.trim()
+        ? form.transportadora.trim()
+        : undefined,
+      observacao: form.observacao.trim() ? form.observacao.trim() : undefined,
+    }
+
+    try {
+      await criar.mutateAsync(body)
+      showToast('Expedicao criada.', 'success')
+      closeModal()
+    } catch (err) {
+      handleApiError(err, 'Nao foi possivel criar a expedicao.')
+    }
+  }
+
+  async function handleConfirmAction() {
+    if (!pending) {
+      return
+    }
+    const { kind, expedicao } = pending
+    try {
+      if (kind === 'expedir') {
+        await expedirMut.mutateAsync(expedicao.id)
+        showToast('Expedicao realizada.', 'success')
+      } else {
+        await cancelar.mutateAsync(expedicao.id)
+        showToast('Expedicao cancelada.', 'success')
+      }
+    } catch (err) {
+      if (err instanceof ApiError) {
+        showToast(err.message, 'error')
+      } else {
+        showToast('Nao foi possivel concluir a acao.', 'error')
+      }
+    } finally {
+      setPending(null)
+    }
+  }
+
+  return (
+    <section className="page">
+      <div className="page__header">
+        <h1 className="page__title">Expedicoes</h1>
+        <Button
+          variant="primary"
+          onClick={openCreate}
+          iconLeft={<Plus size={16} aria-hidden="true" />}
+        >
+          Nova expedicao
+        </Button>
+      </div>
+
+      {query.isLoading && <Spinner label="Carregando expedicoes..." />}
+
+      {query.isError && (
+        <ErrorState
+          message="Nao foi possivel carregar as expedicoes."
+          onRetry={() => query.refetch()}
+        />
+      )}
+
+      {query.isSuccess && query.data.length === 0 && (
+        <EmptyState
+          title="Nenhuma expedicao"
+          message="Crie a primeira expedicao a partir de um pedido."
+          action={
+            <Button
+              variant="primary"
+              onClick={openCreate}
+              iconLeft={<Plus size={16} aria-hidden="true" />}
+            >
+              Nova expedicao
+            </Button>
+          }
+        />
+      )}
+
+      {query.isSuccess && query.data.length > 0 && (
+        <div className="table-wrapper">
+          <table className="table">
+            <thead>
+              <tr>
+                <th className="table__num">#</th>
+                <th>Pedido</th>
+                <th>Data</th>
+                <th>Transportadora</th>
+                <th>Status</th>
+                <th className="table__actions-col">Acoes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {query.data.map((expedicao) => (
+                <tr key={expedicao.id}>
+                  <td className="table__num">{expedicao.id}</td>
+                  <td>{expedicao.pedidoNumero}</td>
+                  <td>{expedicao.data}</td>
+                  <td>{expedicao.transportadora ?? '-'}</td>
+                  <td>
+                    <StatusBadge status={expedicao.status} />
+                  </td>
+                  <td className="table__actions">
+                    {expedicao.status === 'PENDENTE' && (
+                      <>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setPending({ kind: 'expedir', expedicao })}
+                        >
+                          Expedir
+                        </Button>
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          onClick={() => setPending({ kind: 'cancelar', expedicao })}
+                        >
+                          Cancelar
+                        </Button>
+                      </>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <Modal
+        open={modalOpen}
+        title="Nova expedicao"
+        onClose={closeModal}
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeModal}>
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              form="expedicao-form"
+              variant="primary"
+              loading={criar.isPending}
+            >
+              {criar.isPending ? 'Salvando...' : 'Salvar'}
+            </Button>
+          </>
+        }
+      >
+        <form id="expedicao-form" className="form" onSubmit={handleSubmit} noValidate>
+          <div className="field">
+            <label className="field__label" htmlFor="expedicao-pedido">
+              Pedido *
+            </label>
+            <select
+              id="expedicao-pedido"
+              className="field__input"
+              required
+              value={form.pedidoId}
+              aria-invalid={Boolean(fieldErrors.pedidoId)}
+              aria-describedby={
+                fieldErrors.pedidoId ? 'expedicao-pedido-error' : undefined
+              }
+              onChange={(e) => setForm((f) => ({ ...f, pedidoId: e.target.value }))}
+            >
+              <option value="" disabled>
+                {pedidosQuery.isLoading
+                  ? 'Carregando pedidos...'
+                  : 'Selecione um pedido'}
+              </option>
+              {pedidosDisponiveis.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.numero}
+                  {p.cliente ? ` - ${p.cliente}` : ''}
+                </option>
+              ))}
+            </select>
+            <FieldError id="expedicao-pedido-error" message={fieldErrors.pedidoId} />
+          </div>
+
+          <div className="field">
+            <label className="field__label" htmlFor="expedicao-transportadora">
+              Transportadora
+            </label>
+            <input
+              id="expedicao-transportadora"
+              className="field__input"
+              type="text"
+              value={form.transportadora}
+              aria-invalid={Boolean(fieldErrors.transportadora)}
+              aria-describedby={
+                fieldErrors.transportadora
+                  ? 'expedicao-transportadora-error'
+                  : undefined
+              }
+              onChange={(e) =>
+                setForm((f) => ({ ...f, transportadora: e.target.value }))
+              }
+            />
+            <FieldError
+              id="expedicao-transportadora-error"
+              message={fieldErrors.transportadora}
+            />
+          </div>
+
+          <div className="field">
+            <label className="field__label" htmlFor="expedicao-observacao">
+              Observacao
+            </label>
+            <textarea
+              id="expedicao-observacao"
+              className="field__input"
+              rows={3}
+              value={form.observacao}
+              aria-invalid={Boolean(fieldErrors.observacao)}
+              aria-describedby={
+                fieldErrors.observacao ? 'expedicao-observacao-error' : undefined
+              }
+              onChange={(e) => setForm((f) => ({ ...f, observacao: e.target.value }))}
+            />
+            <FieldError
+              id="expedicao-observacao-error"
+              message={fieldErrors.observacao}
+            />
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={pending !== null}
+        title={pending?.kind === 'expedir' ? 'Expedir mercadoria' : 'Cancelar expedicao'}
+        message={
+          pending
+            ? pending.kind === 'expedir'
+              ? `Expedir a expedicao #${pending.expedicao.id} (pedido ${pending.expedicao.pedidoNumero})?`
+              : `Cancelar a expedicao #${pending.expedicao.id}? O estoque sera revertido conforme o modo.`
+            : ''
+        }
+        confirmLabel={pending?.kind === 'expedir' ? 'Expedir' : 'Cancelar expedicao'}
+        cancelLabel="Voltar"
+        onConfirm={handleConfirmAction}
+        onCancel={() => setPending(null)}
+      />
+    </section>
+  )
+}

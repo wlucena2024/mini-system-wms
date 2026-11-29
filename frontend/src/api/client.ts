@@ -1,0 +1,151 @@
+import { notificarSessaoExpirada, obterToken } from '../auth/authStorage.ts'
+import type { ErrorResponse, Violation } from './types'
+
+const BASE_URL =
+  (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://localhost:8080'
+
+const API_PREFIX = '/api'
+
+export type QueryParams = Record<
+  string,
+  string | number | boolean | null | undefined
+>
+
+/**
+ * Erro lançado quando o backend responde com status >= 400.
+ * Carrega o status HTTP, a mensagem e, quando houver (422), as violations de validação.
+ */
+export class ApiError extends Error {
+  readonly status: number
+  readonly violations: Violation[]
+  readonly body: ErrorResponse | null
+
+  constructor(status: number, message: string, body: ErrorResponse | null) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.violations = body?.violations ?? []
+    this.body = body
+  }
+
+  /** Retorna a mensagem da primeira violation de um campo, se existir. */
+  violationOf(field: string): string | undefined {
+    return this.violations.find((v) => v.field === field)?.message
+  }
+}
+
+function buildUrl(path: string, params?: QueryParams): string {
+  const normalized = path.startsWith('/') ? path : `/${path}`
+  const url = new URL(`${API_PREFIX}${normalized}`, BASE_URL)
+  if (params) {
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== null && value !== undefined && value !== '') {
+        url.searchParams.set(key, String(value))
+      }
+    }
+  }
+  return url.toString()
+}
+
+async function parseError(response: Response, notificarSessao: boolean): Promise<never> {
+  let body: ErrorResponse | null = null
+  let message = `Erro ${response.status}`
+  try {
+    const text = await response.text()
+    if (text) {
+      body = JSON.parse(text) as ErrorResponse
+      if (body?.message) {
+        message = body.message
+      }
+    }
+  } catch {
+    // corpo não-JSON ou vazio; mantém mensagem padrão
+  }
+  // Token invalido/expirado ou armazem suspenso: encerra a sessao no frontend.
+  if (response.status === 401 && notificarSessao) {
+    notificarSessaoExpirada(message)
+  }
+  throw new ApiError(response.status, message, body)
+}
+
+async function handle<T>(response: Response, notificarSessao = true): Promise<T> {
+  if (!response.ok) {
+    await parseError(response, notificarSessao)
+  }
+  // 204 No Content ou corpo vazio
+  if (response.status === 204) {
+    return undefined as T
+  }
+  const text = await response.text()
+  if (!text) {
+    return undefined as T
+  }
+  return JSON.parse(text) as T
+}
+
+interface RequestOptions {
+  params?: QueryParams
+  body?: unknown
+}
+
+async function request<T>(
+  method: string,
+  path: string,
+  options: RequestOptions = {},
+): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  const token = obterToken()
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+  }
+  const init: RequestInit = { method, headers }
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    init.body = JSON.stringify(options.body)
+  }
+  const response = await fetch(buildUrl(path, options.params), init)
+  // Falha de login (401) e erro de credenciais, nao sessao expirada.
+  const ehLogin = path === '/auth/login' || path === '/auth/admin/login'
+  return handle<T>(response, !ehLogin)
+}
+
+export function get<T>(path: string, params?: QueryParams): Promise<T> {
+  return request<T>('GET', path, { params })
+}
+
+export function post<T>(path: string, body?: unknown, params?: QueryParams): Promise<T> {
+  return request<T>('POST', path, { body, params })
+}
+
+export function put<T>(path: string, body?: unknown, params?: QueryParams): Promise<T> {
+  return request<T>('PUT', path, { body, params })
+}
+
+export function del<T>(path: string, params?: QueryParams): Promise<T> {
+  return request<T>('DELETE', path, { params })
+}
+
+/**
+ * Envio de CSV cru (Content-Type: text/csv) com query params.
+ * Usado pela importação de pedidos.
+ */
+export async function postCsv<T>(
+  path: string,
+  csvBody: string,
+  params?: QueryParams,
+): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'Content-Type': 'text/csv',
+  }
+  const token = obterToken()
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+  }
+  const response = await fetch(buildUrl(path, params), {
+    method: 'POST',
+    headers,
+    body: csvBody,
+  })
+  return handle<T>(response)
+}

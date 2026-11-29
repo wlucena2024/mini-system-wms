@@ -1,0 +1,29 @@
+{
+  "id": "FEAT-002",
+  "type": "fix",
+  "description": "Corrigir as regras de ação por status (esconder a ação proibida, não só confiar no 409 do backend) e aplicar o novo visual Aurax + componente Button em todas as páginas existentes, preservando toda a funcionalidade e os fluxos. Depende de FEAT-001 (tokens, shell, Button, StatusBadge).",
+  "status": "completed",
+  "steps": [
+    "src/pages/RecebimentosPage.tsx: o botão 'Cancelar' hoje é renderizado quando recebimento.status !== 'CANCELADO', o que o exibe indevidamente para CONFIRMADO. Alterar a condição para recebimento.status === 'RASCUNHO' (cancelar só em rascunho). Manter 'Confirmar' apenas em RASCUNHO. Status exibido via StatusBadge (já presente).",
+    "src/pages/ExpedicoesPage.tsx: o botão 'Cancelar' hoje é renderizado quando expedicao.status !== 'CANCELADO', exibindo-o indevidamente para EXPEDIDO. Alterar para expedicao.status === 'PENDENTE' (cancelar só pendente). Manter 'Expedir' apenas em PENDENTE.",
+    "src/pages/PedidosPage.tsx: a regra de cancelamento (status !== 'CANCELADO' && status !== 'EXPEDIDO') já está correta — NÃO alterar a lógica; apenas migrar os botões para o componente Button e aplicar tokens.",
+    "Migrar as ações (botões primário/secundário/danger e disabled/loading) das páginas Dashboard, Unidades, Produtos, Recebimentos, Pedidos, Expedições e Estratégias para o componente <Button> da FEAT-001, mantendo os ícones lucide e os aria-labels existentes. Botões de ícone de linha podem permanecer como .icon-btn (revisados a tokens na FEAT-001).",
+    "Garantir consistência visual entre páginas: header de página (.page__header com título + ação primária única), barras de filtro, tabelas e estados loading/vazio/erro usando os mesmos componentes. NÃO introduzir dados fictícios: o Dashboard continua consumindo os endpoints reais (useProdutos, useProdutosBaixoEstoque, useRelatorioPedidos, useAlertas).",
+    "Conferir que nenhuma ação proibida por status fica clicável (prevenção de erro conforme ux-and-interactions.md); o backend 409 permanece como defesa final, mas a UI esconde a ação."
+  ],
+  "acceptance_criteria": [
+    "Em Recebimentos, 'Cancelar' aparece somente para status RASCUNHO; some em CONFIRMADO e CANCELADO.",
+    "Em Expedições, 'Cancelar' aparece somente para status PENDENTE; some em EXPEDIDO e CANCELADO.",
+    "Em Pedidos, 'Cancelar' continua ausente para EXPEDIDO e CANCELADO (comportamento preservado).",
+    "Todas as páginas usam o componente Button e os tokens Aurax de forma consistente; nenhum fluxo/recurso existente foi removido.",
+    "O Dashboard continua usando apenas dados reais dos endpoints (nenhum dado mockado).",
+    "`npx tsc --noEmit` e `npm run build` terminam com exit code 0."
+  ],
+  "verification": [
+    "A partir de c:\\mini-system-wms\\frontend rodar `npx tsc --noEmit` — sem erros.",
+    "A partir de c:\\mini-system-wms\\frontend rodar `npm run build` — exit code 0.",
+    "Revisão de código das condições de status em RecebimentosPage/ExpedicoesPage/PedidosPage contra os enums do contrato (RASCUNHO|CONFIRMADO|CANCELADO; PENDENTE|EXPEDIDO|CANCELADO; RESERVADO|BAIXADO|EXPEDIDO|CANCELADO)."
+  ],
+  "blocked_reason": null,
+  "findings": "IMPLEMENTADO (npx tsc --noEmit e npm run build verdes, exit 0 em ambos). Commit local feito (sem push), hash curto registrado no step report.\n\n=== CORREÇÕES DE REGRA POR STATUS ===\nRecebimentosPage.tsx: 'Cancelar' agora só aparece em RASCUNHO. A condição antiga (status !== 'CANCELADO', que vazava p/ CONFIRMADO) foi removida; 'Confirmar' e 'Cancelar' passaram a ser renderizados juntos dentro de um único bloco `status === 'RASCUNHO'`. Em CONFIRMADO/CANCELADO nenhuma ação aparece na linha.\nExpedicoesPage.tsx: 'Cancelar' agora só aparece em PENDENTE. Mesmo padrão — 'Expedir' + 'Cancelar' agrupados em `status === 'PENDENTE'`; some em EXPEDIDO/CANCELADO. A condição antiga (status !== 'CANCELADO', que vazava p/ EXPEDIDO) foi removida.\nPedidosPage.tsx: LÓGICA PRESERVADA — a regra `status !== 'CANCELADO' && status !== 'EXPEDIDO'` NÃO foi tocada; apenas o <button> virou <Button>.\n\n=== MIGRAÇÃO PARA <Button> (FEAT-001) ===\nTodos os botões `.btn .btn--*` das 7 páginas (Dashboard, Unidades, Produtos, Recebimentos, Pedidos, Expedições, Estratégias) migrados para o componente <Button>. grep por `className=\"btn btn--` em src/pages/**/*.tsx retorna 0 ocorrências.\nMapeamento aplicado: className='btn btn--primary' -> variant='primary'; 'btn--secondary' -> variant='secondary'; 'btn--danger' -> variant='danger'. Ícones lucide (Plus/Upload) movidos para a prop iconLeft. Botões de ação de linha de tabela (Confirmar/Expedir/Cancelar, Marcar como lido) usam size='sm'. Botões de submit em modal/form usam type='submit' + form={id} + loading={isPending} no lugar de disabled={isPending}; o texto 'Salvando...'/'Importando...'/'Marcando...' foi mantido (o <Button loading> troca o ícone por spinner E o texto condicional continua indicando o estado). O aria-busy vem do próprio Button quando loading=true.\nBotões de ícone de linha (.icon-btn / .icon-btn--danger para Editar/Excluir produto e unidade, e Remover item nos fieldsets) foram MANTIDOS como .icon-btn conforme o step 4 (revisados a tokens na FEAT-001). Os aria-labels existentes foram preservados.\n\n=== DASHBOARD ===\nNenhum dado mockado introduzido — continua consumindo useDashboard (produtos, baixo-estoque, relatório) + useAlertas. Apenas o botão 'Marcar como lido' virou <Button variant='secondary' size='sm' loading=...>.\n\n=== NÃO FEITO (fora do escopo da FEAT-002) ===\nSplit Produto/Estoque, inativar-vs-excluir condicional por saldo, tela de Estoque, log de Movimentações e novas rotas/itens de nav pertencem a FEAT-003/004. ProdutosPage segue com o botão de excluir (lógica inalterada). Nenhuma dependência npm adicionada; backend intocado."
+}

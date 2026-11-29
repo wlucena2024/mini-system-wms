@@ -1,0 +1,57 @@
+import type {
+  StatusExpedicao,
+  StatusPedido,
+  StatusRecebimento,
+} from '../api/types'
+
+type StatusValue = StatusPedido | StatusRecebimento | StatusExpedicao | string
+
+// Mapeia cada status para um tom de cor semântico via classe CSS.
+const TONE_BY_STATUS: Record<string, string> = {
+  // Pedido
+  RESERVADO: 'info',
+  BAIXADO: 'warning',
+  EXPEDIDO: 'success',
+  CANCELADO: 'neutral',
+  // Recebimento
+  RASCUNHO: 'warning',
+  CONFIRMADO: 'success',
+  // Expedição
+  PENDENTE: 'warning',
+  // Situação de cadastro (produto)
+  ATIVO: 'success',
+  INATIVO: 'neutral',
+  // Tipo de movimentação (log de estoque)
+  ENTRADA: 'success',
+  SAIDA: 'danger',
+  RESERVA: 'neutral',
+  LIBERACAO_RESERVA: 'neutral',
+}
+
+const LABEL_BY_STATUS: Record<string, string> = {
+  RESERVADO: 'Reservado',
+  BAIXADO: 'Baixado',
+  EXPEDIDO: 'Expedido',
+  CANCELADO: 'Cancelado',
+  RASCUNHO: 'Rascunho',
+  CONFIRMADO: 'Confirmado',
+  PENDENTE: 'Pendente',
+  // Situação de cadastro (produto)
+  ATIVO: 'Ativo',
+  INATIVO: 'Inativo',
+  // Tipo de movimentação (log de estoque)
+  ENTRADA: 'Entrada',
+  SAIDA: 'Saída',
+  RESERVA: 'Reserva',
+  LIBERACAO_RESERVA: 'Liberação de reserva',
+}
+
+interface StatusBadgeProps {
+  status: StatusValue
+}
+
+export function StatusBadge({ status }: StatusBadgeProps) {
+  const tone = TONE_BY_STATUS[status] ?? 'neutral'
+  const label = LABEL_BY_STATUS[status] ?? status
+  return <span className={`badge badge--${tone}`}>{label}</span>
+}

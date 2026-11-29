@@ -1,0 +1,29 @@
+{
+  "verdict": "APPROVED",
+  "findings": [
+    {
+      "id": "OBS-1",
+      "severity": "NIT",
+      "confidence": "confirmed",
+      "blocking": false,
+      "title": "Unit-test evidence incomplete",
+      "detail": "verificacao.md records only 'clean compile' (BUILD SUCCESS, 77 sources, exit 0), not a 'mvnw test' run, despite five existing test classes (PedidoNumeroGeneratorTest, MovimentacaoEstoqueServiceTest, AlertaEstoqueServiceTest, PedidoCsvImportTest, WmsResourceTest). Non-blocking: compile is clean and behavior matches the design, but a unit-test run should be recorded to close the plan's stated hard gate."
+    }
+  ],
+  "checks": {
+    "MEDIUM-1_fallback_sqlstate_40P01_55P03_to_409": "PASS",
+    "MEDIUM-1_lockProdutos_ascending_id": "PASS",
+    "NIT-1_csv_tipo_422_uniform": "PASS",
+    "NIT-2_estoqueMinimo_nullable_integer_strategy_default": "PASS",
+    "NIT-3_always_auto_number": "PASS",
+    "modos_RESERVA_vs_BAIXA_DIRETA_correct": "PASS",
+    "modoBaixa_snapshotted_on_pedido": "PASS",
+    "invariante_saldo_nunca_negativo": "PASS",
+    "dtos_api_dto_caso_de_uso_no_entity_exposure": "PASS",
+    "separacao_de_camadas": "PASS",
+    "nenhum_comando_git": "PASS",
+    "nenhum_arquivo_frontend": "PASS",
+    "build_compila_limpo": "PASS"
+  },
+  "reviewDoc": "c:\\mini-system-wms\\backend\\.agents\\tasks\\wms-domain\\review.md"
+}

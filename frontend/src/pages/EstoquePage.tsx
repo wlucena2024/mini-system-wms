@@ -1,0 +1,111 @@
+import { ScrollText } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import type { ProdutoResponse } from '../api/types'
+import { EmptyState } from '../components/EmptyState'
+import { ErrorState } from '../components/ErrorState'
+import { Spinner } from '../components/Spinner'
+import { useProdutos } from '../hooks/useProdutos'
+import { formatarMoeda } from '../utils/moeda'
+
+/** Estoque baixo quando o disponível não supera o mínimo configurado. */
+function isEstoqueBaixo(produto: ProdutoResponse): boolean {
+    return produto.estoqueMinimo !== null && produto.saldoDisponivel <= produto.estoqueMinimo
+}
+
+export function EstoquePage() {
+    const navigate = useNavigate()
+    const query = useProdutos()
+    const valorTotal = (query.data ?? []).reduce((soma, p) => soma + (p.valorEstoque ?? 0), 0)
+
+    return (
+        <section className="page">
+            <div className="page__header">
+                <h1 className="page__title">Estoque</h1>
+            </div>
+
+            {query.isLoading && <Spinner label="Carregando saldos..." />}
+
+            {query.isError && (
+                <ErrorState
+                    message="Não foi possível carregar os saldos de estoque."
+                    onRetry={() => query.refetch()}
+                />
+            )}
+
+            {query.isSuccess && query.data.length === 0 && (
+                <EmptyState
+                    title="Nenhum produto"
+                    message="Cadastre um produto para acompanhar seus saldos de estoque."
+                />
+            )}
+
+            {query.isSuccess && query.data.length > 0 && (
+                <div className="stat-grid stat-grid--mb">
+                    <div className="stat-card stat-card--brand">
+                        <span className="stat-card__label">Valor total em estoque</span>
+                        <span className="stat-card__value">{formatarMoeda(valorTotal)}</span>
+                        <span className="stat-card__hint">Saldo físico × valor unitário</span>
+                    </div>
+                </div>
+            )}
+
+            {query.isSuccess && query.data.length > 0 && (
+                <div className="table-wrapper">
+                    <table className="table">
+                        <thead>
+                        <tr>
+                            <th>Código</th>
+                            <th>Produto</th>
+                            <th className="table__num">Físico</th>
+                            <th className="table__num">Reservado</th>
+                            <th className="table__num">Disponível</th>
+                            <th className="table__num">Mínimo</th>
+                            <th className="table__num">Valor unit.</th>
+                            <th className="table__num">Valor em estoque</th>
+                            <th>Situação</th>
+                            <th className="table__actions-col">Ações</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        {query.data.map((produto) => {
+                            const baixo = isEstoqueBaixo(produto)
+                            return (
+                                <tr key={produto.id} className={baixo ? 'row--alert' : undefined}>
+                                    <td>{produto.codigo}</td>
+                                    <td>{produto.nome}</td>
+                                    <td className="table__num">{produto.saldoFisico}</td>
+                                    <td className="table__num">{produto.saldoReservado}</td>
+                                    <td className="table__num">{produto.saldoDisponivel}</td>
+                                    <td className="table__num">{produto.estoqueMinimo ?? '-'}</td>
+                                    <td className="table__num">{formatarMoeda(produto.valorUnitario)}</td>
+                                    <td className="table__num">{formatarMoeda(produto.valorEstoque)}</td>
+                                    <td>
+                                        {baixo ? (
+                                            <span className="badge badge--warning">Estoque baixo</span>
+                                        ) : (
+                                            <span className="badge badge--success">Normal</span>
+                                        )}
+                                    </td>
+                                    <td className="table__actions">
+                                        <button
+                                            type="button"
+                                            className="icon-btn"
+                                            aria-label={`Ver movimentações de ${produto.nome}`}
+                                            title="Ver movimentações"
+                                            onClick={() =>
+                                                navigate(`/movimentacoes?produtoId=${produto.id}`)
+                                            }
+                                        >
+                                            <ScrollText size={16} aria-hidden="true" />
+                                        </button>
+                                    </td>
+                                </tr>
+                            )
+                        })}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+        </section>
+    )
+}

@@ -1,0 +1,12 @@
+{
+  "verdict": "APPROVED",
+  "findings": [
+    {
+      "label": "transacaoId NOT NULL sob schema 'update'",
+      "severity": "non-blocking",
+      "confidence": "possible",
+      "description": "MovimentacaoEstoque.transacaoId é @Column(nullable=false) enquanto quarkus.hibernate-orm.database.generation=update. Para um schema novo não há problema; em um banco já populado, o Hibernate 'update' não backfilla valores nem reforça a restrição NOT NULL retroativamente em linhas antigas. O projeto não tem framework de migração versionada, então é um caveat operacional a documentar, não um bloqueio deste diff."
+    }
+  ],
+  "reviewDoc": "c:\\mini-system-wms\\backend\\.agents\\tasks\\wms-domain\\movimentacao-ledger/review.md"
+}

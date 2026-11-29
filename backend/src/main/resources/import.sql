@@ -1,0 +1,4 @@
+-- Dados iniciais (seed) carregados em dev/test pelo Hibernate.
+-- Deixe vazio ou adicione INSERTs conforme necessario.
+-- Exemplo:
+-- insert into unidade_medida (id, sigla, descricao, ativo) values (1, 'UN', 'Unidade', true);

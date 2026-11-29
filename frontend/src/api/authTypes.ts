@@ -1,0 +1,81 @@
+// Tipos de autenticacao e administracao de armazens.
+
+export type PerfilUsuario = 'MASTER' | 'SUPERVISOR' | 'OPERADOR'
+export type TipoArmazem = 'ARMAZEM' | 'LOJA'
+export type TipoDocumento = 'CPF' | 'CNPJ'
+export type StatusArmazem = 'ATIVO' | 'INATIVO' | 'SUSPENSO'
+
+export interface UsuarioLogado {
+  id: number
+  nome: string
+  login: string
+  perfil: PerfilUsuario
+  armazemId: number | null
+  armazemNome: string | null
+  armazemTipo: TipoArmazem | null
+}
+
+export interface LoginRequest {
+  login: string
+  senha: string
+}
+
+export interface LoginResponse {
+  token: string
+  /** Instante de expiracao (ISO-8601, UTC). */
+  expiraEm: string
+  usuario: UsuarioLogado
+}
+
+export interface SupervisorRequest {
+  nome: string
+  login: string
+  senha: string
+}
+
+export interface ArmazemRequest {
+  tipo: TipoArmazem
+  tipoDocumento: TipoDocumento
+  documento: string
+  nome: string
+  nomeFantasia?: string | null
+  inscricaoEstadual?: string | null
+  inscricaoMunicipal?: string | null
+  regimeTributario?: string | null
+  cnae?: string | null
+  cep: string
+  logradouro: string
+  numero: string
+  complemento?: string | null
+  bairro: string
+  cidade: string
+  uf: string
+  /** Obrigatorio apenas no cadastro. */
+  supervisor?: SupervisorRequest | null
+}
+
+export interface ArmazemResponse {
+  id: number
+  tipo: TipoArmazem
+  tipoDocumento: TipoDocumento
+  /** Somente digitos. */
+  documento: string
+  nome: string
+  nomeFantasia: string | null
+  inscricaoEstadual: string | null
+  inscricaoMunicipal: string | null
+  regimeTributario: string | null
+  cnae: string | null
+  cep: string
+  logradouro: string
+  numero: string
+  complemento: string | null
+  bairro: string
+  cidade: string
+  uf: string
+  status: StatusArmazem
+  motivoStatus: string | null
+  supervisorNome: string | null
+  supervisorLogin: string | null
+  totalUsuarios: number
+}

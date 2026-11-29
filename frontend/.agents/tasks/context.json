@@ -1,0 +1,20 @@
+{
+  "project_type": "Monorepo WMS. Backend Quarkus (Java 21) ja existente em c:\\mini-system-wms\\backend. Este trabalho e o frontend: SPA React 18 + TypeScript (strict) + Vite, em c:\\mini-system-wms\\frontend (pasta nova).",
+  "language": "TypeScript (frontend). Backend em Java 21 (NAO modificar).",
+  "build_system": "Vite. Scaffold com 'npm create vite@latest . -- --template react-ts' DENTRO de c:\\mini-system-wms\\frontend (a pasta ja existe com .agents dentro; o template gera em diretorio nao-vazio sem apagar .agents). Dependencias extras: react-router-dom, @tanstack/react-query, lucide-react. QUIRK: shell e PowerShell no Windows, usar ';' para encadear, NUNCA '&&'.",
+  "test_framework": "Nao ha suite de testes unitarios no frontend. Verificacao e via type-check + build.",
+  "build_command": "npm run build  (executar em c:\\mini-system-wms\\frontend)",
+  "test_command": "npx tsc --noEmit  (type-check strict, em c:\\mini-system-wms\\frontend)",
+  "verification_instructions": "Apos cada FEAT: (1) rodar 'npx tsc --noEmit' e confirmar zero erros; (2) rodar 'npm run build' e confirmar sucesso. Executar sempre com cwd=c:\\mini-system-wms\\frontend. NAO rodar 'npm run dev' em foreground. NAO rodar nenhum comando git.",
+  "snapshot_or_generated_files": "npm run build gera frontend/dist (artefato de build, nao versionar). Nao ha snapshots que precisem ser commitados.",
+  "environment_constraints": "PowerShell no Windows: separador ';' (nunca '&&'). NAO executar NENHUM comando git (sem init/add/commit/branch) nem criar .git em lugar nenhum: o usuario foi explicito e repetiu que nada deve ser versionado. NAO tocar em c:\\mini-system-wms\\backend. NAO rodar servidor de dev em foreground. Node v24 e npm v11 confirmados no PATH.",
+  "contribution_requirements": "Nao ha AGENTS.md/CONTRIBUTING.md no repo. Convencoes do usuario (mensagens originais): estrutura bem definida e separada; frontend e backend em pastas separadas sob a raiz, comunicando-se por contrato REST; design minimalista e funcional com lucide-react; UI em portugues; implementar por fases sem desperdicar tokens. NAO versionar nada.",
+  "key_patterns": "Fonte da verdade dos endpoints/DTOs: c:\\mini-system-wms\\frontend-contract.md (confirmado contra backend/src/main/java). Todos os endpoints sob /api. Base URL http://localhost:8080 via import.meta.env.VITE_API_BASE_URL (default http://localhost:8080). Erro uniforme ErrorResponse { status, error?, message, timestamp, path?, violations?:[{field,message}] }; 422 traz violations (validacao) ou mensagem de regra de negocio. Import CSV: Content-Type text/csv, corpo cru (linhas 'codigoProduto,quantidade'), query params tipo(obrigatorio),cliente,plataforma. Enums: TipoPedido FISICO|VIRTUAL; StatusPedido RESERVADO|BAIXADO|EXPEDIDO|CANCELADO; StatusRecebimento RASCUNHO|CONFIRMADO|CANCELADO; StatusExpedicao PENDENTE|EXPEDIDO|CANCELADO; ModoBaixa RESERVA|BAIXA_DIRETA. Padrao de camada de API: src/api/client.ts (fetch wrapper + ApiError) + src/api/types.ts (DTOs) + um arquivo por recurso. Estado de servidor via @tanstack/react-query (um hook por recurso em src/hooks). Layout sidebar lucide + Outlet. Estados compartilhados: Spinner/ErrorState/EmptyState. CORS liberado p/ http://localhost:5173.",
+  "relevant_files": [
+    "c:\\mini-system-wms\\frontend-contract.md (LER PRIMEIRO - contrato completo)",
+    "c:\\mini-system-wms\\backend\\src\\main\\java\\mini\\system\\wms\\api\\dto\\** (DTOs de referencia, somente leitura)",
+    "c:\\mini-system-wms\\backend\\src\\main\\java\\mini\\system\\wms\\resource\\** (paths/verbos, somente leitura)",
+    "c:\\mini-system-wms\\frontend\\.agents\\tasks\\plan.md (plano fallback detalhado)"
+  ],
+  "directory_structure": "frontend/src/api (client.ts, types.ts, um .ts por recurso), frontend/src/components (Layout, Sidebar, Spinner, ErrorState, EmptyState, Modal, ConfirmDialog, Toast, StatusBadge, FieldError), frontend/src/hooks (um hook react-query por recurso), frontend/src/pages (7 paginas), frontend/src/main.tsx (QueryClientProvider+Router), frontend/src/App.tsx (rotas), frontend/src/index.css (tokens minimalistas). frontend/.env com VITE_API_BASE_URL."
+}
