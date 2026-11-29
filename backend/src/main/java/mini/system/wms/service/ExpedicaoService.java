@@ -5,13 +5,14 @@ import java.util.List;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 
 import mini.system.wms.api.dto.expedicao.CadastroExpedicaoRequest;
 import mini.system.wms.entity.Expedicao;
 import mini.system.wms.entity.Pedido;
 import mini.system.wms.entity.PedidoItem;
-import mini.system.wms.entity.enums.ModoBaixa;
+import mini.system.wms.api.dto.expedicao.EdicaoExpedicaoRequest;
 import mini.system.wms.entity.enums.OrigemDocumento;
 import mini.system.wms.entity.enums.StatusExpedicao;
 import mini.system.wms.entity.enums.StatusPedido;
@@ -21,9 +22,7 @@ import mini.system.wms.repository.ExpedicaoRepository;
 import mini.system.wms.repository.PedidoRepository;
 
 /**
- * Serviço de expedições (1:1 com pedido). {@code expedir} aplica a regra do
- * {@code modoBaixa} fotografado no pedido; {@code cancelar} faz o inverso exato
- * (§2.5/AC-16), sem editar saldos silenciosamente.
+ * Serviço de expedições vinculadas a pedidos.
  *
  * <p>Operações multi-item pré-travam os produtos distintos em ordem crescente
  * de id via {@link MovimentacaoEstoqueService#lockProdutos} (defesa primária de
@@ -63,7 +62,7 @@ public class ExpedicaoService {
      */
     @Transactional
     public Expedicao criar(CadastroExpedicaoRequest request) {
-        Pedido pedido = pedidoRepository.findById(request.pedidoId());
+        Pedido pedido = pedidoRepository.findById(request.pedidoId(), LockModeType.PESSIMISTIC_WRITE);
         if (pedido == null) {
             throw new EntityNotFoundException("Pedido não encontrado: " + request.pedidoId());
         }
@@ -81,25 +80,18 @@ public class ExpedicaoService {
         return entity;
     }
 
-    /**
-     * Expede: aplica a regra do modo de baixa do pedido. RESERVA ->
-     * LIBERACAO_RESERVA + SAIDA por item (baixa físico e reservado); BAIXA_DIRETA
-     * -> nenhuma alteração de saldo. Pedido -> EXPEDIDO, Expedição -> EXPEDIDO.
-     * Status de origem inválido -> 409.
-     */
+    /** Expede e consome o estoque se o pedido tem uma reserva ativa. */
     @Transactional
     public Expedicao expedir(Long id) {
-        Expedicao entity = get(id);
-        if (entity.status != StatusExpedicao.PENDENTE) {
-            throw new ConflictException("Expedição não pode ser expedida no status " + entity.status);
-        }
-        Pedido pedido = entity.pedido;
+        Expedicao entity = bloquear(id);
+        exigirPendente(entity);
+        Pedido pedido = bloquearPedido(entity);
         if (pedido.status != StatusPedido.RESERVADO && pedido.status != StatusPedido.BAIXADO) {
             throw new ConflictException("Pedido não pode ser expedido no status " + pedido.status);
         }
 
         lockItens(pedido);
-        if (pedido.modoBaixa == ModoBaixa.RESERVA) {
+        if (pedido.status == StatusPedido.RESERVADO) {
             UUID transacaoId = UUID.randomUUID();
             for (PedidoItem item : pedido.itens) {
                 movimentacaoService.liberarReserva(item.produto.id, item.quantidade,
@@ -110,53 +102,63 @@ public class ExpedicaoService {
                         "Expedição do pedido " + pedido.numero, transacaoId);
             }
         }
-        // BAIXA_DIRETA: estoque já foi baixado na criação do pedido; nada a fazer.
         entity.status = StatusExpedicao.EXPEDIDO;
         pedido.status = StatusPedido.EXPEDIDO;
         return entity;
     }
 
-    /**
-     * Cancela uma expedição (§2.5/AC-16). EXPEDIDO + RESERVA -> ENTRADA (restaura
-     * físico) + RESERVA (restaura reservado, reaplicando o guard A-1; se o
-     * estoque foi consumido nesse meio-tempo -> 409, nada persistido),
-     * Pedido -> RESERVADO. EXPEDIDO + BAIXA_DIRETA -> ENTRADA por item,
-     * Pedido -> BAIXADO. PENDENTE -> nenhuma alteração de saldo, Pedido
-     * inalterado. Já CANCELADO -> 409. origemTipo=EXPEDICAO.
-     */
     @Transactional
     public Expedicao cancelar(Long id) {
-        Expedicao entity = get(id);
-        if (entity.status == StatusExpedicao.CANCELADO) {
-            throw new ConflictException("Expedição já está cancelada: " + id);
-        }
-        Pedido pedido = entity.pedido;
-
-        if (entity.status == StatusExpedicao.EXPEDIDO) {
-            UUID transacaoId = UUID.randomUUID();
-            lockItens(pedido);
-            if (pedido.modoBaixa == ModoBaixa.RESERVA) {
-                for (PedidoItem item : pedido.itens) {
-                    movimentacaoService.registrarEntrada(item.produto.id, item.quantidade,
-                            OrigemDocumento.EXPEDICAO, entity.id, pedido.numero,
-                            "Cancelamento da expedição do pedido " + pedido.numero, transacaoId);
-                    movimentacaoService.registrarReserva(item.produto.id, item.quantidade,
-                            OrigemDocumento.EXPEDICAO, entity.id, pedido.numero,
-                            "Cancelamento da expedição do pedido " + pedido.numero, transacaoId);
-                }
-                pedido.status = StatusPedido.RESERVADO;
-            } else {
-                for (PedidoItem item : pedido.itens) {
-                    movimentacaoService.registrarEntrada(item.produto.id, item.quantidade,
-                            OrigemDocumento.EXPEDICAO, entity.id, pedido.numero,
-                            "Cancelamento da expedição do pedido " + pedido.numero, transacaoId);
-                }
-                pedido.status = StatusPedido.BAIXADO;
-            }
-        }
-        // PENDENTE: sem efeito de estoque, pedido inalterado.
+        Expedicao entity = bloquear(id);
+        exigirPendente(entity);
         entity.status = StatusExpedicao.CANCELADO;
         return entity;
+    }
+
+    @Transactional
+    public Expedicao editar(Long id, EdicaoExpedicaoRequest request) {
+        Expedicao entity = bloquear(id);
+        exigirPendente(entity);
+        entity.transportadora = request.transportadora();
+        entity.observacao = request.observacao();
+        return entity;
+    }
+
+    @Transactional
+    public Expedicao reabrir(Long id, String autorizacao) {
+        Expedicao entity = bloquear(id);
+        Pedido pedido = bloquearPedido(entity);
+        if (entity.status != StatusExpedicao.EXPEDIDO || pedido.status != StatusPedido.EXPEDIDO) {
+            throw new ConflictException("Apenas expedições concluídas podem ser reabertas.");
+        }
+
+        lockItens(pedido);
+        UUID transacaoId = UUID.randomUUID();
+        for (PedidoItem item : pedido.itens) {
+            movimentacaoService.estornarExpedicao(item.produto.id, item.quantidade,
+                    entity.id, pedido.numero, autorizacao, transacaoId);
+        }
+        pedido.status = StatusPedido.RESERVADO;
+        entity.status = StatusExpedicao.PENDENTE;
+        return entity;
+    }
+
+    private Expedicao bloquear(Long id) {
+        Expedicao entity = repository.findById(id, LockModeType.PESSIMISTIC_WRITE);
+        if (entity == null) throw new EntityNotFoundException("Expedição não encontrada: " + id);
+        return entity;
+    }
+
+    private Pedido bloquearPedido(Expedicao entity) {
+        Pedido pedido = entity.pedido;
+        pedidoRepository.getEntityManager().refresh(pedido, LockModeType.PESSIMISTIC_WRITE);
+        return pedido;
+    }
+
+    private void exigirPendente(Expedicao entity) {
+        if (entity.status != StatusExpedicao.PENDENTE) {
+            throw new ConflictException("A ação exige uma expedição pendente.");
+        }
     }
 
     private void lockItens(Pedido pedido) {

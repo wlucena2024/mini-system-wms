@@ -1,7 +1,11 @@
 import { TablePanel } from '../components/TablePanel'
 import { PageHeader } from '../components/PageHeader'
-import { PackageCheck, Plus, Trash2 } from 'lucide-react'
+import { FileText, PackageCheck, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { reabrirRecebimento } from '../api/recebimentos'
+import { ReabrirDocumentoDialog } from '../components/ReabrirDocumentoDialog'
+import { RecebimentoReport } from '../components/RecebimentoReport'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import type {
@@ -22,6 +26,8 @@ import {
   useCancelarRecebimento,
   useConfirmarRecebimento,
   useCriarRecebimento,
+  useEditarRecebimento,
+  invalidarRecebimentos,
   useRecebimentos,
 } from '../hooks/useRecebimentos'
 import { useToast } from '../hooks/useToast'
@@ -67,16 +73,30 @@ export function RecebimentosPage() {
   const query = useRecebimentos()
   const produtosQuery = useProdutosParaRecebimento()
   const criar = useCriarRecebimento()
+  const editar = useEditarRecebimento()
+  const queryClient = useQueryClient()
   const confirmar = useConfirmarRecebimento()
   const cancelar = useCancelarRecebimento()
 
+  const [editing, setEditing] = useState<RecebimentoResponse | null>(null)
+  const [reopening, setReopening] = useState<RecebimentoResponse | null>(null)
+  const [report, setReport] = useState<RecebimentoResponse | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [itensError, setItensError] = useState<string | null>(null)
   const [pending, setPending] = useState<PendingAction | null>(null)
 
-  const produtosAtivos = produtosQuery.data ?? []
+  const produtosSelecionaveis = new Map((produtosQuery.data ?? []).map((produto) => [produto.id, produto]))
+  for (const item of editing?.itens ?? []) {
+    if (!produtosSelecionaveis.has(item.produtoId)) {
+      produtosSelecionaveis.set(item.produtoId, {
+        id: item.produtoId,
+        nome: item.produtoNome,
+        codigo: item.produtoCodigo,
+      })
+    }
+  }
 
   // Total da nota em edicao (quantidade x valor unitario de cada item).
   const totalForm = form.itens.reduce(
@@ -85,13 +105,31 @@ export function RecebimentosPage() {
   )
 
   function openCreate() {
+    setEditing(null)
     setForm({ fornecedor: '', data: '', itens: [{ ...EMPTY_ITEM }] })
     setFieldErrors({})
     setItensError(null)
     setModalOpen(true)
   }
 
+  function openEdit(recebimento: RecebimentoResponse) {
+    setEditing(recebimento)
+    setForm({
+      fornecedor: recebimento.fornecedor ?? '',
+      data: recebimento.data,
+      itens: recebimento.itens.map((item) => ({
+        produtoId: String(item.produtoId),
+        quantidade: String(item.quantidade),
+        valorUnitario: String(item.valorUnitario).replace('.', ','),
+      })),
+    })
+    setFieldErrors({})
+    setItensError(null)
+    setModalOpen(true)
+  }
+
   function closeModal() {
+    setEditing(null)
     setModalOpen(false)
     setFieldErrors({})
     setItensError(null)
@@ -132,20 +170,22 @@ export function RecebimentosPage() {
     setFieldErrors({})
     setItensError(null)
 
-    const itensValidos = form.itens
-        .filter((item) => item.produtoId !== '' && item.quantidade.trim() !== '')
+    const itensPreenchidos = form.itens.filter((item) =>
+      item.produtoId !== '' || item.quantidade.trim() !== '' || item.valorUnitario.trim() !== '')
+    if (itensPreenchidos.length === 0 || itensPreenchidos.some((item) => item.produtoId === '')) {
+      setItensError('Selecione o produto de cada item preenchido.')
+      return
+    }
+
+    const itensValidos = itensPreenchidos
         .map((item) => ({
           produtoId: Number(item.produtoId),
           quantidade: Number(item.quantidade),
           valorUnitario: paraNumero(item.valorUnitario),
         }))
 
-    if (itensValidos.length === 0) {
-      setItensError('Adicione ao menos um item com produto e quantidade.')
-      return
-    }
-    if (itensValidos.some((item) => item.quantidade <= 0)) {
-      setItensError('A quantidade de cada item deve ser maior que zero.')
+    if (itensValidos.some((item) => !Number.isInteger(item.quantidade) || item.quantidade <= 0)) {
+      setItensError('Informe uma quantidade inteira e maior que zero para cada item.')
       return
     }
     if (itensValidos.some((item) => item.valorUnitario === null || item.valorUnitario < 0)) {
@@ -164,11 +204,16 @@ export function RecebimentosPage() {
     }
 
     try {
-      await criar.mutateAsync(body)
-      showToast('Recebimento criado.', 'success')
+      if (editing) {
+        await editar.mutateAsync({ id: editing.id, body })
+        showToast('Recebimento atualizado. Confirme para lançar o estoque.', 'success')
+      } else {
+        await criar.mutateAsync(body)
+        showToast('Recebimento criado.', 'success')
+      }
       closeModal()
     } catch (err) {
-      handleApiError(err, 'Nao foi possivel criar o recebimento.')
+      handleApiError(err, 'Não foi possível salvar o recebimento.')
     }
   }
 
@@ -244,7 +289,7 @@ export function RecebimentosPage() {
                   <th>Itens</th>
                   <th className="table__num">Valor total</th>
                   <th>Status</th>
-                  <th className="table__actions-col">Acoes</th>
+                  <th className="table__actions-col">Ações</th>
                 </tr>
                 </thead>
                 <tbody>
@@ -259,8 +304,24 @@ export function RecebimentosPage() {
                         <StatusBadge status={recebimento.status} />
                       </td>
                       <td className="table__actions">
+                        {recebimento.status === 'CONFIRMADO' && (
+                          <>
+                            <Button variant="secondary" size="sm" iconLeft={<FileText size={16} aria-hidden="true" />}
+                                onClick={() => setReport(recebimento)}>
+                              Relatório
+                            </Button>
+                            <Button variant="secondary" size="sm" iconLeft={<RotateCcw size={16} aria-hidden="true" />}
+                                onClick={() => setReopening(recebimento)}>
+                              Reabrir
+                            </Button>
+                          </>
+                        )}
                         {recebimento.status === 'RASCUNHO' && (
                             <>
+                              <Button variant="secondary" size="sm" iconLeft={<Pencil size={16} aria-hidden="true" />}
+                                  onClick={() => openEdit(recebimento)}>
+                                Editar
+                              </Button>
                               <Button
                                   variant="secondary"
                                   size="sm"
@@ -289,9 +350,26 @@ export function RecebimentosPage() {
             </TablePanel>
         )}
 
+        {report && <RecebimentoReport recebimento={report} onClose={() => setReport(null)} />}
+        {reopening && (
+          <ReabrirDocumentoDialog
+            title={'Reabrir recebimento #' + reopening.id}
+            consequence="O estorno retirará do estoque as quantidades desta nota. Depois dos ajustes, confirme o recebimento novamente."
+            onClose={() => setReopening(null)}
+            onAuthorize={async (credentials) => {
+              const reaberto = await reabrirRecebimento(reopening.id, credentials)
+              queryClient.setQueryData<RecebimentoResponse[]>(['recebimentos'], (lista) =>
+                lista?.map((item) => item.id === reaberto.id ? reaberto : item))
+              invalidarRecebimentos(queryClient)
+              showToast('Recebimento reaberto. O estorno foi registrado.', 'success')
+              openEdit(reaberto)
+            }}
+          />
+        )}
+
         <Modal
             open={modalOpen}
-            title="Novo recebimento"
+            title={editing ? 'Editar recebimento' : 'Novo recebimento'}
             size="wide"
             onClose={closeModal}
             footer={
@@ -303,9 +381,9 @@ export function RecebimentosPage() {
                     type="submit"
                     form="recebimento-form"
                     variant="primary"
-                    loading={criar.isPending}
+                    loading={criar.isPending || editar.isPending}
                 >
-                  {criar.isPending ? 'Salvando...' : 'Salvar'}
+                  {criar.isPending || editar.isPending ? 'Salvando...' : 'Salvar'}
                 </Button>
               </>
             }
@@ -368,7 +446,7 @@ export function RecebimentosPage() {
                             ? 'Carregando produtos...'
                             : 'Selecione um produto'}
                       </option>
-                      {produtosAtivos.map((p) => (
+                      {[...produtosSelecionaveis.values()].map((p) => (
                           <option key={p.id} value={p.id}>
                             {p.codigo} - {p.nome}
                           </option>

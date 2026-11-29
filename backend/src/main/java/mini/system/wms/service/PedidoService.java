@@ -245,7 +245,9 @@ public class PedidoService {
      */
     @Transactional
     public Pedido cancelar(Long id) {
-        return cancelar(get(id));
+        Pedido pedido = repository.findById(id, LockModeType.PESSIMISTIC_WRITE);
+        if (pedido == null) throw new EntityNotFoundException("Pedido não encontrado: " + id);
+        return cancelar(pedido);
     }
 
     @Transactional

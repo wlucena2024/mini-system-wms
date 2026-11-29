@@ -24,6 +24,8 @@ const TONE_BY_STATUS: Record<string, string> = {
   // Tipo de movimentação (log de estoque)
   ENTRADA: 'success',
   SAIDA: 'danger',
+  ESTORNO_RECEBIMENTO: 'warning',
+  ESTORNO_EXPEDICAO: 'info',
   RESERVA: 'neutral',
   LIBERACAO_RESERVA: 'neutral',
 }
@@ -42,6 +44,8 @@ const LABEL_BY_STATUS: Record<string, string> = {
   // Tipo de movimentação (log de estoque)
   ENTRADA: 'Entrada',
   SAIDA: 'Saída',
+  ESTORNO_RECEBIMENTO: 'Estorno de recebimento',
+  ESTORNO_EXPEDICAO: 'Estorno de expedição',
   RESERVA: 'Reserva',
   LIBERACAO_RESERVA: 'Liberação de reserva',
 }

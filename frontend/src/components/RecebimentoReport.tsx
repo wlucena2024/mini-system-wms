@@ -1,0 +1,83 @@
+import { Printer } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import type { RecebimentoResponse } from '../api/types'
+import { useAuth } from '../auth/AuthContext'
+import { formatarMoeda } from '../utils/moeda'
+import { formatarDataIso } from '../utils/semana'
+import { Button } from './Button'
+import { Modal } from './Modal'
+
+interface RecebimentoReportProps {
+  recebimento: RecebimentoResponse
+  onClose: () => void
+}
+
+export function RecebimentoReport({ recebimento, onClose }: RecebimentoReportProps) {
+  const { usuario } = useAuth()
+  const title = `Relatório do recebimento #${recebimento.id}`
+  const totalUnidades = recebimento.itens.reduce((total, item) => total + item.quantidade, 0)
+  const content = (
+    <>
+      <dl className="recebimento-report__details">
+        <div><dt>Unidade</dt><dd>{usuario?.armazemNome ?? '—'}</dd></div>
+        <div><dt>Fornecedor</dt><dd>{recebimento.fornecedor || '—'}</dd></div>
+        <div><dt>Data do recebimento</dt><dd>{formatarDataIso(recebimento.data)}</dd></div>
+        <div><dt>Situação</dt><dd>Confirmado</dd></div>
+      </dl>
+      <div className="table-wrapper">
+        <table className="table">
+          <thead>
+            <tr>
+              <th scope="col">Código</th>
+              <th scope="col">Produto</th>
+              <th scope="col" className="table__num">Quantidade</th>
+              <th scope="col" className="table__num">Valor unitário</th>
+              <th scope="col" className="table__num">Subtotal</th>
+            </tr>
+          </thead>
+          <tbody>
+            {recebimento.itens.map((item) => (
+              <tr key={item.id}>
+                <td>{item.produtoCodigo}</td>
+                <td>{item.produtoNome}</td>
+                <td className="table__num">{item.quantidade}</td>
+                <td className="table__num">{formatarMoeda(item.valorUnitario)}</td>
+                <td className="table__num">{formatarMoeda(item.valorTotal)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row" colSpan={2}>Total</th>
+              <td className="table__num">{totalUnidades}</td>
+              <td />
+              <td className="table__num">{formatarMoeda(recebimento.valorTotal)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </>
+  )
+
+  return (
+    <>
+      <Modal open title={title} size="wide" onClose={onClose} footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Fechar</Button>
+          <Button variant="primary" onClick={() => window.print()} iconLeft={<Printer size={16} aria-hidden="true" />}>
+            Imprimir ou salvar PDF
+          </Button>
+        </>
+      }>
+        {content}
+      </Modal>
+      {createPortal(
+        <article className="recebimento-report-print">
+          <h1>{title}</h1>
+          {content}
+        </article>,
+        document.body,
+      )}
+    </>
+  )
+}

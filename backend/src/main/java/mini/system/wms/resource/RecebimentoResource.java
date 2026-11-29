@@ -5,9 +5,11 @@ import java.util.List;
 
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -18,6 +20,9 @@ import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 import mini.system.wms.security.OperacaoArmazem;
+import mini.system.wms.security.ArmazemAutenticado;
+import mini.system.wms.api.dto.auth.LoginRequest;
+import mini.system.wms.service.AuthService;
 import mini.system.wms.api.dto.recebimento.CadastroRecebimentoRequest;
 import mini.system.wms.api.dto.recebimento.RecebimentoResponse;
 import mini.system.wms.service.RecebimentoService;
@@ -36,8 +41,14 @@ public class RecebimentoResource {
 
     private final RecebimentoService service;
 
-    public RecebimentoResource(RecebimentoService service) {
+    private final AuthService authService;
+    private final ArmazemAutenticado armazemAutenticado;
+
+    public RecebimentoResource(RecebimentoService service, AuthService authService,
+            ArmazemAutenticado armazemAutenticado) {
         this.service = service;
+        this.authService = authService;
+        this.armazemAutenticado = armazemAutenticado;
     }
 
     @GET
@@ -67,8 +78,20 @@ public class RecebimentoResource {
 
     @POST
     @Path("/{id}/cancelar")
-    @Operation(summary = "Cancela o recebimento (SAIDA compensatória se confirmado)")
+    @Operation(summary = "Cancela um recebimento em rascunho")
     public RecebimentoResponse cancelar(@PathParam("id") Long id) {
         return RecebimentoResponse.from(service.cancelar(id));
+    }
+    @PUT
+    @Path("/{id}")
+    public RecebimentoResponse editar(@PathParam("id") Long id, @Valid CadastroRecebimentoRequest request) {
+        return RecebimentoResponse.from(service.editar(id, request));
+    }
+
+    @POST
+    @Path("/{id}/reabrir")
+    public RecebimentoResponse reabrir(@PathParam("id") Long id, @NotNull @Valid LoginRequest request) {
+        String autorizacao = authService.autorizarReabertura(request, armazemAutenticado.exigirUsuario());
+        return RecebimentoResponse.from(service.reabrir(id, autorizacao));
     }
 }

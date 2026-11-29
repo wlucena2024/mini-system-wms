@@ -1,11 +1,13 @@
 import { TablePanel } from '../components/TablePanel'
 import { PageHeader } from '../components/PageHeader'
-import { Truck, Plus } from 'lucide-react'
+import { Truck, Pencil, Plus, RotateCcw } from 'lucide-react'
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { reabrirExpedicao } from '../api/expedicoes'
+import { ReabrirDocumentoDialog } from '../components/ReabrirDocumentoDialog'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import type {
-  CadastroExpedicaoRequest,
   ExpedicaoResponse,
   Violation,
 } from '../api/types'
@@ -20,6 +22,8 @@ import { StatusBadge } from '../components/StatusBadge'
 import {
   useCancelarExpedicao,
   useCriarExpedicao,
+  useEditarExpedicao,
+  invalidarExpedicoes,
   useExpedicoes,
   useExpedir,
 } from '../hooks/useExpedicoes'
@@ -58,9 +62,13 @@ export function ExpedicoesPage() {
   const query = useExpedicoes()
   const pedidosQuery = usePedidosParaExpedicao()
   const criar = useCriarExpedicao()
+  const editar = useEditarExpedicao()
+  const queryClient = useQueryClient()
   const expedirMut = useExpedir()
   const cancelar = useCancelarExpedicao()
 
+  const [editing, setEditing] = useState<ExpedicaoResponse | null>(null)
+  const [reopening, setReopening] = useState<ExpedicaoResponse | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
@@ -69,12 +77,25 @@ export function ExpedicoesPage() {
   const pedidosDisponiveis = pedidosQuery.data ?? []
 
   function openCreate() {
+    setEditing(null)
     setForm(EMPTY_FORM)
     setFieldErrors({})
     setModalOpen(true)
   }
 
+  function openEdit(expedicao: ExpedicaoResponse) {
+    setEditing(expedicao)
+    setForm({
+      pedidoId: String(expedicao.pedidoId),
+      transportadora: expedicao.transportadora ?? '',
+      observacao: expedicao.observacao ?? '',
+    })
+    setFieldErrors({})
+    setModalOpen(true)
+  }
+
   function closeModal() {
+    setEditing(null)
     setModalOpen(false)
     setFieldErrors({})
   }
@@ -100,20 +121,22 @@ export function ExpedicoesPage() {
       return
     }
 
-    const body: CadastroExpedicaoRequest = {
-      pedidoId: Number(form.pedidoId),
-      transportadora: form.transportadora.trim()
-        ? form.transportadora.trim()
-        : undefined,
-      observacao: form.observacao.trim() ? form.observacao.trim() : undefined,
+    const body = {
+      transportadora: form.transportadora.trim() || undefined,
+      observacao: form.observacao.trim() || undefined,
     }
 
     try {
-      await criar.mutateAsync(body)
-      showToast('Expedicao criada.', 'success')
+      if (editing) {
+        await editar.mutateAsync({ id: editing.id, body })
+        showToast('Expedição atualizada. Confirme para concluir a expedição.', 'success')
+      } else {
+        await criar.mutateAsync({ ...body, pedidoId: Number(form.pedidoId) })
+        showToast('Expedição criada.', 'success')
+      }
       closeModal()
     } catch (err) {
-      handleApiError(err, 'Nao foi possivel criar a expedicao.')
+      handleApiError(err, 'Não foi possível salvar a expedição.')
     }
   }
 
@@ -188,7 +211,7 @@ export function ExpedicoesPage() {
                 <th>Data</th>
                 <th>Transportadora</th>
                 <th>Status</th>
-                <th className="table__actions-col">Acoes</th>
+                <th className="table__actions-col">Ações</th>
               </tr>
             </thead>
             <tbody>
@@ -202,8 +225,18 @@ export function ExpedicoesPage() {
                     <StatusBadge status={expedicao.status} />
                   </td>
                   <td className="table__actions">
+                    {expedicao.status === 'EXPEDIDO' && (
+                      <Button variant="secondary" size="sm" iconLeft={<RotateCcw size={16} aria-hidden="true" />}
+                          onClick={() => setReopening(expedicao)}>
+                        Reabrir
+                      </Button>
+                    )}
                     {expedicao.status === 'PENDENTE' && (
                       <>
+                        <Button variant="secondary" size="sm" iconLeft={<Pencil size={16} aria-hidden="true" />}
+                            onClick={() => openEdit(expedicao)}>
+                          Editar
+                        </Button>
                         <Button
                           variant="secondary"
                           size="sm"
@@ -228,9 +261,25 @@ export function ExpedicoesPage() {
         </TablePanel>
       )}
 
+      {reopening && (
+        <ReabrirDocumentoDialog
+          title={'Reabrir expedição #' + reopening.id}
+          consequence="Os itens do pedido voltarão ao estoque como reservados. A nova confirmação dará baixa nesses itens."
+          onClose={() => setReopening(null)}
+          onAuthorize={async (credentials) => {
+            const reaberta = await reabrirExpedicao(reopening.id, credentials)
+            queryClient.setQueryData<ExpedicaoResponse[]>(['expedicoes'], (lista) =>
+              lista?.map((item) => item.id === reaberta.id ? reaberta : item))
+            invalidarExpedicoes(queryClient)
+            showToast('Expedição reaberta. O estorno foi registrado.', 'success')
+            openEdit(reaberta)
+          }}
+        />
+      )}
+
       <Modal
         open={modalOpen}
-        title="Nova expedição"
+        title={editing ? 'Editar expedição' : 'Nova expedição'}
         size="wide"
         onClose={closeModal}
         footer={
@@ -242,9 +291,9 @@ export function ExpedicoesPage() {
               type="submit"
               form="expedicao-form"
               variant="primary"
-              loading={criar.isPending}
+              loading={criar.isPending || editar.isPending}
             >
-              {criar.isPending ? 'Salvando...' : 'Salvar'}
+              {criar.isPending || editar.isPending ? 'Salvando...' : 'Salvar'}
             </Button>
           </>
         }
@@ -254,6 +303,9 @@ export function ExpedicoesPage() {
             <label className="field__label" htmlFor="expedicao-pedido">
               Pedido *
             </label>
+            {editing ? (
+              <input className="field__input" id="expedicao-pedido" value={editing.pedidoNumero} readOnly />
+            ) : (
             <select
               id="expedicao-pedido"
               className="field__input"
@@ -277,6 +329,7 @@ export function ExpedicoesPage() {
                 </option>
               ))}
             </select>
+            )}
             <FieldError id="expedicao-pedido-error" message={fieldErrors.pedidoId} />
           </div>
 

@@ -7,6 +7,7 @@ export type StatusRecebimento = 'RASCUNHO' | 'CONFIRMADO' | 'CANCELADO'
 export type StatusExpedicao = 'PENDENTE' | 'EXPEDIDO' | 'CANCELADO'
 export type ModoBaixa = 'RESERVA' | 'BAIXA_DIRETA'
 export type TipoMovimentacao = 'ENTRADA' | 'SAIDA' | 'RESERVA' | 'LIBERACAO_RESERVA'
+  | 'ESTORNO_RECEBIMENTO' | 'ESTORNO_EXPEDICAO'
 
 // ---------- Erro uniforme ----------
 export interface Violation {
@@ -71,6 +72,7 @@ export interface RecebimentoItemResponse {
   id: number
   produtoId: number
   produtoCodigo: string
+  produtoNome: string
   quantidade: number
   valorUnitario: number
   valorTotal: number
@@ -173,6 +175,8 @@ export interface CadastroExpedicaoRequest {
   transportadora?: string
   observacao?: string
 }
+
+export type EdicaoExpedicaoRequest = Omit<CadastroExpedicaoRequest, 'pedidoId'>
 
 // ---------- Estratégias ----------
 export interface EstrategiaEstoqueDto {

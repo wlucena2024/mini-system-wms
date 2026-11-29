@@ -2,10 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   cancelarExpedicao,
   criarExpedicao,
+  editarExpedicao,
   expedir,
   listarExpedicoes,
 } from '../api/expedicoes'
-import type { CadastroExpedicaoRequest, ExpedicaoResponse } from '../api/types'
+import type { CadastroExpedicaoRequest, EdicaoExpedicaoRequest, ExpedicaoResponse } from '../api/types'
 
 const EXPEDICOES_KEY = ['expedicoes'] as const
 const PRODUTOS_KEY = ['produtos'] as const
@@ -18,16 +19,19 @@ export function useExpedicoes() {
 }
 
 /** Invalida expedicoes e produtos (expedir/cancelar mexem nos saldos). */
-function invalidar(queryClient: ReturnType<typeof useQueryClient>) {
+export function invalidarExpedicoes(queryClient: ReturnType<typeof useQueryClient>) {
   queryClient.invalidateQueries({ queryKey: EXPEDICOES_KEY })
   queryClient.invalidateQueries({ queryKey: PRODUTOS_KEY })
+  queryClient.invalidateQueries({ queryKey: ['pedidos'] })
+  queryClient.invalidateQueries({ queryKey: ['movimentacoes'] })
+  queryClient.invalidateQueries({ queryKey: ['alertas'] })
 }
 
 export function useCriarExpedicao() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (body: CadastroExpedicaoRequest) => criarExpedicao(body),
-    onSuccess: () => invalidar(queryClient),
+    onSuccess: () => invalidarExpedicoes(queryClient),
   })
 }
 
@@ -35,7 +39,7 @@ export function useExpedir() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: number) => expedir(id),
-    onSuccess: () => invalidar(queryClient),
+    onSuccess: () => invalidarExpedicoes(queryClient),
   })
 }
 
@@ -43,6 +47,14 @@ export function useCancelarExpedicao() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: number) => cancelarExpedicao(id),
-    onSuccess: () => invalidar(queryClient),
+    onSuccess: () => invalidarExpedicoes(queryClient),
+  })
+}
+
+export function useEditarExpedicao() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, body }: { id: number; body: EdicaoExpedicaoRequest }) => editarExpedicao(id, body),
+    onSuccess: () => invalidarExpedicoes(queryClient),
   })
 }

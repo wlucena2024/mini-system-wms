@@ -16,6 +16,8 @@ import { useMovimentacoes } from '../hooks/useMovimentacoes'
 const TIPO_OPTIONS: TipoMovimentacao[] = [
   'ENTRADA',
   'SAIDA',
+  'ESTORNO_RECEBIMENTO',
+  'ESTORNO_EXPEDICAO',
   'RESERVA',
   'LIBERACAO_RESERVA',
 ]
@@ -23,6 +25,8 @@ const TIPO_OPTIONS: TipoMovimentacao[] = [
 const TIPO_LABEL: Record<TipoMovimentacao, string> = {
   ENTRADA: 'Entrada',
   SAIDA: 'Saída',
+  ESTORNO_RECEBIMENTO: 'Estorno de recebimento',
+  ESTORNO_EXPEDICAO: 'Estorno de expedição',
   RESERVA: 'Reserva',
   LIBERACAO_RESERVA: 'Liberação de reserva',
 }
@@ -236,6 +240,7 @@ export function MovimentacoesPage() {
                 <th className="table__num">Quantidade</th>
                 <th>Origem</th>
                 <th>Transação</th>
+                <th>Observação</th>
               </tr>
             </thead>
             <tbody>
@@ -251,6 +256,7 @@ export function MovimentacoesPage() {
                   <td className="table__num">{mov.quantidade}</td>
                   <td>{origemLabel(mov)}</td>
                   <td title={mov.transacaoId}>{truncarTransacao(mov.transacaoId)}</td>
+                  <td>{mov.observacao || '—'}</td>
                 </tr>
               ))}
             </tbody>

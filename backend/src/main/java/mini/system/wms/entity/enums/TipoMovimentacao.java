@@ -7,5 +7,7 @@ public enum TipoMovimentacao {
     ENTRADA,
     SAIDA,
     RESERVA,
-    LIBERACAO_RESERVA
+    LIBERACAO_RESERVA,
+    ESTORNO_RECEBIMENTO,
+    ESTORNO_EXPEDICAO
 }

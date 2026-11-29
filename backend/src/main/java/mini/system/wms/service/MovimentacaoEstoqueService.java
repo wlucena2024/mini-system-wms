@@ -187,6 +187,32 @@ public class MovimentacaoEstoqueService {
         return produto;
     }
 
+    @Transactional
+    public void estornarRecebimento(Long produtoId, int quantidade, Long recebimentoId,
+            String observacao, UUID transacaoId) {
+        Produto produto = lock(produtoId);
+        int disponivel = produto.saldoFisico - produto.saldoReservado;
+        if (disponivel < quantidade) {
+            throw new SaldoInsuficienteException(
+                    "Não há saldo disponível para estornar o produto " + produto.codigo
+                            + " (disponível " + disponivel + ", necessário " + quantidade + ").");
+        }
+        produto.saldoFisico -= quantidade;
+        gravar(produto, TipoMovimentacao.ESTORNO_RECEBIMENTO, quantidade, OrigemDocumento.RECEBIMENTO,
+                recebimentoId, null, observacao, transacaoId);
+        alertaService.avaliar(produto, disponivel, disponivel - quantidade);
+    }
+
+    @Transactional
+    public void estornarExpedicao(Long produtoId, int quantidade, Long expedicaoId,
+            String pedidoNumero, String observacao, UUID transacaoId) {
+        Produto produto = lock(produtoId);
+        produto.saldoFisico += quantidade;
+        produto.saldoReservado += quantidade;
+        gravar(produto, TipoMovimentacao.ESTORNO_EXPEDICAO, quantidade, OrigemDocumento.EXPEDICAO,
+                expedicaoId, pedidoNumero, observacao, transacaoId);
+    }
+
     private MovimentacaoEstoque gravar(Produto produto, TipoMovimentacao tipo, int quantidade,
             OrigemDocumento origemTipo, Long origemId, String origemNumero, String observacao,
             UUID transacaoId) {

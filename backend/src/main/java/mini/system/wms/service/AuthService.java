@@ -17,6 +17,7 @@ import mini.system.wms.entity.Usuario;
 import mini.system.wms.entity.enums.PerfilUsuario;
 import mini.system.wms.entity.enums.StatusArmazem;
 import mini.system.wms.exception.AutenticacaoException;
+import mini.system.wms.exception.AcessoNegadoException;
 import mini.system.wms.exception.BusinessException;
 import mini.system.wms.repository.UsuarioRepository;
 import mini.system.wms.security.DadosToken;
@@ -79,6 +80,27 @@ public class AuthService {
         JwtService.TokenEmitido emitido = jwtService.emitir(usuario);
         return new LoginResponse(
                 emitido.token(), emitido.expiraEm().toString(), UsuarioLogadoResponse.from(usuario));
+    }
+
+    public String autorizarReabertura(LoginRequest request, Usuario operador) {
+        var negada = new AcessoNegadoException(
+                "Informe as credenciais de um supervisor ativo desta unidade, com senha definitiva.");
+        if (request.senha().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw negada;
+        }
+        Usuario supervisor = usuarioRepository.findByLogin(normalizarLogin(request.login())).orElse(null);
+        if (supervisor == null) {
+            senhaService.gastarTempo(request.senha());
+            throw negada;
+        }
+        if (!senhaService.confere(request.senha(), supervisor.senhaHash)
+                || supervisor.perfil != PerfilUsuario.SUPERVISOR || !supervisor.ativo
+                || supervisor.motivoSuspensao != null || supervisor.trocaSenhaObrigatoria
+                || supervisor.armazem == null || !Objects.equals(supervisor.armazem.id, operador.armazem.id)
+                || supervisor.armazem.status != StatusArmazem.ATIVO) {
+            throw negada;
+        }
+        return "Operador: " + operador.login + " | Supervisor: " + supervisor.login;
     }
 
     /**

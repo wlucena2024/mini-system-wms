@@ -25,6 +25,7 @@ public record RecebimentoResponse(
             Long id,
             Long produtoId,
             String produtoCodigo,
+            String produtoNome,
             int quantidade,
             BigDecimal valorUnitario,
             BigDecimal valorTotal) {
@@ -38,6 +39,7 @@ public record RecebimentoResponse(
                             item.id,
                             item.produto != null ? item.produto.id : null,
                             item.produto != null ? item.produto.codigo : null,
+                            item.produto != null ? item.produto.nome : null,
                             item.quantidade,
                             valor,
                             valor.multiply(BigDecimal.valueOf(item.quantidade)));

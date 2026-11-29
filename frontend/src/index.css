@@ -1068,3 +1068,31 @@ body {
   line-height: 1;
   color: var(--color-text-secondary);
 }
+.recebimento-report__details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: var(--space-4);
+  margin: 0 0 var(--space-5);
+}
+
+.recebimento-report__details dt {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.recebimento-report__details dd {
+  margin: var(--space-1) 0 0;
+  font-weight: var(--weight-semibold);
+}
+
+.recebimento-report-print { display: none; }
+
+@media print {
+  body:has(> .recebimento-report-print) > :not(.recebimento-report-print) { display: none !important; }
+  body:has(> .recebimento-report-print) { background: #fff; overflow: visible; }
+  .recebimento-report-print { display: block; padding: 12px; }
+  .recebimento-report-print h1 { margin: 0 0 20px; font-size: 20pt; }
+  .recebimento-report-print .table-wrapper { overflow: visible; }
+  .recebimento-report-print .table { width: 100%; min-width: 0; }
+  .recebimento-report-print tr { break-inside: avoid; }
+}
