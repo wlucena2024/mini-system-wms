@@ -1,4 +1,6 @@
-import { Plus, Trash2 } from 'lucide-react'
+import { TablePanel } from '../components/TablePanel'
+import { PageHeader } from '../components/PageHeader'
+import { PackageCheck, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
@@ -196,8 +198,7 @@ export function RecebimentosPage() {
 
   return (
       <section className="page">
-        <div className="page__header">
-          <h1 className="page__title">Recebimentos</h1>
+        <PageHeader title="Recebimentos" icon={PackageCheck}>
           <Button
               variant="primary"
               onClick={openCreate}
@@ -205,7 +206,7 @@ export function RecebimentosPage() {
           >
             Novo recebimento
           </Button>
-        </div>
+        </PageHeader>
 
         {query.isLoading && <Spinner label="Carregando recebimentos..." />}
 
@@ -233,7 +234,7 @@ export function RecebimentosPage() {
         )}
 
         {query.isSuccess && query.data.length > 0 && (
-            <div className="table-wrapper">
+            <TablePanel title="Recebimentos registrados" count={query.data.length}>
               <table className="table">
                 <thead>
                 <tr>
@@ -285,12 +286,13 @@ export function RecebimentosPage() {
                 ))}
                 </tbody>
               </table>
-            </div>
+            </TablePanel>
         )}
 
         <Modal
             open={modalOpen}
             title="Novo recebimento"
+            size="wide"
             onClose={closeModal}
             footer={
               <>
@@ -308,7 +310,7 @@ export function RecebimentosPage() {
               </>
             }
         >
-          <form id="recebimento-form" className="form" onSubmit={handleSubmit} noValidate>
+          <form id="recebimento-form" className="form form--grid" onSubmit={handleSubmit} noValidate>
             <div className="field">
               <label className="field__label" htmlFor="recebimento-fornecedor">
                 Fornecedor
@@ -348,6 +350,11 @@ export function RecebimentosPage() {
 
             <fieldset className="items-fieldset">
               <legend className="field__label">Itens *</legend>
+              <div className="item-columns" aria-hidden="true">
+                <span>Produto</span>
+                <span>Quantidade</span>
+                <span>Valor unitário</span>
+              </div>
               {form.itens.map((item, index) => (
                   <div className="item-row" key={index}>
                     <select

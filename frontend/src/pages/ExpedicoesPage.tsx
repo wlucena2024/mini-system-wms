@@ -1,4 +1,6 @@
-import { Plus } from 'lucide-react'
+import { TablePanel } from '../components/TablePanel'
+import { PageHeader } from '../components/PageHeader'
+import { Truck, Plus } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
@@ -141,8 +143,7 @@ export function ExpedicoesPage() {
 
   return (
     <section className="page">
-      <div className="page__header">
-        <h1 className="page__title">Expedicoes</h1>
+      <PageHeader title="Expedições" icon={Truck}>
         <Button
           variant="primary"
           onClick={openCreate}
@@ -150,7 +151,7 @@ export function ExpedicoesPage() {
         >
           Nova expedicao
         </Button>
-      </div>
+      </PageHeader>
 
       {query.isLoading && <Spinner label="Carregando expedicoes..." />}
 
@@ -178,7 +179,7 @@ export function ExpedicoesPage() {
       )}
 
       {query.isSuccess && query.data.length > 0 && (
-        <div className="table-wrapper">
+        <TablePanel title="Expedições registradas" count={query.data.length}>
           <table className="table">
             <thead>
               <tr>
@@ -224,12 +225,13 @@ export function ExpedicoesPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TablePanel>
       )}
 
       <Modal
         open={modalOpen}
-        title="Nova expedicao"
+        title="Nova expedição"
+        size="wide"
         onClose={closeModal}
         footer={
           <>
@@ -247,7 +249,7 @@ export function ExpedicoesPage() {
           </>
         }
       >
-        <form id="expedicao-form" className="form" onSubmit={handleSubmit} noValidate>
+        <form id="expedicao-form" className="form form--grid" onSubmit={handleSubmit} noValidate>
           <div className="field">
             <label className="field__label" htmlFor="expedicao-pedido">
               Pedido *
@@ -305,7 +307,7 @@ export function ExpedicoesPage() {
 
           <div className="field">
             <label className="field__label" htmlFor="expedicao-observacao">
-              Observacao
+              Observação
             </label>
             <textarea
               id="expedicao-observacao"

@@ -1,4 +1,6 @@
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { TablePanel } from '../components/TablePanel'
+import { PageHeader } from '../components/PageHeader'
+import { Ruler, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useAbrirCadastroPeloMenu } from '../hooks/useAbrirCadastroPeloMenu'
 import type { FormEvent } from 'react'
@@ -129,8 +131,7 @@ export function UnidadesPage() {
 
   return (
     <section className="page">
-      <div className="page__header">
-        <h1 className="page__title">Unidades de Medida</h1>
+      <PageHeader title="Unidades de medida" icon={Ruler}>
         <Button
           variant="primary"
           onClick={openCreate}
@@ -138,7 +139,7 @@ export function UnidadesPage() {
         >
           Nova unidade
         </Button>
-      </div>
+      </PageHeader>
 
       {query.isLoading && <Spinner label="Carregando unidades..." />}
 
@@ -166,7 +167,7 @@ export function UnidadesPage() {
       )}
 
       {query.isSuccess && query.data.length > 0 && (
-        <div className="table-wrapper">
+        <TablePanel title="Unidades cadastradas" count={query.data.length}>
           <table className="table">
             <thead>
               <tr>
@@ -210,7 +211,7 @@ export function UnidadesPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TablePanel>
       )}
 
       <Modal

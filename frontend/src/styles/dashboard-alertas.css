@@ -8,12 +8,68 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  margin: 0 0 var(--space-5);
-  padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-full);
-  background-color: var(--color-primary-soft);
-  color: var(--color-primary);
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-secondary);
   font-size: var(--text-sm);
+}
+
+.report-period .filters {
+  margin-bottom: 0;
+}
+
+.report-results {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.report-results > .panel {
+  margin: 0;
+  min-width: 0;
+}
+
+.report-disclosure.panel {
+  padding: 0;
+}
+
+.report-disclosure__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 52px;
+  padding: var(--space-3) var(--space-4);
+  border-radius: inherit;
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+  cursor: pointer;
+  list-style: none;
+}
+
+.report-disclosure__summary::-webkit-details-marker { display: none; }
+
+.report-disclosure__summary:hover {
+  background-color: var(--color-primary-soft);
+}
+
+.report-disclosure__summary > span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.report-disclosure__summary svg {
+  flex: none;
+  color: var(--color-primary);
+}
+
+.report-disclosure[open] .report-disclosure__summary > svg {
+  transform: rotate(180deg);
+}
+
+.report-disclosure__body {
+  border-top: 1px solid var(--color-border);
+  padding: var(--space-4);
 }
 
 /* ---------- Gráficos ---------- */
@@ -30,22 +86,11 @@
 }
 
 .chart-card {
-  position: relative;
   overflow: hidden;
   padding: var(--space-5) var(--space-5) var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background-color: var(--color-surface-raised);
-  box-shadow: var(--shadow-sm);
-}
-
-/* Faixa superior com o gradiente da marca. */
-.chart-card::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 4px;
-  background: var(--gradient-brand);
+  background-color: var(--color-surface);
 }
 
 .chart-card__head {
@@ -109,21 +154,31 @@
 }
 
 .stat-card--brand {
-  border-color: var(--color-primary);
+  border-color: var(--color-border);
   background-color: var(--color-primary-soft);
+}
+
+.stat-card__icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-bottom: var(--space-2);
+  border-radius: var(--radius-md);
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.stat-card--brand .stat-card__icon {
+  background-color: var(--color-primary);
+  color: var(--color-primary-contrast);
 }
 
 .stat-card--brand .stat-card__value {
   color: var(--color-primary);
 }
 
-/* Itens de recebimento/pedido com valor. */
-.item-row__valor {
-  flex: 0 0 7.5rem;
-}
-
 .item-row__subtotal {
-  flex: 0 0 7.5rem;
   text-align: right;
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
@@ -131,10 +186,16 @@
 }
 
 .items-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
   margin: var(--space-2) 0 0;
-  text-align: right;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background-color: var(--color-primary-soft);
   font-size: var(--text-sm);
-  color: var(--color-text-secondary);
+  color: var(--color-primary);
 }
 
 .items-total strong {

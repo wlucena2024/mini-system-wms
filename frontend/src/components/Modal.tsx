@@ -8,10 +8,11 @@ interface ModalProps {
   onClose: () => void
   children: ReactNode
   footer?: ReactNode
+  size?: 'default' | 'wide'
 }
 
 /** Dialog acessível: foco inicial no container, fecha com Esc, overlay e aria. */
-export function Modal({ open, title, onClose, children, footer }: ModalProps) {
+export function Modal({ open, title, onClose, children, footer, size = 'default' }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
 
@@ -49,7 +50,7 @@ export function Modal({ open, title, onClose, children, footer }: ModalProps) {
     <div className="modal-overlay" onClick={onClose}>
       <div
         ref={dialogRef}
-        className="modal"
+        className={size === 'wide' ? 'modal modal--wide' : 'modal'}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

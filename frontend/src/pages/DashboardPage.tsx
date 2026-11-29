@@ -1,4 +1,5 @@
-import { CalendarRange, RotateCcw, Wallet } from 'lucide-react'
+import { PageHeader } from '../components/PageHeader'
+import { ArrowDownLeft, CalendarRange, ChartColumn, LayoutDashboard, RotateCcw, ShoppingCart, Wallet } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
@@ -67,13 +68,11 @@ export function DashboardPage() {
 
   return (
       <section className="page">
-        <div className="page__header">
-          <h1 className="page__title">Dashboard</h1>
-        </div>
+        <PageHeader title="Dashboard" icon={LayoutDashboard} description="Pedidos e movimentação financeira no período selecionado." highlight />
 
         {/* ---------- Periodo (compartilhado) ---------- */}
-        <section className="panel" aria-label="Período">
-          <h2 className="panel__title">Período</h2>
+        <section className="panel report-period" aria-label="Período">
+          <h2 className="panel__title"><CalendarRange size={18} aria-hidden="true" /> Período</h2>
 
           <div className="filters">
             <div className="field">
@@ -119,7 +118,6 @@ export function DashboardPage() {
           />
 
           <p className="window-hint">
-            <CalendarRange size={14} aria-hidden="true" />
             Janela da estratégia: {descreverJanela(diasSemana)} ({diasSemana}{' '}
             {diasSemana === 1 ? 'dia' : 'dias'}) — nesta semana, de{' '}
             {formatarDataIso(semanaPadrao.inicio)} a {formatarDataIso(semanaPadrao.fim)}.
@@ -134,38 +132,7 @@ export function DashboardPage() {
         </section>
 
         {periodoValido && (
-            <>
-              {/* ---------- Pedidos fisico vs virtual ---------- */}
-              <section className="panel" aria-label="Balanço de pedidos">
-                <h2 className="panel__title">Pedidos físico vs virtual</h2>
-
-                {relatorioQuery.isLoading && <Spinner label="Carregando relatório..." />}
-                {relatorioQuery.isError && (
-                    <ErrorState
-                        message="Não foi possível carregar o relatório de pedidos."
-                        onRetry={() => relatorioQuery.refetch()}
-                    />
-                )}
-                {relatorioQuery.isSuccess && (
-                    <div className="chart-grid">
-                      <PedidosBarChart
-                          titulo="Quantidade de pedidos"
-                          unidade="pedidos"
-                          fisico={relatorioQuery.data.qtdFisico}
-                          virtual={relatorioQuery.data.qtdVirtual}
-                          gradientId="grad-pedidos"
-                      />
-                      <PedidosBarChart
-                          titulo="Total de unidades"
-                          unidade="unidades"
-                          fisico={relatorioQuery.data.totalUnidadesFisico}
-                          virtual={relatorioQuery.data.totalUnidadesVirtual}
-                          gradientId="grad-unidades"
-                      />
-                    </div>
-                )}
-              </section>
-
+            <div className="report-results">
               {/* ---------- Movimentacao financeira ---------- */}
               <section className="panel" aria-label="Movimentação financeira">
                 <h2 className="panel__title">
@@ -183,6 +150,7 @@ export function DashboardPage() {
                     <>
                       <div className="stat-grid stat-grid--mb">
                         <div className="stat-card">
+                          <span className="stat-card__icon"><ArrowDownLeft size={16} aria-hidden="true" /></span>
                           <span className="stat-card__label">Entradas (recebimentos)</span>
                           <span className="stat-card__value">
                       {formatarMoeda(financeiroQuery.data.entradas)}
@@ -190,6 +158,7 @@ export function DashboardPage() {
                           <span className="stat-card__hint">Notas confirmadas no período</span>
                         </div>
                         <div className="stat-card">
+                          <span className="stat-card__icon"><ShoppingCart size={16} aria-hidden="true" /></span>
                           <span className="stat-card__label">Vendas (pedidos)</span>
                           <span className="stat-card__value">
                       {formatarMoeda(financeiroQuery.data.vendas)}
@@ -200,6 +169,7 @@ export function DashboardPage() {
                     </span>
                         </div>
                         <div className="stat-card stat-card--brand">
+                          <span className="stat-card__icon"><Wallet size={16} aria-hidden="true" /></span>
                           <span className="stat-card__label">Total movimentado</span>
                           <span className="stat-card__value">
                       {formatarMoeda(financeiroQuery.data.totalMovimentado)}
@@ -237,7 +207,38 @@ export function DashboardPage() {
                     </>
                 )}
               </section>
-            </>
+
+              {/* ---------- Pedidos fisico vs virtual ---------- */}
+              <section className="panel" aria-label="Balanço de pedidos">
+                <h2 className="panel__title"><ChartColumn size={18} aria-hidden="true" /> Pedidos físicos e virtuais</h2>
+
+                {relatorioQuery.isLoading && <Spinner label="Carregando relatório..." />}
+                {relatorioQuery.isError && (
+                    <ErrorState
+                        message="Não foi possível carregar o relatório de pedidos."
+                        onRetry={() => relatorioQuery.refetch()}
+                    />
+                )}
+                {relatorioQuery.isSuccess && (
+                    <div className="chart-grid">
+                      <PedidosBarChart
+                          titulo="Quantidade de pedidos"
+                          unidade="pedidos"
+                          fisico={relatorioQuery.data.qtdFisico}
+                          virtual={relatorioQuery.data.qtdVirtual}
+                          gradientId="grad-pedidos"
+                      />
+                      <PedidosBarChart
+                          titulo="Total de unidades"
+                          unidade="unidades"
+                          fisico={relatorioQuery.data.totalUnidadesFisico}
+                          virtual={relatorioQuery.data.totalUnidadesVirtual}
+                          gradientId="grad-unidades"
+                      />
+                    </div>
+                )}
+              </section>
+            </div>
         )}
       </section>
   )

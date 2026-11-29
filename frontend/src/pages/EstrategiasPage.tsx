@@ -1,3 +1,5 @@
+import { PageHeader } from '../components/PageHeader'
+import { SlidersHorizontal } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query'
@@ -544,9 +546,7 @@ function ExpedicaoArea() {
 export function EstrategiasPage() {
   return (
       <section className="page">
-        <div className="page__header">
-          <h1 className="page__title">Estrategias</h1>
-        </div>
+        <PageHeader title="Estratégias" icon={SlidersHorizontal} />
 
         <EstoqueArea />
         <PedidoArea />

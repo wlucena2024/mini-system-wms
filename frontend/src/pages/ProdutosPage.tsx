@@ -1,4 +1,6 @@
-import { Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { TablePanel } from '../components/TablePanel'
+import { PageHeader } from '../components/PageHeader'
+import { Package, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useAbrirCadastroPeloMenu } from '../hooks/useAbrirCadastroPeloMenu'
 import type { FormEvent } from 'react'
@@ -206,8 +208,7 @@ export function ProdutosPage() {
 
   return (
       <section className="page">
-        <div className="page__header">
-          <h1 className="page__title">Produtos</h1>
+        <PageHeader title="Produtos" icon={Package}>
           <Button
               variant="primary"
               onClick={openCreate}
@@ -215,7 +216,7 @@ export function ProdutosPage() {
           >
             Novo produto
           </Button>
-        </div>
+        </PageHeader>
 
         <p className="page__hint">
           O monitoramento de saldos e movimentacoes vive na tela Estoque. Aqui o foco e
@@ -266,7 +267,7 @@ export function ProdutosPage() {
         )}
 
         {query.isSuccess && query.data.length > 0 && (
-            <div className="table-wrapper">
+            <TablePanel title="Produtos cadastrados" count={query.data.length}>
               <table className="table">
                 <thead>
                 <tr>
@@ -352,12 +353,13 @@ export function ProdutosPage() {
                 })}
                 </tbody>
               </table>
-            </div>
+            </TablePanel>
         )}
 
         <Modal
             open={modalOpen}
             title={editing ? 'Editar produto' : 'Novo produto'}
+            size="wide"
             onClose={closeModal}
             footer={
               <>
@@ -375,10 +377,10 @@ export function ProdutosPage() {
               </>
             }
         >
-          <form id="produto-form" className="form" onSubmit={handleSubmit} noValidate>
+          <form id="produto-form" className="form form--grid" onSubmit={handleSubmit} noValidate>
             <div className="field">
               <label className="field__label" htmlFor="produto-codigo">
-                Codigo *
+                Código *
               </label>
               <input
                   id="produto-codigo"
@@ -412,7 +414,7 @@ export function ProdutosPage() {
 
             <div className="field">
               <label className="field__label" htmlFor="produto-descricao">
-                Descricao
+                Descrição
               </label>
               <input
                   id="produto-descricao"
@@ -465,14 +467,14 @@ export function ProdutosPage() {
 
             <div className="field">
               <label className="field__label" htmlFor="produto-estoque-minimo">
-                Estoque minimo
+                Estoque mínimo
               </label>
               <input
                   id="produto-estoque-minimo"
                   className="field__input"
                   type="number"
                   min={0}
-                  placeholder="Padrao da estrategia"
+                  placeholder="Padrão da estratégia"
                   value={form.estoqueMinimo}
                   aria-invalid={Boolean(fieldErrors.estoqueMinimo)}
                   aria-describedby={
@@ -490,7 +492,7 @@ export function ProdutosPage() {
 
             <div className="field">
               <label className="field__label" htmlFor="produto-valor-unitario">
-                Valor unitario (R$)
+                Valor unitário (R$)
               </label>
               <input
                   id="produto-valor-unitario"

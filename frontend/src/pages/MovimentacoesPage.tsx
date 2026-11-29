@@ -1,3 +1,6 @@
+import { TablePanel } from '../components/TablePanel'
+import { PageHeader } from '../components/PageHeader'
+import { ArrowLeftRight } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -110,9 +113,7 @@ export function MovimentacoesPage() {
 
   return (
     <section className="page">
-      <div className="page__header">
-        <h1 className="page__title">Movimentações</h1>
-      </div>
+      <PageHeader title="Movimentações" icon={ArrowLeftRight} />
 
       {/* ---------- Filtros ---------- */}
       <form className="filters" onSubmit={applyFiltro}>
@@ -225,7 +226,7 @@ export function MovimentacoesPage() {
       )}
 
       {query.isSuccess && query.data.length > 0 && (
-        <div className="table-wrapper">
+        <TablePanel title="Histórico de movimentações" count={query.data.length}>
           <table className="table">
             <thead>
               <tr>
@@ -254,7 +255,7 @@ export function MovimentacoesPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TablePanel>
       )}
     </section>
   )

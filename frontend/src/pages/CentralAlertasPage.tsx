@@ -1,4 +1,5 @@
-import { AlertTriangle, PackageCheck } from 'lucide-react'
+import { PageHeader } from '../components/PageHeader'
+import { BellRing, AlertTriangle, PackageCheck } from 'lucide-react'
 import { useState } from 'react'
 import { ApiError } from '../api/client'
 import type { AlertaResponse } from '../api/types'
@@ -51,9 +52,7 @@ export function CentralAlertasPage() {
 
   return (
     <section className="page">
-      <div className="page__header">
-        <h1 className="page__title">Central de Alertas</h1>
-      </div>
+      <PageHeader title="Central de Alertas" icon={BellRing} />
 
       {/* ---------- Resumo ---------- */}
       <div className="stat-grid">

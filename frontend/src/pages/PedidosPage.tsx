@@ -1,4 +1,6 @@
-import { Plus, Trash2, Upload } from 'lucide-react'
+import { TablePanel } from '../components/TablePanel'
+import { PageHeader } from '../components/PageHeader'
+import { ChartColumn, ChevronDown, ClipboardList, Plus, Trash2, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { useAbrirCadastroPeloMenu } from '../hooks/useAbrirCadastroPeloMenu'
 import type { FormEvent } from 'react'
@@ -344,8 +346,7 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
 
   return (
       <section className="page">
-        <div className="page__header">
-          <h1 className="page__title">{somenteReservas ? 'Reservas' : 'Pedidos'}</h1>
+        <PageHeader title={somenteReservas ? 'Reservas' : 'Pedidos'} icon={ClipboardList}>
           {!somenteReservas && <div className="page__actions">
             <Button
                 variant="secondary"
@@ -362,64 +363,71 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
               Novo pedido
             </Button>
           </div>}
-        </div>
+        </PageHeader>
 
         {/* ---------- Relatorio fisico vs virtual ---------- */}
-        {!somenteReservas && <section className="panel" aria-label="Relatorio de pedidos">
-          <h2 className="panel__title">Relatorio fisico vs virtual</h2>
-          <div className="filters">
-            <div className="field">
-              <label className="field__label" htmlFor="rel-inicio">
-                Inicio
-              </label>
-              <input
-                  id="rel-inicio"
-                  className="field__input"
-                  type="date"
-                  value={relInicio}
-                  onChange={(e) => setRelInicio(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label className="field__label" htmlFor="rel-fim">
-                Fim
-              </label>
-              <input
-                  id="rel-fim"
-                  className="field__input"
-                  type="date"
-                  value={relFim}
-                  onChange={(e) => setRelFim(e.target.value)}
-              />
-            </div>
-          </div>
-
-          {relatorioQuery.isLoading && <Spinner label="Carregando relatorio..." />}
-          {relatorioQuery.isError && (
-              <ErrorState
-                  message="Nao foi possivel carregar o relatorio."
-                  onRetry={() => relatorioQuery.refetch()}
-              />
-          )}
-          {relatorioQuery.isSuccess && (
-              <div className="stat-grid">
-                <div className="stat-card">
-                  <span className="stat-card__label">Pedidos fisicos</span>
-                  <span className="stat-card__value">{relatorioQuery.data.qtdFisico}</span>
-                  <span className="stat-card__hint">
-                {relatorioQuery.data.totalUnidadesFisico} unidades
-              </span>
+        {!somenteReservas && (
+          <details className="panel report-disclosure">
+            <summary className="report-disclosure__summary">
+              <span><ChartColumn size={18} aria-hidden="true" /> Relatório de pedidos físicos e virtuais</span>
+              <ChevronDown size={18} aria-hidden="true" />
+            </summary>
+            <div className="report-disclosure__body">
+              <div className="filters">
+                <div className="field">
+                  <label className="field__label" htmlFor="rel-inicio">
+                    Início
+                  </label>
+                  <input
+                      id="rel-inicio"
+                      className="field__input"
+                      type="date"
+                      value={relInicio}
+                      onChange={(e) => setRelInicio(e.target.value)}
+                  />
                 </div>
-                <div className="stat-card">
-                  <span className="stat-card__label">Pedidos virtuais</span>
-                  <span className="stat-card__value">{relatorioQuery.data.qtdVirtual}</span>
-                  <span className="stat-card__hint">
-                {relatorioQuery.data.totalUnidadesVirtual} unidades
-              </span>
+                <div className="field">
+                  <label className="field__label" htmlFor="rel-fim">
+                    Fim
+                  </label>
+                  <input
+                      id="rel-fim"
+                      className="field__input"
+                      type="date"
+                      value={relFim}
+                      onChange={(e) => setRelFim(e.target.value)}
+                  />
                 </div>
               </div>
-          )}
-        </section>}
+
+              {relatorioQuery.isLoading && <Spinner label="Carregando relatório..." />}
+              {relatorioQuery.isError && (
+                  <ErrorState
+                      message="Não foi possível carregar o relatório."
+                      onRetry={() => relatorioQuery.refetch()}
+                  />
+              )}
+              {relatorioQuery.isSuccess && (
+                  <div className="stat-grid">
+                    <div className="stat-card">
+                      <span className="stat-card__label">Pedidos físicos</span>
+                      <span className="stat-card__value">{relatorioQuery.data.qtdFisico}</span>
+                      <span className="stat-card__hint">
+                    {relatorioQuery.data.totalUnidadesFisico} unidades
+                  </span>
+                    </div>
+                    <div className="stat-card">
+                      <span className="stat-card__label">Pedidos virtuais</span>
+                      <span className="stat-card__value">{relatorioQuery.data.qtdVirtual}</span>
+                      <span className="stat-card__hint">
+                    {relatorioQuery.data.totalUnidadesVirtual} unidades
+                  </span>
+                    </div>
+                  </div>
+              )}
+            </div>
+          </details>
+        )}
 
         {/* ---------- Filtros de listagem ---------- */}
         <div className="filters">
@@ -493,7 +501,7 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
         )}
 
         {query.isSuccess && query.data.length > 0 && (
-            <div className="table-wrapper">
+            <TablePanel title={somenteReservas ? 'Pedidos com reserva ativa' : 'Pedidos registrados'} count={query.data.length}>
               <table className="table">
                 <thead>
                 <tr>
@@ -534,13 +542,14 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
                 ))}
                 </tbody>
               </table>
-            </div>
+            </TablePanel>
         )}
 
         {/* ---------- Modal de criacao ---------- */}
         <Modal
             open={modalOpen}
             title="Novo pedido"
+            size="wide"
             onClose={closeModal}
             footer={
               <>
@@ -558,7 +567,7 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
               </>
             }
         >
-          <form id="pedido-form" className="form" onSubmit={handleSubmit} noValidate>
+          <form id="pedido-form" className="form form--grid" onSubmit={handleSubmit} noValidate>
             <div className="field">
               <label className="field__label" htmlFor="pedido-tipo">
                 Tipo *
@@ -647,6 +656,11 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
 
             <fieldset className="items-fieldset">
               <legend className="field__label">Itens *</legend>
+              <div className="item-columns" aria-hidden="true">
+                <span>Produto</span>
+                <span>Quantidade</span>
+                <span>Subtotal</span>
+              </div>
               {form.itens.map((item, index) => (
                   <div className="item-row" key={index}>
                     <select
@@ -709,6 +723,7 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
         <Modal
             open={csvOpen}
             title="Importar pedidos por CSV"
+            size="wide"
             onClose={closeCsv}
             footer={
               <>

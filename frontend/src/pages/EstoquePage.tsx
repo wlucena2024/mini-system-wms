@@ -1,4 +1,6 @@
-import { ScrollText } from 'lucide-react'
+import { TablePanel } from '../components/TablePanel'
+import { PageHeader } from '../components/PageHeader'
+import { Boxes, ScrollText } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { temPermissaoTela } from '../auth/permissoesTelas'
@@ -23,9 +25,7 @@ export function EstoquePage() {
 
     return (
         <section className="page">
-            <div className="page__header">
-                <h1 className="page__title">Estoque</h1>
-            </div>
+            <PageHeader title="Estoque" icon={Boxes} />
 
             {query.isLoading && <Spinner label="Carregando saldos..." />}
 
@@ -54,7 +54,7 @@ export function EstoquePage() {
             )}
 
             {query.isSuccess && query.data.length > 0 && (
-                <div className="table-wrapper">
+                <TablePanel title="Saldos por produto" count={query.data.length}>
                     <table className="table">
                         <thead>
                         <tr>
@@ -108,7 +108,7 @@ export function EstoquePage() {
                         })}
                         </tbody>
                     </table>
-                </div>
+                </TablePanel>
             )}
         </section>
     )
