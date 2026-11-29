@@ -1,0 +1,51 @@
+package mini.system.wms.security;
+
+import static mini.system.wms.entity.enums.PermissaoTela.*;
+
+import jakarta.ws.rs.HttpMethod;
+
+import mini.system.wms.entity.Usuario;
+import mini.system.wms.entity.enums.PerfilUsuario;
+import mini.system.wms.exception.AcessoNegadoException;
+
+final class AcessoTelas {
+    private AcessoTelas() {}
+
+    static void exigir(Usuario usuario, String caminho, String metodo) {
+        boolean leitura = HttpMethod.GET.equals(metodo) || HttpMethod.HEAD.equals(metodo);
+        String rota = caminho.replaceAll(";[^/]*", "").replaceAll("/+$", "");
+        String[] partes = rota.split("/", 4);
+        if (partes.length < 3) negar();
+        boolean permitido = switch (partes[2]) {
+            case "alertas" -> ALERTAS.permite(usuario);
+            case "unidades" -> UNIDADES.permite(usuario);
+            case "produtos" -> PRODUTOS.permite(usuario);
+            case "estoque" -> leitura && ESTOQUE.permite(usuario);
+            case "movimentacoes" -> MOVIMENTACOES.permite(usuario);
+            case "recebimentos" -> RECEBIMENTOS.permite(usuario);
+            case "expedicoes" -> EXPEDICOES.permite(usuario);
+            case "estrategias" -> ESTRATEGIAS.permite(usuario);
+            case "dashboard" -> leitura && DASHBOARD.permite(usuario);
+            case "financeiro" -> leitura && DASHBOARD.permite(usuario);
+            case "pedidos" -> switch (rota) {
+                case "/api/pedidos/reservas" -> leitura && RESERVAS.permite(usuario);
+                case "/api/pedidos/relatorio" -> leitura && (DASHBOARD.permite(usuario) || PEDIDOS.permite(usuario));
+                default -> rota.startsWith("/api/pedidos/reservas/") ? RESERVAS.permite(usuario) : PEDIDOS.permite(usuario);
+            };
+            case "catalogo" -> leitura && switch (rota) {
+                case "/api/catalogo/produtos-pedido" -> PEDIDOS.permite(usuario);
+                case "/api/catalogo/produtos-recebimento" -> RECEBIMENTOS.permite(usuario);
+                case "/api/catalogo/unidades-produto" -> PRODUTOS.permite(usuario);
+                case "/api/catalogo/pedidos-expedicao" -> EXPEDICOES.permite(usuario);
+                default -> false;
+            };
+            case "usuarios" -> usuario.perfil == PerfilUsuario.SUPERVISOR || usuario.gerenciaUsuarios;
+            default -> false;
+        };
+        if (!permitido) negar();
+    }
+
+    private static void negar() {
+        throw new AcessoNegadoException("Seu usuário não tem permissão para acessar esta tela ou operação.");
+    }
+}

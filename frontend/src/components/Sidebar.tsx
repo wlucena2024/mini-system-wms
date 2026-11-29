@@ -2,6 +2,7 @@ import {
   ArrowLeftRight,
   BellRing,
   Boxes,
+  ChevronDown,
   LayoutDashboard,
   LogOut,
   Package,
@@ -10,13 +11,20 @@ import {
   PackageCheck,
   Ruler,
   Send,
+  Settings,
   SlidersHorizontal,
+  Store,
   Truck,
+  Users,
   Warehouse,
+  X,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { NavLink } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { NavLink, useLocation } from 'react-router-dom'
+import { podeGerenciarUsuarios } from '../api/authTypes'
 import { useAuth } from '../auth/AuthContext'
+import { podeAcessarRota, temPermissaoTela } from '../auth/permissoesTelas'
 import { useAlertas } from '../hooks/useAlertas'
 
 interface NavItem {
@@ -28,17 +36,34 @@ interface NavItem {
   alertBadge?: boolean
 }
 
-const NAV_ITEMS: NavItem[] = [
+const ACESSO_RAPIDO: NavItem[] = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/alertas', label: 'Central de Alertas', icon: BellRing, alertBadge: true },
-  { to: '/unidades', label: 'Unidades', icon: Ruler },
-  { to: '/produtos', label: 'Produtos', icon: Package },
-  { to: '/estoque', label: 'Estoque', icon: Boxes },
-  { to: '/movimentacoes', label: 'Movimentações', icon: ArrowLeftRight },
-  { to: '/recebimentos', label: 'Recebimentos', icon: PackageCheck },
-  { to: '/pedidos', label: 'Pedidos', icon: Send },
-  { to: '/expedicoes', label: 'Expedições', icon: Truck },
-  { to: '/estrategias', label: 'Estratégias', icon: SlidersHorizontal },
+]
+
+const GRUPOS: { id: string; label: string; icon: LucideIcon; secoes: { titulo?: string; items: NavItem[] }[] }[] = [
+  { id: 'cadastro', label: 'Cadastro de produto', icon: Package, secoes: [{ items: [
+    { to: '/unidades?novo=1', label: 'Cadastro de unidade', icon: Ruler },
+    { to: '/produtos?novo=1', label: 'Cadastrar produto', icon: Package },
+  ] }] },
+  { id: 'pedidos', label: 'Pedidos', icon: Send, secoes: [{ items: [
+    { to: '/pedidos?novo=1', label: 'Criar pedido', icon: Send, end: true },
+    { to: '/pedidos/reservas', label: 'Reservas', icon: Boxes },
+  ] }] },
+  { id: 'entrada', label: 'Entrada', icon: PackageCheck, secoes: [{ items: [
+    { to: '/recebimentos', label: 'Recebimento de mercadorias', icon: PackageCheck },
+  ] }] },
+  { id: 'saida', label: 'Saída', icon: Truck, secoes: [{ items: [
+    { to: '/expedicoes', label: 'Expedição', icon: Truck },
+  ] }] },
+  { id: 'estoque', label: 'Estoque', icon: Boxes, secoes: [{ items: [
+    { to: '/estoque', label: 'Saldo de estoque', icon: Boxes },
+    { to: '/movimentacoes', label: 'Movimentações', icon: ArrowLeftRight },
+  ] }] },
+  { id: 'configuracoes', label: 'Configurações', icon: Settings, secoes: [
+    { titulo: 'Setup técnico', items: [{ to: '/estrategias', label: 'Estratégias', icon: SlidersHorizontal }] },
+    { titulo: 'Segurança', items: [{ to: '/configuracoes/usuarios', label: 'Usuários', icon: Users }] },
+  ] },
 ]
 
 interface SidebarProps {
@@ -48,6 +73,8 @@ interface SidebarProps {
   collapsed?: boolean
   /** Recolhe/expande o menu (botão fica dentro da própria sidebar). */
   onToggleCollapse?: () => void
+  onNavigate?: () => void
+  onClose?: () => void
 }
 
 const ROTULO_PERFIL = { SUPERVISOR: 'Supervisor', OPERADOR: 'Operador', MASTER: 'Administrador' } as const
@@ -58,85 +85,130 @@ function iniciais(nome: string): string {
   return letras.toUpperCase() || '?'
 }
 
-export function Sidebar({ open = false, collapsed = false, onToggleCollapse }: SidebarProps) {
+export function Sidebar({ open = false, collapsed = false, onToggleCollapse, onNavigate, onClose }: SidebarProps) {
   const { usuario, sair } = useAuth()
-  const alertasQuery = useAlertas()
+  const { pathname } = useLocation()
+  const atalhoPermitido = (item: NavItem) => podeAcessarRota(usuario, item.to.split('?')[0])
+  const atalhos = ACESSO_RAPIDO.filter(atalhoPermitido)
+  const grupos = GRUPOS.map((grupo) => ({ ...grupo,
+    secoes: grupo.secoes.map((secao) => ({ ...secao, items: secao.items.filter(atalhoPermitido) }))
+      .filter((secao) => secao.items.length > 0),
+  })).filter((grupo) => grupo.secoes.length > 0)
+  const ativo = grupos.find(({ secoes }) => secoes.some(({ items }) => items.some((item) => item.to.split('?')[0] === pathname)))?.id
+  const [grupoAberto, setGrupoAberto] = useState(ativo)
+  const fecharRef = useRef<HTMLButtonElement>(null)
+  const navRef = useRef<HTMLElement>(null)
+  const compacto = collapsed && !open
+  const gestor = podeGerenciarUsuarios(usuario)
+  useEffect(() => { setGrupoAberto(ativo) }, [ativo, pathname])
+  useEffect(() => {
+    if (open) fecharRef.current?.focus()
+  }, [open])
+  useEffect(() => {
+    const nav = navRef.current
+    if (!nav) return
+    if (compacto) {
+      nav.scrollTop = 0
+      return
+    }
+    const submenu = grupoAberto ? nav.querySelector(`#sidebar-grupo-${grupoAberto}`) : null
+    const alvo = submenu ?? (ativo ? null : nav.querySelector('[aria-current="page"]'))
+    if (!alvo) return
+    const viewport = nav.getBoundingClientRect()
+    const item = alvo.getBoundingClientRect()
+    if (item.bottom > viewport.bottom - 4) nav.scrollTop += item.bottom - viewport.bottom + 4
+    else if (item.top < viewport.top + 4) nav.scrollTop -= viewport.top - item.top + 4
+  }, [ativo, compacto, grupoAberto, open, pathname])
+  const alertasQuery = useAlertas(temPermissaoTela(usuario, 'ALERTAS'))
   const naoLidos = alertasQuery.data?.length ?? 0
-  const className = ['sidebar', open ? 'sidebar--open' : '']
-      .filter(Boolean)
-      .join(' ')
+  const UnidadeIcon = usuario?.armazemTipo === 'LOJA' ? Store : Warehouse
+  const tipoUnidade = usuario?.armazemTipo === 'LOJA' ? 'Loja' : 'Armazém'
+  const papel = usuario && (usuario.perfil === 'OPERADOR' && gestor ? 'Supervisor delegado' : ROTULO_PERFIL[usuario.perfil])
+
+  function link({ to, label, icon: Icon, end, alertBadge }: NavItem) {
+    const contagem = alertBadge && naoLidos > 0 ? naoLidos : 0
+    return (
+      <NavLink key={to} to={to} end={end} title={compacto ? label : undefined}
+        aria-label={contagem ? `${label}, ${contagem} não lidos` : label} onClick={onNavigate}
+        className={({ isActive }) => isActive ? 'sidebar__link sidebar__link--active' : 'sidebar__link'}>
+        <span className="sidebar__nav-icon" aria-hidden="true"><Icon size={18} /></span>
+        <span className="sidebar__label">{label}</span>
+        {contagem > 0 && (
+          <b className="sidebar__badge" aria-hidden="true">{contagem > 99 ? '99+' : contagem}</b>
+        )}
+      </NavLink>
+    )
+  }
+
   return (
-      <aside className={className}>
-        <div className="sidebar__brand" title={collapsed ? 'PonteWMS' : undefined}>
-          <span className="brand-mark" aria-hidden="true"><Warehouse size={20} /></span>
-          <span className="sidebar__brand-text">
-            <span className="sidebar__wordmark">PonteWMS</span>
-          </span>
-        </div>
-        <nav className="sidebar__nav" aria-label="Principal">
-          {NAV_ITEMS.map(({ to, label, icon: Icon, end, alertBadge }) => (
-              <NavLink
-                  key={to}
-                  to={to}
-                  end={end}
-                  // Quando recolhida, o label vira tooltip nativo (title).
-                  title={collapsed ? label : undefined}
-                  className={({ isActive }) =>
-                      isActive ? 'sidebar__link sidebar__link--active' : 'sidebar__link'
-                  }
-              >
-                <Icon size={18} aria-hidden="true" />
-                <span>{label}</span>
-                {alertBadge && naoLidos > 0 && (
-                    <b className="sidebar__badge" aria-label={`${naoLidos} alertas não lidos`}>
-                      {naoLidos > 99 ? '99+' : naoLidos}
-                    </b>
-                )}
-              </NavLink>
-          ))}
+      <aside id="pontewms-sidebar" className={open ? 'sidebar sidebar--open' : 'sidebar'}
+        role={open ? 'dialog' : undefined} aria-modal={open || undefined} aria-label="Menu operacional">
+        <header className="sidebar__header">
+          <NavLink className="sidebar__brand" to="/" end aria-label="PonteWMS, início" title={compacto ? 'PonteWMS' : undefined} onClick={onNavigate}>
+            <span className="brand-mark" aria-hidden="true"><Warehouse size={21} /></span>
+            <span className="sidebar__wordmark" aria-hidden="true">Ponte<span>WMS</span></span>
+          </NavLink>
+          <button type="button" className="sidebar__icon-button sidebar__collapse" onClick={onToggleCollapse}
+            aria-label={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
+            title={collapsed ? 'Expandir menu' : 'Recolher menu'}>
+            {collapsed ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}
+          </button>
+          <button ref={fecharRef} type="button" className="sidebar__icon-button sidebar__close" onClick={onClose}
+            aria-label="Fechar menu lateral"><X size={21} aria-hidden="true" /></button>
+        </header>
+        {usuario?.armazemNome && (
+          <div className="sidebar__unit" title={`${tipoUnidade} · ${usuario.armazemNome}`}>
+            <span className="sidebar__unit-icon"><UnidadeIcon size={17} aria-hidden="true" /></span>
+            <span className="sidebar__unit-text"><span>{tipoUnidade}</span><strong>{usuario.armazemNome}</strong></span>
+          </div>
+        )}
+        <nav ref={navRef} className="sidebar__nav" aria-label="Navegação operacional">
+          {atalhos.length > 0 && <div className="sidebar__quick-links">{atalhos.map(link)}</div>}
+          {grupos.map(({ id, label, icon: Icon, secoes }) => {
+            const expandido = !compacto && grupoAberto === id
+            return (
+              <div key={id} className={ativo === id ? 'sidebar__branch sidebar__branch--active' : 'sidebar__branch'}>
+                <button type="button" className="sidebar__link sidebar__group"
+                  aria-label={label} aria-expanded={expandido} aria-controls={`sidebar-grupo-${id}`} title={compacto ? label : undefined}
+                  onClick={() => {
+                    if (compacto) onToggleCollapse?.()
+                    setGrupoAberto(expandido ? undefined : id)
+                  }}>
+                  <span className="sidebar__nav-icon" aria-hidden="true"><Icon size={18} /></span>
+                  <span className="sidebar__label">{label}</span>
+                  <ChevronDown size={15} className="sidebar__chevron" aria-hidden="true" />
+                </button>
+                <div id={`sidebar-grupo-${id}`} className="sidebar__submenu" hidden={!expandido}>
+                  {secoes.map(({ titulo, items }) => (
+                    <div key={titulo ?? id}>
+                      {titulo && <p className="sidebar__section-label">{titulo}</p>}
+                      {items.map(link)}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )
+          })}
         </nav>
 
         <div className="sidebar__footer">
           {usuario && (
             <div
               className="sidebar__user"
-              title={collapsed ? `${usuario.nome} · ${usuario.armazemNome ?? ''}` : undefined}
+              title={`${usuario.nome} · ${papel}`}
             >
               <span className="sidebar__avatar" aria-hidden="true">
                 {iniciais(usuario.nome)}
               </span>
               <span className="sidebar__user-text">
                 <span className="sidebar__user-name">{usuario.nome}</span>
-                <span className="sidebar__user-sub">
-                  {ROTULO_PERFIL[usuario.perfil]}
-                  {usuario.armazemNome ? ` · ${usuario.armazemNome}` : ''}
-                </span>
+                <span className="sidebar__user-sub">{papel}</span>
               </span>
             </div>
           )}
-          <button
-            type="button"
-            className="sidebar__link sidebar__action sidebar__collapse"
-            onClick={onToggleCollapse}
-            aria-label={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
-            aria-pressed={collapsed}
-            title={collapsed ? 'Expandir menu' : undefined}
-          >
-            {collapsed ? (
-              <PanelLeftOpen size={18} aria-hidden="true" />
-            ) : (
-              <PanelLeftClose size={18} aria-hidden="true" />
-            )}
-            <span>{collapsed ? 'Expandir menu' : 'Recolher menu'}</span>
-          </button>
-          <button
-            type="button"
-            className="sidebar__link sidebar__action"
-            onClick={() => sair()}
-            title={collapsed ? 'Sair' : undefined}
-          >
+          <button type="button" className="sidebar__icon-button sidebar__logout" onClick={() => sair()}
+            aria-label="Sair do PonteWMS" title="Sair">
             <LogOut size={18} aria-hidden="true" />
-            <span>Sair</span>
           </button>
         </div>
       </aside>

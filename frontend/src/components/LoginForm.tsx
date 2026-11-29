@@ -4,8 +4,10 @@ import type { FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { loginAdmin, loginArmazem } from '../api/auth'
 import { ApiError } from '../api/client'
+import type { LoginResponse } from '../api/authTypes'
 import { useAuth } from '../auth/AuthContext'
 import { Button } from './Button'
+import { MasterMfaForm } from './MasterMfaForm'
 
 interface LoginFormProps {
   titulo: string
@@ -24,6 +26,7 @@ export function LoginForm({ titulo, subtitulo, modo, linkAlternativo }: LoginFor
   const [senha, setSenha] = useState('')
   const [erro, setErro] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
+  const [desafio, setDesafio] = useState<LoginResponse | null>(null)
 
   function destinoAposLogin(): string {
     const origem = (location.state as { from?: string } | null)?.from
@@ -46,6 +49,11 @@ export function LoginForm({ titulo, subtitulo, modo, linkAlternativo }: LoginFor
         login: login.trim(),
         senha,
       })
+      if (resposta.mfaPendente) {
+        setSenha('')
+        setDesafio(resposta)
+        return
+      }
       entrar(resposta)
       navigate(resposta.usuario.trocaSenhaObrigatoria ? '/alterar-senha' : destinoAposLogin(), { replace: true })
     } catch (err) {
@@ -53,6 +61,13 @@ export function LoginForm({ titulo, subtitulo, modo, linkAlternativo }: LoginFor
     } finally {
       setEnviando(false)
     }
+  }
+
+  if (desafio) {
+    return <MasterMfaForm desafio={desafio} onCancel={() => setDesafio(null)} onSuccess={(sessao) => {
+      entrar(sessao)
+      navigate(destinoAposLogin(), { replace: true })
+    }} />
   }
 
   return (

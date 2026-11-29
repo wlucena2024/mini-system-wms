@@ -1,6 +1,9 @@
 package mini.system.wms.api.dto.auth;
 
+import java.util.List;
+
 import mini.system.wms.entity.Usuario;
+import mini.system.wms.entity.enums.PermissaoTela;
 import mini.system.wms.entity.enums.PerfilUsuario;
 import mini.system.wms.entity.enums.TipoArmazem;
 
@@ -13,7 +16,9 @@ public record UsuarioLogadoResponse(
         Long armazemId,
         String armazemNome,
         TipoArmazem armazemTipo,
-        boolean trocaSenhaObrigatoria) {
+        boolean trocaSenhaObrigatoria,
+        boolean gerenciaUsuarios,
+        List<PermissaoTela> permissoesTelas) {
 
     public static UsuarioLogadoResponse from(Usuario usuario) {
         return new UsuarioLogadoResponse(
@@ -24,6 +29,8 @@ public record UsuarioLogadoResponse(
                 usuario.armazem != null ? usuario.armazem.id : null,
                 usuario.armazem != null ? usuario.armazem.nome : null,
                 usuario.armazem != null ? usuario.armazem.tipo : null,
-                usuario.trocaSenhaObrigatoria);
+                usuario.trocaSenhaObrigatoria,
+                usuario.gerenciaUsuarios,
+                PermissaoTela.listar(usuario));
     }
 }

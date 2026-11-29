@@ -3,6 +3,7 @@ package mini.system.wms.service;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.LockModeType;
@@ -10,18 +11,25 @@ import jakarta.transaction.Transactional;
 
 import mini.system.wms.api.dto.armazem.ArmazemRequest;
 import mini.system.wms.api.dto.armazem.ArmazemResponse;
+import mini.system.wms.api.dto.armazem.OperadorRequest;
 import mini.system.wms.api.dto.armazem.SenhaTemporariaResponse;
+import mini.system.wms.api.dto.armazem.UsuarioUnidadeResponse;
 import mini.system.wms.entity.Armazem;
 import mini.system.wms.entity.Usuario;
 import mini.system.wms.entity.enums.PerfilUsuario;
+import mini.system.wms.entity.enums.PermissaoTela;
 import mini.system.wms.entity.enums.StatusArmazem;
 import mini.system.wms.entity.enums.TipoDocumento;
 import mini.system.wms.exception.BusinessException;
+import mini.system.wms.exception.AcessoNegadoException;
 import mini.system.wms.exception.ConflictException;
 import mini.system.wms.exception.EntityNotFoundException;
 import mini.system.wms.repository.ArmazemRepository;
 import mini.system.wms.repository.UsuarioRepository;
+import mini.system.wms.security.AdministradorAutenticado;
+import mini.system.wms.security.ArmazemAutenticado;
 import mini.system.wms.security.SenhaService;
+import mini.system.wms.service.AuditoriaAdminService.Acao;
 import mini.system.wms.util.Documentos;
 
 /**
@@ -34,12 +42,19 @@ public class ArmazemService {
     private final ArmazemRepository armazemRepository;
     private final UsuarioRepository usuarioRepository;
     private final SenhaService senhaService;
+    private final AuditoriaAdminService auditoria;
+    private final AdministradorAutenticado administrador;
+    private final ArmazemAutenticado armazemAutenticado;
 
     public ArmazemService(ArmazemRepository armazemRepository, UsuarioRepository usuarioRepository,
-            SenhaService senhaService) {
+            SenhaService senhaService, AuditoriaAdminService auditoria, AdministradorAutenticado administrador,
+            ArmazemAutenticado armazemAutenticado) {
         this.armazemRepository = armazemRepository;
         this.usuarioRepository = usuarioRepository;
         this.senhaService = senhaService;
+        this.auditoria = auditoria;
+        this.administrador = administrador;
+        this.armazemAutenticado = armazemAutenticado;
     }
 
     public List<ArmazemResponse> listar(StatusArmazem status) {
@@ -106,14 +121,155 @@ public class ArmazemService {
 
     @Transactional
     public SenhaTemporariaResponse redefinirSenhaSupervisor(Long id) {
-        obter(id);
+        Armazem unidade = obter(id);
         Usuario supervisor = usuarioRepository.findSupervisor(id, LockModeType.PESSIMISTIC_WRITE)
                 .orElseThrow(() -> new EntityNotFoundException("A unidade não tem um supervisor cadastrado."));
+        var temporaria = gerarSenhaTemporaria(supervisor);
+        auditoria.registrar(Acao.SENHA_SUPERVISOR_REDEFINIDA, id, unidade.nome, supervisor.login);
+        return temporaria;
+    }
+
+    @Transactional
+    public List<UsuarioUnidadeResponse> listarUsuarios(Long unidadeId) {
+        var gestao = autorizarGestao(unidadeId, LockModeType.NONE);
+        return usuarioRepository.list("armazem.id = ?1 order by nome, id", gestao.unidade.id).stream()
+                .map(UsuarioUnidadeResponse::from).toList();
+    }
+
+    @Transactional
+    public SenhaTemporariaResponse criarOperador(Long unidadeId, OperadorRequest request) {
+        var gestao = autorizarGestao(unidadeId, LockModeType.PESSIMISTIC_WRITE);
+        Usuario operador = new Usuario();
+        operador.armazem = gestao.unidade;
+        operador.perfil = PerfilUsuario.OPERADOR;
+        operador.permissoesTelas = 0L;
+        operador.criadoEm = LocalDateTime.now();
+        aplicarCadastroOperador(gestao, operador, request);
+        var temporaria = gerarSenhaTemporaria(operador);
+        usuarioRepository.persist(operador);
+        registrar(gestao, Acao.OPERADOR_CRIADO, operador);
+        return temporaria;
+    }
+
+    @Transactional
+    public UsuarioUnidadeResponse editarOperador(Long unidadeId, Long usuarioId, OperadorRequest request) {
+        var gestao = autorizarGestao(unidadeId, LockModeType.PESSIMISTIC_WRITE);
+        Usuario operador = obterOperador(gestao, usuarioId);
+        boolean delegacaoAnterior = operador.gerenciaUsuarios;
+        long permissoesAnteriores = PermissaoTela.efetivas(operador);
+        String loginAnterior = operador.login;
+        aplicarCadastroOperador(gestao, operador, request);
+        boolean delegacaoAlterada = operador.gerenciaUsuarios != delegacaoAnterior;
+        boolean permissoesAlteradas = permissoesAnteriores != PermissaoTela.efetivas(operador);
+        if (delegacaoAlterada || permissoesAlteradas || !loginAnterior.equals(operador.login)) operador.versaoCredencial++;
+        registrar(gestao, Acao.OPERADOR_EDITADO, operador);
+        if (delegacaoAlterada) registrar(gestao, Acao.DELEGACAO_ALTERADA, operador);
+        if (permissoesAlteradas) registrar(gestao, Acao.PERMISSOES_TELAS_ALTERADAS, operador);
+        return UsuarioUnidadeResponse.from(operador);
+    }
+
+    @Transactional
+    public UsuarioUnidadeResponse alterarAcessoOperador(Long unidadeId, Long usuarioId, boolean ativo) {
+        return alterarSituacaoOperador(unidadeId, usuarioId, ativo ? StatusArmazem.ATIVO : StatusArmazem.INATIVO, null);
+    }
+
+    @Transactional
+    public UsuarioUnidadeResponse alterarSituacaoOperador(Long unidadeId, Long usuarioId, StatusArmazem status, String motivo) {
+        var gestao = autorizarGestao(unidadeId, LockModeType.PESSIMISTIC_WRITE);
+        Usuario operador = obterOperador(gestao, usuarioId);
+        boolean ativo = status != StatusArmazem.INATIVO;
+        String advertencia = status == StatusArmazem.SUSPENSO ? limpar(motivo) : null;
+        if (status == StatusArmazem.SUSPENSO && advertencia == null) {
+            throw new BusinessException("Informe a advertência que será exibida ao usuário no login.");
+        }
+        if (operador.ativo != ativo || !Objects.equals(operador.motivoSuspensao, advertencia)) {
+            operador.ativo = ativo;
+            operador.motivoSuspensao = advertencia;
+            operador.versaoCredencial++;
+            registrar(gestao, switch (status) {
+                case ATIVO -> Acao.OPERADOR_ATIVADO;
+                case INATIVO -> Acao.OPERADOR_BLOQUEADO;
+                case SUSPENSO -> Acao.OPERADOR_SUSPENSO;
+            }, operador);
+        }
+        return UsuarioUnidadeResponse.from(operador);
+    }
+
+    @Transactional
+    public SenhaTemporariaResponse redefinirSenhaOperador(Long unidadeId, Long usuarioId) {
+        var gestao = autorizarGestao(unidadeId, LockModeType.PESSIMISTIC_WRITE);
+        Usuario operador = obterOperador(gestao, usuarioId);
+        var temporaria = gerarSenhaTemporaria(operador);
+        registrar(gestao, Acao.SENHA_OPERADOR_REDEFINIDA, operador);
+        return temporaria;
+    }
+
+    private record Gestao(Usuario ator, Armazem unidade) {
+        boolean podeDelegar() { return ator.perfil != PerfilUsuario.OPERADOR; }
+    }
+
+    private Gestao autorizarGestao(Long unidadeId, LockModeType lock) {
+        if (unidadeId != null) {
+            return new Gestao(administrador.exigir(), obter(unidadeId));
+        }
+        var autenticado = armazemAutenticado.exigirUsuario();
+        var ator = usuarioRepository.findById(autenticado.id, lock);
+        if (ator == null || !ator.ativo || ator.motivoSuspensao != null || ator.trocaSenhaObrigatoria
+                || ator.versaoCredencial != autenticado.versaoCredencial || ator.armazem == null
+                || ator.armazem.status != StatusArmazem.ATIVO
+                || (ator.perfil != PerfilUsuario.SUPERVISOR && !ator.gerenciaUsuarios)) {
+            throw new AcessoNegadoException("A gestão de usuários exige autorização de supervisor nesta unidade.");
+        }
+        return new Gestao(ator, ator.armazem);
+    }
+
+    private Usuario obterOperador(Gestao gestao, Long usuarioId) {
+        var operador = usuarioRepository.find("id = ?1 and armazem.id = ?2 and perfil = ?3",
+                    usuarioId, gestao.unidade.id, PerfilUsuario.OPERADOR)
+                .withLock(LockModeType.PESSIMISTIC_WRITE).firstResultOptional()
+                .orElseThrow(() -> new EntityNotFoundException("Operador não encontrado nesta unidade."));
+        if (operador.id.equals(gestao.ator.id) || (operador.gerenciaUsuarios && !gestao.podeDelegar())) {
+            throw new AcessoNegadoException("A alteração deste usuário é restrita ao supervisor titular.");
+        }
+        if (!gestao.podeDelegar() && (PermissaoTela.efetivas(operador) & ~PermissaoTela.efetivas(gestao.ator)) != 0) {
+            throw new AcessoNegadoException("Este operador possui telas restritas à gestão do supervisor titular.");
+        }
+        return operador;
+    }
+
+    private void aplicarCadastroOperador(Gestao gestao, Usuario operador, OperadorRequest request) {
+        String login = AuthService.normalizarLogin(request.login());
+        validarLogin(login);
+        usuarioRepository.findByLogin(login).filter(outro -> !outro.id.equals(operador.id)).ifPresent(outro -> {
+            throw new ConflictException("Já existe um usuário com este login.");
+        });
+        if (request.gerenciaUsuarios() != null && operador.gerenciaUsuarios != request.gerenciaUsuarios()) {
+            if (!gestao.podeDelegar()) {
+                throw new AcessoNegadoException("Somente o supervisor titular pode delegar a gestão de usuários.");
+            }
+            operador.gerenciaUsuarios = request.gerenciaUsuarios();
+        }
+        if (request.permissoesTelas() != null) {
+            long solicitadas = PermissaoTela.mascara(request.permissoesTelas());
+            if (!gestao.podeDelegar() && solicitadas != PermissaoTela.efetivas(operador)) {
+                throw new AcessoNegadoException("A configuração das telas é restrita ao supervisor titular.");
+            }
+            operador.permissoesTelas = solicitadas;
+        }
+        operador.nome = request.nome().trim();
+        operador.login = login;
+    }
+
+    private void registrar(Gestao gestao, Acao acao, Usuario operador) {
+        auditoria.registrar(gestao.ator, acao, gestao.unidade.id, gestao.unidade.nome, operador.login);
+    }
+
+    private SenhaTemporariaResponse gerarSenhaTemporaria(Usuario usuario) {
         String senhaTemporaria = senhaService.gerarTemporaria();
-        supervisor.senhaHash = senhaService.gerarHash(senhaTemporaria);
-        supervisor.versaoCredencial++;
-        supervisor.trocaSenhaObrigatoria = true;
-        return new SenhaTemporariaResponse(supervisor.login, senhaTemporaria);
+        usuario.senhaHash = senhaService.gerarHash(senhaTemporaria);
+        usuario.versaoCredencial++;
+        usuario.trocaSenhaObrigatoria = true;
+        return new SenhaTemporariaResponse(usuario.login, senhaTemporaria);
     }
 
     /**

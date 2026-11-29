@@ -2,21 +2,26 @@ package mini.system.wms.security;
 
 import jakarta.enterprise.context.RequestScoped;
 
+import mini.system.wms.entity.Usuario;
 import mini.system.wms.exception.AcessoNegadoException;
 
 @RequestScoped
 public class ArmazemAutenticado {
 
-    private Long id;
+    private Usuario usuario;
 
-    void definir(Long id) {
-        this.id = id;
+    void definir(Usuario usuario) {
+        this.usuario = usuario;
     }
 
     long exigirId() {
-        if (id == null) {
+        return exigirUsuario().armazem.id;
+    }
+
+    public Usuario exigirUsuario() {
+        if (usuario == null || usuario.armazem == null) {
             throw new AcessoNegadoException("A operação exige um armazém ou uma loja autenticada.");
         }
-        return id;
+        return usuario;
     }
 }

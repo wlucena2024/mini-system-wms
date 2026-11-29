@@ -1,5 +1,6 @@
 import { Plus, Trash2, Upload } from 'lucide-react'
 import { useState } from 'react'
+import { useAbrirCadastroPeloMenu } from '../hooks/useAbrirCadastroPeloMenu'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import type {
@@ -25,7 +26,7 @@ import {
   usePedidos,
   useRelatorioPedidos,
 } from '../hooks/usePedidos'
-import { useProdutos } from '../hooks/useProdutos'
+import { useProdutosParaPedido } from '../hooks/useConsultasOperacionais'
 import { formatarMoeda } from '../utils/moeda'
 import { useToast } from '../hooks/useToast'
 import type { ListarPedidosFiltro } from '../api/pedidos'
@@ -116,7 +117,7 @@ function csvResultFromError(err: ApiError): ImportarCsvResult | null {
   return null
 }
 
-export function PedidosPage() {
+export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boolean }) {
   const { showToast } = useToast()
 
   const [filtro, setFiltro] = useState<FiltroState>(EMPTY_FILTRO)
@@ -126,10 +127,10 @@ export function PedidosPage() {
     fim: filtro.fim.trim() ? filtro.fim.trim() : undefined,
   }
 
-  const query = usePedidos(listarFiltro)
-  const produtosQuery = useProdutos()
+  const query = usePedidos(listarFiltro, somenteReservas)
+  const produtosQuery = useProdutosParaPedido(!somenteReservas)
   const criar = useCriarPedido()
-  const cancelar = useCancelarPedido()
+  const cancelar = useCancelarPedido(somenteReservas)
   const importar = useImportarPedidosCsv()
 
   // Relatorio: periodo controlado por inputs, consultado sob demanda.
@@ -138,7 +139,7 @@ export function PedidosPage() {
   const relatorioQuery = useRelatorioPedidos({
     inicio: relInicio.trim() ? relInicio.trim() : undefined,
     fim: relFim.trim() ? relFim.trim() : undefined,
-  })
+  }, { enabled: !somenteReservas })
 
   // Modal de criacao
   const [modalOpen, setModalOpen] = useState(false)
@@ -171,6 +172,8 @@ export function PedidosPage() {
     setItensError(null)
     setModalOpen(true)
   }
+
+  useAbrirCadastroPeloMenu(openCreate, !somenteReservas)
 
   function closeModal() {
     setModalOpen(false)
@@ -342,8 +345,8 @@ export function PedidosPage() {
   return (
       <section className="page">
         <div className="page__header">
-          <h1 className="page__title">Pedidos</h1>
-          <div className="page__actions">
+          <h1 className="page__title">{somenteReservas ? 'Reservas' : 'Pedidos'}</h1>
+          {!somenteReservas && <div className="page__actions">
             <Button
                 variant="secondary"
                 onClick={openCsv}
@@ -358,11 +361,11 @@ export function PedidosPage() {
             >
               Novo pedido
             </Button>
-          </div>
+          </div>}
         </div>
 
         {/* ---------- Relatorio fisico vs virtual ---------- */}
-        <section className="panel" aria-label="Relatorio de pedidos">
+        {!somenteReservas && <section className="panel" aria-label="Relatorio de pedidos">
           <h2 className="panel__title">Relatorio fisico vs virtual</h2>
           <div className="filters">
             <div className="field">
@@ -416,7 +419,7 @@ export function PedidosPage() {
                 </div>
               </div>
           )}
-        </section>
+        </section>}
 
         {/* ---------- Filtros de listagem ---------- */}
         <div className="filters">
@@ -475,10 +478,10 @@ export function PedidosPage() {
 
         {query.isSuccess && query.data.length === 0 && (
             <EmptyState
-                title="Nenhum pedido"
-                message="Crie o primeiro pedido ou ajuste os filtros."
+                title={somenteReservas ? 'Nenhuma reserva ativa' : 'Nenhum pedido'}
+                message={somenteReservas ? 'Pedidos reservados aparecem aqui até a expedição ou o cancelamento.' : 'Crie o primeiro pedido ou ajuste os filtros.'}
                 action={
-                  <Button
+                  !somenteReservas && <Button
                       variant="primary"
                       onClick={openCreate}
                       iconLeft={<Plus size={16} aria-hidden="true" />}
@@ -501,7 +504,7 @@ export function PedidosPage() {
                   <th>Status</th>
                   <th>Baixa</th>
                   <th className="table__num">Valor</th>
-                  <th className="table__actions-col">Acoes</th>
+                  <th className="table__actions-col">Ações</th>
                 </tr>
                 </thead>
                 <tbody>

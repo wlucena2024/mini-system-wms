@@ -1,5 +1,5 @@
-import { LogOut, ShieldCheck, Warehouse } from 'lucide-react'
-import { Outlet } from 'react-router-dom'
+import { History, LogOut, ShieldCheck, Warehouse } from 'lucide-react'
+import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { Button } from './Button'
 
@@ -35,6 +35,10 @@ export function AdminLayout() {
         </div>
       </header>
       <main className="admin-content">
+        <nav className="admin-nav" aria-label="Administração">
+          <NavLink to="/admin" end><Warehouse size={17} aria-hidden="true" /> Unidades</NavLink>
+          <NavLink to="/admin/historico"><History size={17} aria-hidden="true" /> Histórico</NavLink>
+        </nav>
         <Outlet />
       </main>
     </div>

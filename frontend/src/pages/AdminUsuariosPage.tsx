@@ -1,0 +1,226 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { History, KeyRound, Pause, Pencil, Plus, UserCheck, UserRoundX } from 'lucide-react'
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { Link, Navigate, useParams } from 'react-router-dom'
+import { alterarSituacaoOperador, buscarUnidade, criarOperador, editarOperador, listarUsuariosDaUnidade, redefinirSenhaOperador } from '../api/admin'
+import { podeGerenciarUsuarios } from '../api/authTypes'
+import type { PermissaoTela, SenhaTemporariaResponse, StatusArmazem, UsuarioUnidade } from '../api/authTypes'
+import { ApiError } from '../api/client'
+import { useAuth } from '../auth/AuthContext'
+import { TELAS, temPermissaoTela } from '../auth/permissoesTelas'
+import { Button } from '../components/Button'
+import { EmptyState } from '../components/EmptyState'
+import { ErrorState } from '../components/ErrorState'
+import { Modal } from '../components/Modal'
+import { SenhaTemporariaConteudo } from '../components/SenhaTemporariaConteudo'
+import { Spinner } from '../components/Spinner'
+import { useToast } from '../hooks/useToast'
+
+type Acao = { tipo: 'criar' } | { tipo: 'editar' | 'senha'; usuario: UsuarioUnidade }
+  | { tipo: 'situacao'; usuario: UsuarioUnidade; status: StatusArmazem }
+
+const ROTULO_SITUACAO = { ATIVO: 'Ativar', INATIVO: 'Inativar', SUSPENSO: 'Suspender' } as const
+
+export function AdminUsuariosPage() {
+  const id = Number(useParams().id)
+  return Number.isSafeInteger(id) && id > 0 ? <UsuariosDaUnidade key={id} id={id} /> : <Navigate to="/admin" replace />
+}
+
+export function UsuariosOperacionaisPage() {
+  const { usuario } = useAuth()
+  return podeGerenciarUsuarios(usuario) ? <UsuariosDaUnidade /> : <Navigate to="/" replace />
+}
+
+function UsuariosDaUnidade({ id }: { id?: number }) {
+  const { usuario: ator } = useAuth()
+  const modoAdmin = id !== undefined
+  const podeDelegar = modoAdmin || ator?.perfil === 'SUPERVISOR'
+  const queryClient = useQueryClient()
+  const { showToast } = useToast()
+  const unidade = useQuery({ queryKey: ['admin', 'unidade', id], queryFn: () => buscarUnidade(id!), enabled: modoAdmin })
+  const queryKey = modoAdmin ? ['admin', 'usuarios', id] : ['unidade', ator?.armazemId, 'usuarios']
+  const usuarios = useQuery({ queryKey, queryFn: () => listarUsuariosDaUnidade(id), enabled: !modoAdmin || unidade.isSuccess })
+  const [acao, setAcao] = useState<Acao | null>(null)
+  const [resultado, setResultado] = useState<SenhaTemporariaResponse | null>(null)
+  const [enviando, setEnviando] = useState(false)
+  const [erro, setErro] = useState('')
+  const [nome, setNome] = useState('')
+  const [login, setLogin] = useState('')
+  const [gestao, setGestao] = useState(false)
+  const [telas, setTelas] = useState<PermissaoTela[]>([])
+  const [motivo, setMotivo] = useState('')
+
+  function abrir(novaAcao: Acao) {
+    const editando = novaAcao.tipo === 'editar' ? novaAcao.usuario : null
+    setErro('')
+    setNome(editando?.nome ?? '')
+    setLogin(editando?.login ?? '')
+    setGestao(editando?.gerenciaUsuarios ?? false)
+    setTelas(editando?.permissoesTelas ?? [])
+    setMotivo(novaAcao.tipo === 'situacao' ? novaAcao.usuario.motivoSuspensao ?? '' : '')
+    setResultado(null)
+    setAcao(novaAcao)
+  }
+
+  function fechar() {
+    if (enviando) return
+    setResultado(null)
+    setAcao(null)
+  }
+
+  async function confirmar(evento?: FormEvent) {
+    evento?.preventDefault()
+    if (!acao || enviando) return
+    setErro('')
+    setEnviando(true)
+    try {
+      const cadastro = { nome: nome.trim(), login: login.trim(), gerenciaUsuarios: podeDelegar ? gestao : undefined,
+        permissoesTelas: podeDelegar ? telas : undefined }
+      switch (acao.tipo) {
+        case 'criar':
+          setResultado(await criarOperador(id, cadastro))
+          break
+        case 'editar':
+          await editarOperador(id, acao.usuario.id, cadastro)
+          showToast('Cadastro do usuário atualizado.', 'success')
+          setAcao(null)
+          break
+        case 'senha':
+          setResultado(await redefinirSenhaOperador(id, acao.usuario.id))
+          break
+        case 'situacao':
+          await alterarSituacaoOperador(id, acao.usuario.id, acao.status, motivo.trim())
+          showToast('Situação do usuário atualizada.', 'success')
+          setAcao(null)
+          break
+      }
+      void queryClient.invalidateQueries({ queryKey })
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'armazens'] })
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'historico'] })
+    } catch (falha) {
+      setErro(falha instanceof ApiError ? falha.violations[0]?.message ?? falha.message : 'Não foi possível concluir a ação.')
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  if (modoAdmin && unidade.isLoading) return <Spinner label="Carregando unidade..." />
+  if (modoAdmin && unidade.isError) return <ErrorState message="Não foi possível carregar esta unidade." onRetry={() => unidade.refetch()} />
+  if (!modoAdmin && usuarios.error instanceof ApiError && usuarios.error.status === 403) {
+    return <ErrorState message="Seu usuário precisa de autorização do supervisor para acessar esta tela." />
+  }
+
+  const cadastroAberto = acao?.tipo === 'criar' || acao?.tipo === 'editar'
+  const suspensaoAberta = acao?.tipo === 'situacao' && acao.status === 'SUSPENSO'
+  const tituloAcao = acao?.tipo === 'situacao' ? `${ROTULO_SITUACAO[acao.status]} operador`
+    : acao?.tipo === 'editar' ? 'Editar operador' : acao?.tipo === 'senha' ? 'Redefinir senha' : 'Novo operador'
+
+  return (
+    <section className="admin-page">
+      <header className="admin-hero">
+        <div><h1>Usuários da unidade</h1><p>{modoAdmin ? unidade.data?.nome : ator?.armazemNome}</p></div>
+        <Button iconLeft={<Plus size={18} aria-hidden="true" />} onClick={() => abrir({ tipo: 'criar' })}>Novo operador</Button>
+      </header>
+      <section className="admin-directory" aria-labelledby="usuarios-unidade-titulo">
+        <div className="admin-directory__header admin-users-heading">
+          <h2 id="usuarios-unidade-titulo">Contas cadastradas</h2>
+          {modoAdmin && <Link className="admin-inline-link" to={`/admin/historico?unidadeId=${id}`}><History size={16} aria-hidden="true" /> Histórico da unidade</Link>}
+        </div>
+        {usuarios.isLoading && <Spinner label="Carregando usuários..." />}
+        {usuarios.isError && <ErrorState message="Não foi possível carregar os usuários." onRetry={() => usuarios.refetch()} />}
+        {usuarios.data?.length === 0 && <EmptyState title="Nenhum usuário nesta unidade" />}
+        {!!usuarios.data?.length && <div className="table-wrapper admin-directory__table">
+          <table className="table admin-table">
+            <thead><tr><th>Nome e login</th><th>Perfil</th><th>Situação</th><th>Último acesso</th><th>Ações</th></tr></thead>
+            <tbody>{usuarios.data.map((usuario) => (
+              <tr key={usuario.id}>
+                <td className="admin-table__unit"><strong>{usuario.nome}</strong><span className="cell-sub">{usuario.login}</span></td>
+                <td data-label="Perfil">
+                  {usuario.perfil === 'SUPERVISOR' ? 'Supervisor titular' : usuario.gerenciaUsuarios ? 'Supervisor delegado' : 'Operador'}
+                  <span className="cell-sub">{usuario.perfil === 'SUPERVISOR' ? 'Todas as telas operacionais'
+                    : `${usuario.permissoesTelas?.length ?? 0} de ${TELAS.length} telas liberadas`}</span>
+                </td>
+                <td data-label="Situação">
+                  <span className={`badge ${usuario.ativo ? 'badge--success' : usuario.motivoSuspensao ? 'badge--warning' : 'badge--neutral'}`}>
+                    {usuario.ativo ? 'Ativo' : usuario.motivoSuspensao ? 'Suspenso' : 'Inativo'}
+                  </span>
+                  {usuario.motivoSuspensao && <span className="cell-sub">{usuario.motivoSuspensao}</span>}
+                  {usuario.trocaSenhaObrigatoria && <span className="cell-sub">Troca de senha pendente</span>}
+                </td>
+                <td data-label="Último acesso">{usuario.ultimoLoginEm ? new Date(usuario.ultimoLoginEm).toLocaleString('pt-BR') : '—'}</td>
+                <td className="table__actions">
+                  {usuario.perfil === 'OPERADOR' && usuario.id !== ator?.id && (podeDelegar || (!usuario.gerenciaUsuarios
+                    && usuario.permissoesTelas.every((tela) => temPermissaoTela(ator, tela)))) ? <div className="admin-row-actions" role="group" aria-label={`Ações para ${usuario.nome}`}>
+                    <button className="admin-row-action" type="button" onClick={() => abrir({ tipo: 'editar', usuario })}>
+                      <Pencil size={17} aria-hidden="true" /><span>Editar</span>
+                    </button>
+                    <button className="admin-row-action" type="button" title="Redefinir senha do operador" onClick={() => abrir({ tipo: 'senha', usuario })}>
+                      <KeyRound size={17} aria-hidden="true" /><span>Senha</span>
+                    </button>
+                    {(usuario.ativo || usuario.motivoSuspensao) && <button className="admin-row-action" type="button" onClick={() => abrir({ tipo: 'situacao', usuario, status: 'SUSPENSO' })}>
+                      <Pause size={17} aria-hidden="true" /><span>Suspender</span>
+                    </button>}
+                    {(usuario.ativo || usuario.motivoSuspensao) && <button className="admin-row-action" type="button"
+                      onClick={() => abrir({ tipo: 'situacao', usuario, status: 'INATIVO' })}>
+                      <UserRoundX size={17} aria-hidden="true" /><span>Inativar</span>
+                    </button>}
+                    {!usuario.ativo && <button className="admin-row-action" type="button"
+                      onClick={() => abrir({ tipo: 'situacao', usuario, status: 'ATIVO' })}>
+                      <UserCheck size={17} aria-hidden="true" /><span>Ativar</span>
+                    </button>}
+                  </div> : <span className="cell-sub">{usuario.id === ator?.id ? 'Sua conta' : modoAdmin ? 'Senha nas ações da unidade' : 'Conta protegida'}</span>}
+                </td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>}
+      </section>
+
+      <Modal open={acao !== null} title={resultado ? 'Senha temporária gerada' : tituloAcao} onClose={fechar}
+        footer={resultado ? <Button onClick={fechar}>Concluir</Button> : <>
+          <Button variant="secondary" disabled={enviando} onClick={fechar}>Cancelar</Button>
+          {cadastroAberto || suspensaoAberta ? <Button type="submit" form="acao-operador" loading={enviando}>{cadastroAberto ? 'Salvar cadastro' : 'Suspender operador'}</Button>
+            : <Button loading={enviando} onClick={() => void confirmar()}>{acao?.tipo === 'senha' ? 'Gerar senha temporária' : tituloAcao}</Button>}
+        </>}>
+        {erro && <p className="auth-alert auth-alert--danger" role="alert">{erro}</p>}
+        {resultado ? <SenhaTemporariaConteudo resultado={resultado} /> : cadastroAberto ? (
+          <form className="form" id="acao-operador" onSubmit={confirmar}>
+            <div className="field"><label className="field__label" htmlFor="operador-nome">Nome</label>
+              <input className="field__input" id="operador-nome" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={150} required /></div>
+            <div className="field"><label className="field__label" htmlFor="operador-login">Login</label>
+              <input className="field__input" id="operador-login" value={login} onChange={(e) => setLogin(e.target.value)} minLength={3} maxLength={60} required /></div>
+            {podeDelegar && <label className="admin-permission-option">
+              <input type="checkbox" checked={gestao} onChange={(e) => setGestao(e.target.checked)} />
+              <span><strong>Permitir gestão de usuários</strong><span className="cell-sub">A pessoa poderá administrar os operadores comuns desta unidade.</span></span>
+            </label>}
+            {podeDelegar ? (
+              <fieldset className="admin-screen-permissions">
+                <legend>Telas liberadas</legend>
+                <div className="admin-screen-permissions__grid">
+                  {TELAS.map(({ permissao, nome: rotulo }) => (
+                    <label className="admin-screen-permissions__option" key={permissao}>
+                      <input type="checkbox" checked={telas.includes(permissao)} onChange={(e) => {
+                        const marcou = e.target.checked
+                        setTelas((atuais) => marcou ? [...atuais, permissao] : atuais.filter((tela) => tela !== permissao))
+                      }} />
+                      <span>{rotulo}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            ) : acao?.tipo === 'criar' && <p>O supervisor titular poderá liberar as telas para esta conta.</p>}
+            {acao?.tipo === 'criar' && <p>O operador receberá uma senha temporária e precisará trocá-la no primeiro acesso.</p>}
+          </form>
+        ) : suspensaoAberta ? (
+          <form className="form" id="acao-operador" onSubmit={confirmar}>
+            <p>O acesso de <strong>{acao.usuario.nome}</strong> será interrompido e a advertência será exibida no login.</p>
+            <div className="field"><label className="field__label" htmlFor="operador-advertencia">Advertência</label>
+              <textarea className="field__input" id="operador-advertencia" rows={3} value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={255} required /></div>
+          </form>
+        ) : acao && <p>{acao.tipo === 'senha' ? 'A senha anterior e as sessões abertas serão invalidadas.'
+          : acao.tipo === 'situacao' && acao.status === 'INATIVO' ? 'Esta conta perderá o acesso e as sessões abertas serão encerradas.' : 'Esta conta voltará a ter acesso quando a unidade estiver ativa.'} <strong>{acao.usuario.nome}</strong></p>}
+      </Modal>
+    </section>
+  )
+}

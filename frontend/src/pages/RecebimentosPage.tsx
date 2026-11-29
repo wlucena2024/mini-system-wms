@@ -15,7 +15,7 @@ import { FieldError } from '../components/FieldError'
 import { Modal } from '../components/Modal'
 import { Spinner } from '../components/Spinner'
 import { StatusBadge } from '../components/StatusBadge'
-import { useProdutos } from '../hooks/useProdutos'
+import { useProdutosParaRecebimento } from '../hooks/useConsultasOperacionais'
 import {
   useCancelarRecebimento,
   useConfirmarRecebimento,
@@ -63,7 +63,7 @@ function violationsToMap(violations: Violation[]): Record<string, string> {
 export function RecebimentosPage() {
   const { showToast } = useToast()
   const query = useRecebimentos()
-  const produtosQuery = useProdutos()
+  const produtosQuery = useProdutosParaRecebimento()
   const criar = useCriarRecebimento()
   const confirmar = useConfirmarRecebimento()
   const cancelar = useCancelarRecebimento()

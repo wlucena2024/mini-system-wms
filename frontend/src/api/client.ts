@@ -86,6 +86,7 @@ async function handle<T>(response: Response, notificarSessao = true): Promise<T>
 interface RequestOptions {
   params?: QueryParams
   body?: unknown
+  tokenExplicito?: string
 }
 
 async function request<T>(
@@ -94,7 +95,7 @@ async function request<T>(
   options: RequestOptions = {},
 ): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  const token = obterToken()
+  const token = options.tokenExplicito ?? obterToken()
   if (token) {
     headers.Authorization = `Bearer ${token}`
   }
@@ -106,7 +107,7 @@ async function request<T>(
   const response = await fetch(buildUrl(path, options.params), init)
   // Falha de login (401) e erro de credenciais, nao sessao expirada.
   const ehLogin = path === '/auth/login' || path === '/auth/admin/login'
-  return handle<T>(response, !ehLogin)
+  return handle<T>(response, !ehLogin && options.tokenExplicito === undefined)
 }
 
 export function get<T>(path: string, params?: QueryParams): Promise<T> {
@@ -115,6 +116,10 @@ export function get<T>(path: string, params?: QueryParams): Promise<T> {
 
 export function post<T>(path: string, body?: unknown, params?: QueryParams): Promise<T> {
   return request<T>('POST', path, { body, params })
+}
+
+export function postComToken<T>(path: string, tokenExplicito: string, body?: unknown): Promise<T> {
+  return request<T>('POST', path, { tokenExplicito, body })
 }
 
 export function put<T>(path: string, body?: unknown, params?: QueryParams): Promise<T> {

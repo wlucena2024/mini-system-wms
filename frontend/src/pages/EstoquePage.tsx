@@ -1,20 +1,24 @@
 import { ScrollText } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import type { ProdutoResponse } from '../api/types'
+import { useAuth } from '../auth/AuthContext'
+import { temPermissaoTela } from '../auth/permissoesTelas'
 import { EmptyState } from '../components/EmptyState'
 import { ErrorState } from '../components/ErrorState'
 import { Spinner } from '../components/Spinner'
-import { useProdutos } from '../hooks/useProdutos'
+import { useSaldosEstoque } from '../hooks/useConsultasOperacionais'
+import type { SaldoEstoque } from '../hooks/useConsultasOperacionais'
 import { formatarMoeda } from '../utils/moeda'
 
 /** Estoque baixo quando o disponível não supera o mínimo configurado. */
-function isEstoqueBaixo(produto: ProdutoResponse): boolean {
+function isEstoqueBaixo(produto: SaldoEstoque): boolean {
     return produto.estoqueMinimo !== null && produto.saldoDisponivel <= produto.estoqueMinimo
 }
 
 export function EstoquePage() {
     const navigate = useNavigate()
-    const query = useProdutos()
+    const { usuario } = useAuth()
+    const podeVerMovimentacoes = temPermissaoTela(usuario, 'MOVIMENTACOES')
+    const query = useSaldosEstoque()
     const valorTotal = (query.data ?? []).reduce((soma, p) => soma + (p.valorEstoque ?? 0), 0)
 
     return (
@@ -63,7 +67,7 @@ export function EstoquePage() {
                             <th className="table__num">Valor unit.</th>
                             <th className="table__num">Valor em estoque</th>
                             <th>Situação</th>
-                            <th className="table__actions-col">Ações</th>
+                            {podeVerMovimentacoes && <th className="table__actions-col">Ações</th>}
                         </tr>
                         </thead>
                         <tbody>
@@ -86,7 +90,7 @@ export function EstoquePage() {
                                             <span className="badge badge--success">Normal</span>
                                         )}
                                     </td>
-                                    <td className="table__actions">
+                                    {podeVerMovimentacoes && <td className="table__actions">
                                         <button
                                             type="button"
                                             className="icon-btn"
@@ -98,7 +102,7 @@ export function EstoquePage() {
                                         >
                                             <ScrollText size={16} aria-hidden="true" />
                                         </button>
-                                    </td>
+                                    </td>}
                                 </tr>
                             )
                         })}

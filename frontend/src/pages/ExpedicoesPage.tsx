@@ -21,7 +21,7 @@ import {
   useExpedicoes,
   useExpedir,
 } from '../hooks/useExpedicoes'
-import { usePedidos } from '../hooks/usePedidos'
+import { usePedidosParaExpedicao } from '../hooks/useConsultasOperacionais'
 import { useToast } from '../hooks/useToast'
 
 interface FormState {
@@ -54,7 +54,7 @@ function violationsToMap(violations: Violation[]): Record<string, string> {
 export function ExpedicoesPage() {
   const { showToast } = useToast()
   const query = useExpedicoes()
-  const pedidosQuery = usePedidos()
+  const pedidosQuery = usePedidosParaExpedicao()
   const criar = useCriarExpedicao()
   const expedirMut = useExpedir()
   const cancelar = useCancelarExpedicao()
@@ -64,10 +64,7 @@ export function ExpedicoesPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [pending, setPending] = useState<PendingAction | null>(null)
 
-  // Pedidos elegiveis para expedicao: exclui os cancelados.
-  const pedidosDisponiveis = (pedidosQuery.data ?? []).filter(
-    (p) => p.status !== 'CANCELADO',
-  )
+  const pedidosDisponiveis = pedidosQuery.data ?? []
 
   function openCreate() {
     setForm(EMPTY_FORM)

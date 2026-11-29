@@ -1,5 +1,6 @@
 import { Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
+import { useAbrirCadastroPeloMenu } from '../hooks/useAbrirCadastroPeloMenu'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import type { CadastroProdutoRequest, ProdutoResponse, Violation } from '../api/types'
@@ -18,7 +19,7 @@ import {
   useReativarProduto,
   useProdutos,
 } from '../hooks/useProdutos'
-import { useUnidades } from '../hooks/useUnidades'
+import { useUnidadesParaProduto } from '../hooks/useConsultasOperacionais'
 import { useToast } from '../hooks/useToast'
 import { formatarMoeda, paraNumero } from '../utils/moeda'
 
@@ -81,7 +82,7 @@ export function ProdutosPage() {
 
   const [filtroAtivo, setFiltroAtivo] = useState<FiltroAtivo>(EMPTY_FILTRO)
   const query = useProdutos(filtroToParam(filtroAtivo))
-  const unidadesQuery = useUnidades()
+  const unidadesQuery = useUnidadesParaProduto()
   const criar = useCriarProduto()
   const atualizar = useAtualizarProduto()
   const excluir = useExcluirProduto()
@@ -95,7 +96,7 @@ export function ProdutosPage() {
   const [toReactivate, setToReactivate] = useState<ProdutoResponse | null>(null)
 
   const saving = criar.isPending || atualizar.isPending
-  const unidadesAtivas = (unidadesQuery.data ?? []).filter((u) => u.ativo)
+  const unidadesAtivas = unidadesQuery.data ?? []
 
   function openCreate() {
     setEditing(null)
@@ -103,6 +104,8 @@ export function ProdutosPage() {
     setFieldErrors({})
     setModalOpen(true)
   }
+
+  useAbrirCadastroPeloMenu(openCreate)
 
   function openEdit(produto: ProdutoResponse) {
     setEditing(produto)

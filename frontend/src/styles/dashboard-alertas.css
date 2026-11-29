@@ -1,5 +1,5 @@
 /* ============================================================
-   Dashboard (gráficos), Central de Alertas e badge da sidebar.
+   Dashboard (gráficos) e Central de Alertas.
    Usa os tokens definidos em index.css.
    ============================================================ */
 
@@ -101,30 +101,6 @@
   margin: var(--space-1) 0 0;
   font-size: var(--text-sm);
   color: var(--color-text-secondary);
-}
-
-/* ---------- Badge de alertas na sidebar ---------- */
-.sidebar__badge {
-  margin-left: auto;
-  min-width: 20px;
-  padding: 1px 6px;
-  border-radius: var(--radius-full);
-  background-color: var(--color-accent);
-  color: var(--color-accent-contrast);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  line-height: 1.5;
-  text-align: center;
-}
-
-/* Recolhida: vira um selo pequeno sobre o ícone. */
-.app-shell--collapsed .sidebar__badge {
-  position: absolute;
-  top: 2px;
-  right: 6px;
-  min-width: 16px;
-  padding: 0 4px;
-  font-size: 10px;
 }
 
 /* ---------- Precificação ---------- */

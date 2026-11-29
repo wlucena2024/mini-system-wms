@@ -4,6 +4,7 @@ import {
   criarPedido,
   importarPedidosCsv,
   listarPedidos,
+  listarReservas,
   obterRelatorioPedidos,
 } from '../api/pedidos'
 import type { ImportarCsvParams, ListarPedidosFiltro, RelatorioPedidoFiltro } from '../api/pedidos'
@@ -16,10 +17,10 @@ import type {
 const PEDIDOS_KEY = ['pedidos'] as const
 
 /** Lista pedidos com filtros opcionais (tipo/inicio/fim). */
-export function usePedidos(filtro: ListarPedidosFiltro = {}) {
+export function usePedidos(filtro: ListarPedidosFiltro = {}, somenteReservas = false) {
   return useQuery<PedidoResponse[]>({
-    queryKey: [...PEDIDOS_KEY, filtro],
-    queryFn: () => listarPedidos(filtro),
+    queryKey: [...PEDIDOS_KEY, somenteReservas ? 'reservas' : 'listar', filtro],
+    queryFn: () => somenteReservas ? listarReservas(filtro) : listarPedidos(filtro),
   })
 }
 
@@ -46,10 +47,10 @@ export function useCriarPedido() {
   })
 }
 
-export function useCancelarPedido() {
+export function useCancelarPedido(somenteReserva = false) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => cancelarPedido(id),
+    mutationFn: (id: number) => cancelarPedido(id, somenteReserva),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: PEDIDOS_KEY })
       queryClient.invalidateQueries({ queryKey: ['produtos'] })

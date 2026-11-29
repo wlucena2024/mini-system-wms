@@ -51,6 +51,15 @@ public class Usuario {
     @Column(name = "troca_senha_obrigatoria", nullable = false, columnDefinition = "boolean default false")
     public boolean trocaSenhaObrigatoria;
 
+    @Column(name = "gerencia_usuarios", nullable = false, columnDefinition = "boolean default false")
+    public boolean gerenciaUsuarios;
+
+    @Column(name = "permissoes_telas")
+    public Long permissoesTelas;
+
+    @Column(name = "motivo_suspensao", length = 255)
+    public String motivoSuspensao;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     public PerfilUsuario perfil;

@@ -66,6 +66,11 @@ public class AuthService {
         }
         validarSituacao(usuario);
 
+        if (ehMaster) {
+            var desafio = jwtService.emitirDesafioMfa(usuario);
+            return new LoginResponse(desafio.token(), desafio.expiraEm().toString(), UsuarioLogadoResponse.from(usuario), true);
+        }
+
         usuario.ultimoLoginEm = LocalDateTime.now();
         return emitirSessao(usuario);
     }
@@ -83,7 +88,20 @@ public class AuthService {
     @Transactional
     public Usuario autenticar(String authorization) {
         DadosToken dados = extrairToken(authorization);
+        if (dados.perfil() == PerfilUsuario.MASTER && !"verificado".equals(dados.etapaMfa())) {
+            throw new AutenticacaoException("Conclua a autenticação em dois fatores da conta MASTER.");
+        }
         Usuario usuario = usuarioRepository.findById(dados.usuarioId());
+        validarSessao(usuario, dados);
+        return usuario;
+    }
+
+    Usuario bloquearMasterDoDesafio(String authorization) {
+        DadosToken dados = extrairToken(authorization);
+        if (dados.perfil() != PerfilUsuario.MASTER || !"desafio".equals(dados.etapaMfa())) {
+            throw new AutenticacaoException("Inicie um novo acesso ao painel para confirmar o segundo fator.");
+        }
+        Usuario usuario = usuarioRepository.findById(dados.usuarioId(), LockModeType.PESSIMISTIC_WRITE);
         validarSessao(usuario, dados);
         return usuario;
     }
@@ -91,6 +109,9 @@ public class AuthService {
     @Transactional
     public LoginResponse alterarSenhaObrigatoria(String authorization, String novaSenha) {
         DadosToken dados = extrairToken(authorization);
+        if (dados.perfil() == PerfilUsuario.MASTER) {
+            throw new AutenticacaoException("Esta troca de senha é exclusiva das contas de unidade.");
+        }
         Usuario usuario = usuarioRepository.findById(dados.usuarioId(), LockModeType.PESSIMISTIC_WRITE);
         validarSessao(usuario, dados);
         if (!usuario.trocaSenhaObrigatoria) {
@@ -137,6 +158,9 @@ public class AuthService {
     private void validarSituacao(Usuario usuario) {
         if (!usuario.ativo) {
             throw new AutenticacaoException("Usuário inativo. Procure o supervisor do seu armazém.");
+        }
+        if (usuario.motivoSuspensao != null) {
+            throw new AutenticacaoException("Seu acesso foi suspenso. Motivo: " + usuario.motivoSuspensao);
         }
         if (usuario.perfil == PerfilUsuario.MASTER) {
             return;

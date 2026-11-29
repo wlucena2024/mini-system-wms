@@ -30,6 +30,7 @@ public class JwtService {
     private static final String CLAIM_PERFIL = "perfil";
     private static final String CLAIM_ARMAZEM = "armazemId";
     private static final String CLAIM_VERSAO = "versaoCredencial";
+    private static final String CLAIM_MFA = "mfa";
 
     private final Algorithm algoritmo;
     private final JWTVerifier verificador;
@@ -53,8 +54,20 @@ public class JwtService {
     }
 
     public TokenEmitido emitir(Usuario usuario) {
+        return emitir(usuario, null, validade);
+    }
+
+    public TokenEmitido emitirDesafioMfa(Usuario usuario) {
+        return emitir(usuario, "desafio", Duration.ofMinutes(5));
+    }
+
+    public TokenEmitido emitirMasterVerificado(Usuario usuario) {
+        return emitir(usuario, "verificado", validade);
+    }
+
+    private TokenEmitido emitir(Usuario usuario, String etapaMfa, Duration duracao) {
         Instant agora = Instant.now();
-        Instant expiraEm = agora.plus(validade);
+        Instant expiraEm = agora.plus(duracao);
         JWTCreator.Builder builder = JWT.create()
                 .withIssuer(EMISSOR)
                 .withSubject(String.valueOf(usuario.id))
@@ -64,6 +77,9 @@ public class JwtService {
                 .withExpiresAt(expiraEm);
         if (usuario.armazem != null) {
             builder.withClaim(CLAIM_ARMAZEM, usuario.armazem.id);
+        }
+        if (etapaMfa != null) {
+            builder.withClaim(CLAIM_MFA, etapaMfa);
         }
         return new TokenEmitido(builder.sign(algoritmo), expiraEm);
     }
@@ -78,7 +94,7 @@ public class JwtService {
             return new DadosToken(
                     Long.valueOf(jwt.getSubject()),
                     PerfilUsuario.valueOf(jwt.getClaim(CLAIM_PERFIL).asString()),
-                    armazemId, versao != null ? versao : 0);
+                    armazemId, versao != null ? versao : 0, jwt.getClaim(CLAIM_MFA).asString());
         } catch (JWTVerificationException | IllegalArgumentException | NullPointerException e) {
             throw new AutenticacaoException("Sessão inválida ou expirada. Faça login novamente.");
         }

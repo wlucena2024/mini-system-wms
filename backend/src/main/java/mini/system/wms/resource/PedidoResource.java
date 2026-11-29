@@ -24,6 +24,7 @@ import mini.system.wms.api.dto.pedido.ImportarCsvResult;
 import mini.system.wms.api.dto.pedido.PedidoResponse;
 import mini.system.wms.api.dto.pedido.RelatorioPedidoResponse;
 import mini.system.wms.entity.enums.TipoPedido;
+import mini.system.wms.entity.enums.StatusPedido;
 import mini.system.wms.security.OperacaoArmazem;
 import mini.system.wms.service.PedidoService;
 
@@ -56,9 +57,24 @@ public class PedidoResource {
     @Operation(summary = "Lista pedidos, filtrando por tipo e/ou período")
     public List<PedidoResponse> listar(
             @QueryParam("tipo") TipoPedido tipo,
+            @QueryParam("status") StatusPedido status,
             @QueryParam("inicio") LocalDate inicio,
             @QueryParam("fim") LocalDate fim) {
-        return service.listar(tipo, inicio, fim).stream().map(PedidoResponse::from).toList();
+        return service.listar(tipo, inicio, fim, status).stream().map(PedidoResponse::from).toList();
+    }
+
+    @GET
+    @Path("/reservas")
+    public List<PedidoResponse> reservas(@QueryParam("tipo") TipoPedido tipo,
+            @QueryParam("inicio") LocalDate inicio, @QueryParam("fim") LocalDate fim) {
+        return service.listar(tipo, inicio, fim, StatusPedido.RESERVADO).stream().map(PedidoResponse::from).toList();
+    }
+
+    @POST
+    @Path("/reservas/{id}/cancelar")
+    @Consumes(MediaType.WILDCARD)
+    public PedidoResponse cancelarReserva(@PathParam("id") Long id) {
+        return PedidoResponse.from(service.cancelarReserva(id));
     }
 
     @GET

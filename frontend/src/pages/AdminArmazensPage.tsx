@@ -1,6 +1,7 @@
-import { Building2, CircleCheck, CirclePause, CirclePower, Copy, KeyRound, Pause, Pencil, Play, Plus, Power, Search, Store, Trash2, Warehouse } from 'lucide-react'
+import { Building2, CircleCheck, CirclePause, CirclePower, KeyRound, Pause, Pencil, Play, Plus, Power, Search, Store, Trash2, Users, Warehouse } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { redefinirSenhaSupervisor } from '../api/armazens'
 import type { ArmazemResponse, SenhaTemporariaResponse, StatusArmazem } from '../api/authTypes'
@@ -11,6 +12,7 @@ import { EmptyState } from '../components/EmptyState'
 import { ErrorState } from '../components/ErrorState'
 import { Modal } from '../components/Modal'
 import { Spinner } from '../components/Spinner'
+import { SenhaTemporariaConteudo } from '../components/SenhaTemporariaConteudo'
 import {
   useArmazens,
   useExcluirArmazem,
@@ -43,6 +45,7 @@ const RESUMO = [
 ] as const
 
 export function AdminArmazensPage() {
+  const navigate = useNavigate()
   const { showToast } = useToast()
   const query = useArmazens()
   const suspender = useSuspenderArmazem()
@@ -146,15 +149,6 @@ export function AdminArmazensPage() {
       showToast(mensagemDe(err, 'Não foi possível redefinir a senha.'), 'error')
     } finally {
       setGerandoSenha(false)
-    }
-  }
-
-  async function copiarSenha(senha: string) {
-    try {
-      await navigator.clipboard.writeText(senha)
-      showToast('Senha temporária copiada.', 'success')
-    } catch {
-      showToast('Selecione e copie a senha no campo.', 'error')
     }
   }
 
@@ -296,6 +290,7 @@ export function AdminArmazensPage() {
                     <td className="table__actions">
                       <div className="admin-row-actions" role="group" aria-label={`Ações para ${armazem.nome}`}>
                         <AcaoUnidade icon={Pencil} legenda="Editar" onClick={() => setFormulario(armazem)} />
+                        <AcaoUnidade icon={Users} legenda="Usuários" onClick={() => navigate(`/admin/unidades/${armazem.id}/usuarios`)} />
                         {armazem.supervisorLogin && (
                           <AcaoUnidade icon={KeyRound} legenda="Senha" titulo="Redefinir senha do supervisor"
                             onClick={() => setRedefinindo(armazem)} />
@@ -341,17 +336,7 @@ export function AdminArmazensPage() {
         )}
       >
         {senhaTemporaria ? (
-          <div className="form">
-            <p>Compartilhe a senha em particular com <strong>{senhaTemporaria.login}</strong>. Ela é exibida somente agora.</p>
-            <div className="field">
-              <label className="field__label" htmlFor="senha-temporaria">Senha temporária</label>
-              <div className="admin-temporary-password">
-                <input id="senha-temporaria" className="field__input" value={senhaTemporaria.senhaTemporaria} readOnly spellCheck={false} />
-                <Button variant="secondary" iconLeft={<Copy size={16} aria-hidden="true" />}
-                  onClick={() => copiarSenha(senhaTemporaria.senhaTemporaria)}>Copiar</Button>
-              </div>
-            </div>
-          </div>
+          <SenhaTemporariaConteudo resultado={senhaTemporaria} />
         ) : (
           <p>O supervisor <strong>{redefinindo?.supervisorLogin}</strong> de <strong>{redefinindo?.nome}</strong> terá as sessões encerradas. No próximo acesso, ele deverá usar a senha temporária e escolher uma nova senha.</p>
         )}

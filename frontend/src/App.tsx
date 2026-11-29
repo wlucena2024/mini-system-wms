@@ -4,6 +4,8 @@ import { AdminLayout } from './components/AdminLayout'
 import { Layout } from './components/Layout'
 import { AdminArmazensPage } from './pages/AdminArmazensPage'
 import { AdminLoginPage } from './pages/AdminLoginPage'
+import { AdminHistoricoPage } from './pages/AdminHistoricoPage'
+import { AdminUsuariosPage, UsuariosOperacionaisPage } from './pages/AdminUsuariosPage'
 import { AlterarSenhaPage } from './pages/AlterarSenhaPage'
 import { CentralAlertasPage } from './pages/CentralAlertasPage'
 import { DashboardPage } from './pages/DashboardPage'
@@ -30,6 +32,8 @@ export function App() {
       <Route path="/admin" element={<RequireAuth area="admin" />}>
         <Route element={<AdminLayout />}>
           <Route index element={<AdminArmazensPage />} />
+          <Route path="historico" element={<AdminHistoricoPage />} />
+          <Route path="unidades/:id/usuarios" element={<AdminUsuariosPage />} />
         </Route>
       </Route>
 
@@ -45,8 +49,10 @@ export function App() {
           <Route path="movimentacoes" element={<MovimentacoesPage />} />
           <Route path="recebimentos" element={<RecebimentosPage />} />
           <Route path="pedidos" element={<PedidosPage />} />
+          <Route path="pedidos/reservas" element={<PedidosPage somenteReservas />} />
           <Route path="expedicoes" element={<ExpedicoesPage />} />
           <Route path="estrategias" element={<EstrategiasPage />} />
+          <Route path="configuracoes/usuarios" element={<UsuariosOperacionaisPage />} />
         </Route>
       </Route>
 

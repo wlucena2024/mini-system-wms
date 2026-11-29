@@ -8,7 +8,7 @@ import { PedidosBarChart } from '../components/PedidosBarChart'
 import { Spinner } from '../components/Spinner'
 import { ValorBarChart } from '../components/ValorBarChart'
 import { useDashboard } from '../hooks/useDashboard'
-import { useEstrategiaPedido } from '../hooks/useEstrategias'
+import { usePeriodoDashboard } from '../hooks/useConsultasOperacionais'
 import { formatarMoeda } from '../utils/moeda'
 import {
   descreverJanela,
@@ -18,7 +18,7 @@ import {
 } from '../utils/semana'
 
 export function DashboardPage() {
-  const estrategiaQuery = useEstrategiaPedido()
+  const estrategiaQuery = usePeriodoDashboard()
   const diasSemana = normalizarDias(estrategiaQuery.data?.diasSemanaDashboard)
   const semanaPadrao = periodoDaSemana(diasSemana)
 

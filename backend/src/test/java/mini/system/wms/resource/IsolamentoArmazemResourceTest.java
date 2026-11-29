@@ -2,27 +2,37 @@ package mini.system.wms.resource;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 
 import java.time.LocalDateTime;
+import java.time.Instant;
+import java.nio.ByteBuffer;
+import java.util.Locale;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
 import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import io.restassured.http.ContentType;
 import mini.system.wms.entity.Armazem;
+import mini.system.wms.entity.MasterMfa;
 import mini.system.wms.entity.Usuario;
 import mini.system.wms.entity.enums.PerfilUsuario;
 import mini.system.wms.entity.enums.TipoArmazem;
@@ -31,6 +41,7 @@ import mini.system.wms.repository.ArmazemRepository;
 import mini.system.wms.repository.UsuarioRepository;
 import mini.system.wms.security.JwtService;
 import mini.system.wms.security.SenhaService;
+import mini.system.wms.security.Totp;
 import mini.system.wms.service.ArmazemService;
 
 @QuarkusTest
@@ -61,6 +72,12 @@ class IsolamentoArmazemResourceTest {
     @Inject
     SenhaService senhas;
 
+    @Inject
+    EntityManager em;
+
+    @Inject
+    Totp totp;
+
     @Test
     void limitaListagemEConsultaPorIdAUnidadeAutenticada() {
         String proprietario = tokenDeTeste("WMS_TESTE_UNIDADE_COM_PRODUTOS");
@@ -77,6 +94,132 @@ class IsolamentoArmazemResourceTest {
         given().auth().oauth2(proprietario)
                 .get("/api/produtos/{id}", produto).then().statusCode(200).body("id", equalTo(produto));
         given().get("/api/produtos").then().statusCode(401);
+        given().auth().oauth2(proprietario).queryParam("status", "RESERVADO").get("/api/pedidos")
+                .then().statusCode(200).body("status", everyItem(equalTo("RESERVADO")));
+    }
+
+    @Test
+    void supervisorDelegaGestaoSoNaPropriaUnidadeEOperadorRecebeAdvertencia() {
+        String titular = "teste-titular-" + UUID.randomUUID();
+        String senhaTitular = senhas.gerarTemporaria();
+        String maria = "teste-delegada-" + UUID.randomUUID();
+        String operador = "teste-comum-" + UUID.randomUUID();
+        String titularExterno = "teste-externo-" + UUID.randomUUID();
+        String operadorExterno = "teste-outra-unidade-" + UUID.randomUUID();
+        String senhaExterna = senhas.gerarTemporaria();
+        Long unidade = criarSupervisorDeTeste(titular, senhaTitular);
+        Long outraUnidade = criarSupervisorDeTeste(titularExterno, senhaExterna);
+        try {
+            criarOperadorLocal(autenticar(titularExterno, senhaExterna, 200, false), operadorExterno, false);
+            String tokenTitular = autenticar(titular, senhaTitular, 200, false);
+            int titularId = given().auth().oauth2(tokenTitular).get("/api/usuarios").then().statusCode(200)
+                    .body("login", hasItem(titular)).body("login", not(hasItem(titularExterno)))
+                    .extract().path("find { it.perfil == 'SUPERVISOR' }.id");
+            String senhaMaria = criarOperadorLocal(tokenTitular, maria, true);
+            String tokenMaria = completarTrocaSenha(maria, senhaMaria, senhas.gerarTemporaria() + "!");
+            given().auth().oauth2(tokenMaria).get("/api/admin/armazens").then().statusCode(403);
+            given().auth().oauth2(tokenMaria).get("/api/usuarios").then().statusCode(200)
+                    .body("login", hasItem(titular)).body("login", not(hasItem(titularExterno)));
+            given().auth().oauth2(tokenMaria).contentType(ContentType.JSON)
+                    .body(Map.of("nome", "Delegação não permitida", "login", operador, "gerenciaUsuarios", true))
+                    .post("/api/usuarios").then().statusCode(403);
+            given().auth().oauth2(tokenMaria).post("/api/usuarios/{id}/redefinir-senha", titularId).then().statusCode(404);
+
+            String senhaOperador = criarOperadorLocal(tokenMaria, operador, false);
+            String senhaDefinitiva = senhas.gerarTemporaria() + "!";
+            String tokenOperador = completarTrocaSenha(operador, senhaOperador, senhaDefinitiva);
+            given().auth().oauth2(tokenOperador).get("/api/usuarios").then().statusCode(403);
+
+            int operadorId = given().auth().oauth2(tokenMaria).get("/api/usuarios").then().statusCode(200)
+                    .extract().path("find { it.login == '" + operador + "' }.id");
+            int idExterno = QuarkusTransaction.requiringNew().call(() -> usuarios.findByLogin(titularExterno)
+                    .flatMap(t -> usuarios.findByLogin(operadorExterno)).orElseThrow().id.intValue());
+            given().auth().oauth2(tokenMaria).post("/api/usuarios/{id}/redefinir-senha", idExterno).then().statusCode(404);
+            given().auth().oauth2(tokenMaria).contentType(ContentType.JSON).body(Map.of("nome", "Nome editado", "login", operador))
+                    .put("/api/usuarios/{id}", operadorId).then().statusCode(200).body("nome", equalTo("Nome editado"));
+            given().auth().oauth2(tokenMaria).contentType(ContentType.JSON).body(Map.of("status", "SUSPENSO", "motivo", "Advertência de teste"))
+                    .put("/api/usuarios/{id}/situacao", operadorId).then().statusCode(200).body("ativo", equalTo(false));
+            given().auth().oauth2(tokenOperador).get("/api/produtos").then().statusCode(401);
+            given().contentType(ContentType.JSON).body(Map.of("login", operador, "senha", senhaDefinitiva))
+                    .post("/api/auth/login").then().statusCode(401)
+                    .body("message", equalTo("Seu acesso foi suspenso. Motivo: Advertência de teste"));
+            given().auth().oauth2(tokenMaria).contentType(ContentType.JSON).body(Map.of("status", "ATIVO"))
+                    .put("/api/usuarios/{id}/situacao", operadorId).then().statusCode(200).body("ativo", equalTo(true));
+
+            int mariaId = given().auth().oauth2(tokenTitular).get("/api/usuarios").then().statusCode(200)
+                    .extract().path("find { it.login == '" + maria + "' }.id");
+            given().auth().oauth2(tokenTitular).contentType(ContentType.JSON)
+                    .body(Map.of("nome", "Maria", "login", maria, "gerenciaUsuarios", false))
+                    .put("/api/usuarios/{id}", mariaId).then().statusCode(200).body("gerenciaUsuarios", equalTo(false));
+            given().auth().oauth2(tokenMaria).get("/api/usuarios").then().statusCode(401);
+        } finally {
+            armazemService.excluir(unidade);
+            armazemService.excluir(outraUnidade);
+            limparAuditoria(unidade);
+            limparAuditoria(outraUnidade);
+        }
+    }
+
+    private String criarOperadorLocal(String token, String login, boolean delegar) {
+        return given().auth().oauth2(token).contentType(ContentType.JSON)
+                .body(Map.of("nome", "Pessoa de teste", "login", login, "gerenciaUsuarios", delegar))
+                .post("/api/usuarios").then().statusCode(201).extract().path("senhaTemporaria");
+    }
+
+    @Test
+    void controlaCadaTelaNaApiERevogaSessaoQuandoAsPermissoesMudam() {
+        String titular = "teste-telas-" + UUID.randomUUID();
+        String senhaTitular = senhas.gerarTemporaria();
+        String operador = "teste-recepcao-" + UUID.randomUUID();
+        String delegado = "teste-restrito-" + UUID.randomUUID();
+        String senhaOperador = senhas.gerarTemporaria() + "!";
+        Long unidade = criarSupervisorDeTeste(titular, senhaTitular);
+        try {
+            String tokenTitular = autenticar(titular, senhaTitular, 200, false);
+            String temporaria = given().auth().oauth2(tokenTitular).contentType(ContentType.JSON)
+                    .body(Map.of("nome", "Recepção", "login", operador, "permissoesTelas", List.of("RECEBIMENTOS")))
+                    .post("/api/usuarios").then().statusCode(201).extract().path("senhaTemporaria");
+            String tokenRecepcao = completarTrocaSenha(operador, temporaria, senhaOperador);
+            given().auth().oauth2(tokenRecepcao).get("/api/auth/eu").then().statusCode(200)
+                    .body("permissoesTelas", equalTo(List.of("RECEBIMENTOS")));
+            given().auth().oauth2(tokenRecepcao).get("/api/recebimentos").then().statusCode(200);
+            given().auth().oauth2(tokenRecepcao).get("/api/catalogo/produtos-recebimento").then().statusCode(200);
+            given().auth().oauth2(tokenRecepcao).get("/api/produtos").then().statusCode(403);
+            given().auth().oauth2(tokenRecepcao).get("/api/catalogo/produtos-pedido").then().statusCode(403);
+            given().auth().oauth2(tokenRecepcao).get("/api/financeiro/resumo").then().statusCode(403);
+            given().auth().oauth2(tokenRecepcao).contentType(ContentType.JSON).body(Map.of())
+                    .post("/api/produtos").then().statusCode(403);
+
+            int operadorId = given().auth().oauth2(tokenTitular).get("/api/usuarios").then().statusCode(200)
+                    .extract().path("find { it.login == '" + operador + "' }.id");
+            String tokenDelegado = completarTrocaSenha(delegado, criarOperadorLocal(tokenTitular, delegado, true), senhas.gerarTemporaria() + "!");
+            given().auth().oauth2(tokenDelegado).post("/api/usuarios/{id}/redefinir-senha", operadorId).then().statusCode(403);
+            given().auth().oauth2(tokenDelegado).contentType(ContentType.JSON)
+                    .body(Map.of("nome", "Operador de teste", "login", "teste-novo-" + UUID.randomUUID(), "permissoesTelas", List.of("PRODUTOS")))
+                    .post("/api/usuarios").then().statusCode(403);
+
+            given().auth().oauth2(tokenTitular).contentType(ContentType.JSON)
+                    .body(Map.of("nome", "Reservas", "login", operador, "permissoesTelas", List.of("RESERVAS")))
+                    .put("/api/usuarios/{id}", operadorId).then().statusCode(200)
+                    .body("permissoesTelas", equalTo(List.of("RESERVAS")));
+            given().auth().oauth2(tokenRecepcao).get("/api/recebimentos").then().statusCode(401);
+            String tokenReservas = autenticar(operador, senhaOperador, 200, false);
+            given().auth().oauth2(tokenReservas).get("/api/pedidos/reservas").then().statusCode(200);
+            given().auth().oauth2(tokenReservas).queryParam("status", "RESERVADO").get("/api/pedidos").then().statusCode(403);
+            given().auth().oauth2(tokenReservas).contentType(ContentType.JSON)
+                    .post("/api/pedidos/0/cancelar").then().statusCode(403);
+            given().auth().oauth2(tokenReservas).post("/api/pedidos/reservas/0/cancelar").then().statusCode(404);
+            given().auth().oauth2(tokenReservas).get("/api/recebimentos").then().statusCode(403);
+        } finally {
+            armazemService.excluir(unidade);
+            limparAuditoria(unidade);
+        }
+    }
+
+    private String completarTrocaSenha(String login, String temporaria, String definitiva) {
+        var token = autenticar(login, temporaria, 200, true);
+        return given().auth().oauth2(token).contentType(ContentType.JSON).body(Map.of("novaSenha", definitiva))
+                .post("/api/auth/alterar-senha").then().statusCode(200).extract().path("token");
     }
 
     @Test
@@ -87,7 +230,7 @@ class IsolamentoArmazemResourceTest {
         Long unidade = criarSupervisorDeTeste(login, senhaOriginal);
         try {
             String tokenOriginal = autenticar(login, senhaOriginal, 200, false);
-            String master = QuarkusTransaction.requiringNew().call(() -> jwt.emitir(usuarios
+            String master = QuarkusTransaction.requiringNew().call(() -> jwt.emitirMasterVerificado(usuarios
                     .find("perfil", PerfilUsuario.MASTER).firstResultOptional().orElseThrow()).token());
 
             given().auth().oauth2(tokenOriginal).post("/api/admin/armazens/{id}/redefinir-senha", unidade)
@@ -117,7 +260,110 @@ class IsolamentoArmazemResourceTest {
             autenticar(login, senhaDefinitiva, 200, false);
         } finally {
             armazemService.excluir(unidade);
+            limparAuditoria(unidade);
         }
+    }
+
+    @Test
+    void masterExigeSegundoFatorERecuperacaoSoFuncionaUmaVez() throws Exception {
+        String login = "teste-master-" + UUID.randomUUID();
+        String senha = senhas.gerarTemporaria();
+        Long masterId = QuarkusTransaction.requiringNew().call(() -> {
+            var usuario = new Usuario();
+            usuario.nome = "MASTER temporário de teste";
+            usuario.login = login;
+            usuario.perfil = PerfilUsuario.MASTER;
+            usuario.senhaHash = senhas.gerarHash(senha);
+            usuario.criadoEm = LocalDateTime.now();
+            usuarios.persist(usuario);
+            return usuario.id;
+        });
+        try {
+            String desafio = iniciarMaster(login, senha);
+            given().auth().oauth2(desafio).get("/api/admin/historico").then().statusCode(401);
+            given().auth().oauth2(desafio).post("/api/auth/admin/mfa/preparar").then().statusCode(200)
+                    .body("chaveManual", matchesPattern("[A-Z2-7]{32}"));
+            byte[] segredo = QuarkusTransaction.requiringNew().call(() ->
+                    totp.decifrar(em.find(MasterMfa.class, masterId).segredoCifrado));
+            String codigo = codigoDoApp(segredo);
+            var confirmacao = given().auth().oauth2(desafio).contentType(ContentType.JSON).body(Map.of("codigo", codigo))
+                    .post("/api/auth/admin/mfa/verificar").then().statusCode(200)
+                    .body("codigosRecuperacao.size()", equalTo(8)).extract();
+            String sessao = confirmacao.path("sessao.token");
+            String recuperacao = confirmacao.path("codigosRecuperacao[0]");
+            given().auth().oauth2(sessao).get("/api/admin/historico").then().statusCode(200);
+
+            String novoDesafio = iniciarMaster(login, senha);
+            given().auth().oauth2(novoDesafio).post("/api/auth/admin/mfa/preparar").then().statusCode(200)
+                    .body("chaveManual", org.hamcrest.Matchers.nullValue());
+            verificarCodigo(novoDesafio, codigo, 422);
+            verificarCodigo(novoDesafio, recuperacao, 200);
+            verificarCodigo(novoDesafio, recuperacao, 422);
+        } finally {
+            QuarkusTransaction.requiringNew().run(() -> {
+                var mfa = em.find(MasterMfa.class, masterId);
+                if (mfa != null) em.remove(mfa);
+                usuarios.deleteById(masterId);
+            });
+        }
+    }
+
+    @Test
+    void auditaOperadoresERejeitaAlteracaoEmOutraUnidade() {
+        String login = "teste-operador-" + UUID.randomUUID();
+        Long unidade = criarSupervisorDeTeste("teste-supervisor-" + UUID.randomUUID(), senhas.gerarTemporaria());
+        String master = QuarkusTransaction.requiringNew().call(() -> jwt.emitirMasterVerificado(usuarios
+                .find("perfil", PerfilUsuario.MASTER).firstResultOptional().orElseThrow()).token());
+        String base = "/api/admin/armazens/{id}/usuarios";
+        try {
+            given().auth().oauth2(master).contentType(ContentType.JSON).body(Map.of("login", login, "nome", "Operador de teste"))
+                    .post(base, unidade).then().statusCode(201).body("senhaTemporaria", matchesPattern("[A-Za-z0-9]{10}"));
+            Integer operadorId = given().auth().oauth2(master).get(base, unidade).then().statusCode(200)
+                    .extract().path("find { it.perfil == 'OPERADOR' }.id");
+            given().auth().oauth2(master).contentType(ContentType.JSON).body(Map.of("ativo", false))
+                    .put(base + "/{usuario}/acesso", unidade, operadorId).then().statusCode(200).body("ativo", equalTo(false));
+            given().auth().oauth2(master).contentType(ContentType.JSON).body(Map.of("ativo", true))
+                    .put(base + "/{usuario}/acesso", Long.parseLong(System.getenv("WMS_TESTE_OUTRA_UNIDADE")), operadorId)
+                    .then().statusCode(404);
+            given().auth().oauth2(master).post(base + "/{usuario}/redefinir-senha", unidade, operadorId)
+                    .then().statusCode(200).body("senhaTemporaria", matchesPattern("[A-Za-z0-9]{10}"));
+            given().auth().oauth2(master).contentType(ContentType.JSON).body(Map.of("ativo", true))
+                    .put(base + "/{usuario}/acesso", unidade, operadorId).then().statusCode(200).body("ativo", equalTo(true));
+            given().auth().oauth2(master).contentType(ContentType.JSON).body(Map.of("motivo", "Suspensão de teste"))
+                    .post("/api/admin/armazens/{id}/suspender", unidade).then().statusCode(200).body("status", equalTo("SUSPENSO"));
+            given().auth().oauth2(master).queryParam("unidadeId", unidade).get("/api/admin/historico")
+                    .then().statusCode(200).body("eventos.size()", equalTo(5))
+                    .body("eventos[0].acao", equalTo("UNIDADE_SUSPENSA"))
+                    .body("eventos[0].administradorLogin", org.hamcrest.Matchers.notNullValue())
+                    .body("eventos[0].ocorridoEm", org.hamcrest.Matchers.notNullValue())
+                    .body("eventos.acao", hasItem("OPERADOR_BLOQUEADO")).body("eventos.usuarioLogin", hasItem(login));
+        } finally {
+            armazemService.excluir(unidade);
+            limparAuditoria(unidade);
+        }
+    }
+
+    private void limparAuditoria(Long unidade) {
+        QuarkusTransaction.requiringNew().run(() -> em.createQuery("delete from AuditoriaAdmin where armazemId = :id")
+                .setParameter("id", unidade).executeUpdate());
+    }
+
+    private String iniciarMaster(String login, String senha) {
+        return given().contentType(ContentType.JSON).body(Map.of("login", login, "senha", senha))
+                .post("/api/auth/admin/login").then().statusCode(200).body("mfaPendente", equalTo(true)).extract().path("token");
+    }
+
+    private void verificarCodigo(String desafio, String codigo, int status) {
+        given().auth().oauth2(desafio).contentType(ContentType.JSON).body(Map.of("codigo", codigo))
+                .post("/api/auth/admin/mfa/verificar").then().statusCode(status);
+    }
+
+    private String codigoDoApp(byte[] segredo) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA1");
+        mac.init(new SecretKeySpec(segredo, "HmacSHA1"));
+        byte[] hash = mac.doFinal(ByteBuffer.allocate(8).putLong(Instant.now().getEpochSecond() / 30).array());
+        int valor = ByteBuffer.wrap(hash, hash[19] & 15, 4).getInt() & Integer.MAX_VALUE;
+        return String.format(Locale.ROOT, "%06d", valor % 1_000_000);
     }
 
     private Long criarSupervisorDeTeste(String login, String senha) {

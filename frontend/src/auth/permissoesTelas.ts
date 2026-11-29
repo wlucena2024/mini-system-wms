@@ -1,0 +1,39 @@
+import { podeGerenciarUsuarios } from '../api/authTypes'
+import type { PermissaoTela, UsuarioLogado } from '../api/authTypes'
+
+export const TELAS = [
+  { permissao: 'DASHBOARD', rota: '/', nome: 'Dashboard' },
+  { permissao: 'ALERTAS', rota: '/alertas', nome: 'Central de Alertas' },
+  { permissao: 'UNIDADES', rota: '/unidades', nome: 'Unidades de medida' },
+  { permissao: 'PRODUTOS', rota: '/produtos', nome: 'Cadastro de produtos' },
+  { permissao: 'PEDIDOS', rota: '/pedidos', nome: 'Pedidos' },
+  { permissao: 'RESERVAS', rota: '/pedidos/reservas', nome: 'Reservas' },
+  { permissao: 'RECEBIMENTOS', rota: '/recebimentos', nome: 'Recebimento de mercadorias' },
+  { permissao: 'EXPEDICOES', rota: '/expedicoes', nome: 'Expedição' },
+  { permissao: 'ESTOQUE', rota: '/estoque', nome: 'Estoque' },
+  { permissao: 'MOVIMENTACOES', rota: '/movimentacoes', nome: 'Movimentações' },
+  { permissao: 'ESTRATEGIAS', rota: '/estrategias', nome: 'Estratégias' },
+] as const satisfies ReadonlyArray<{ permissao: PermissaoTela; rota: string; nome: string }>
+
+export const ROTA_GESTAO_USUARIOS = '/configuracoes/usuarios'
+
+export function temPermissaoTela(usuario: UsuarioLogado | null, permissao: PermissaoTela): boolean {
+  return usuario?.perfil === 'SUPERVISOR' || (usuario?.perfil === 'OPERADOR' && (usuario.permissoesTelas?.includes(permissao) ?? true))
+}
+
+export function identificarTela(rota: string) {
+  const normalizada = rota.split('?')[0].replace(/\/+$/, '') || '/'
+  return TELAS.find((tela) => tela.rota === normalizada)
+}
+
+export function podeAcessarRota(usuario: UsuarioLogado | null, rota: string): boolean {
+  const normalizada = rota.replace(/\/+$/, '') || '/'
+  if (normalizada === ROTA_GESTAO_USUARIOS) return podeGerenciarUsuarios(usuario)
+  const tela = identificarTela(normalizada)
+  return tela !== undefined && temPermissaoTela(usuario, tela.permissao)
+}
+
+export function primeiraRota(usuario: UsuarioLogado | null): string | undefined {
+  return TELAS.find(({ permissao }) => temPermissaoTela(usuario, permissao))?.rota
+    ?? (podeGerenciarUsuarios(usuario) ? ROTA_GESTAO_USUARIOS : undefined)
+}

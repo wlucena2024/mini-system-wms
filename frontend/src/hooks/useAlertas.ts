@@ -10,10 +10,11 @@ const ALERTAS_KEY = ['alertas'] as const
 const BAIXO_ESTOQUE_KEY = ['alertas', 'baixo-estoque'] as const
 
 /** Lista alertas nao lidos. */
-export function useAlertas() {
+export function useAlertas(enabled = true) {
   return useQuery<AlertaResponse[]>({
     queryKey: ALERTAS_KEY,
     queryFn: () => listarAlertas(),
+    enabled,
     refetchInterval: 30_000,
   })
 }

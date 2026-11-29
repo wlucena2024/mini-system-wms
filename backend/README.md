@@ -30,6 +30,18 @@ Em um banco novo e vazio, omita `-v unidade_legado=<id-confirmado>`. Depois da m
 
 Para habilitar a redefinição de senhas em implantações com geração automática de esquema desativada, aplique também `db/004-troca-de-senha.sql` antes de iniciar o backend.
 
+### Administração e segundo fator
+
+Aplique `db/005-administracao-segura.sql` no banco antes de atualizar o backend. O histórico registra ações após a atualização e preserva a identificação da unidade mesmo quando ela é excluída. Senhas e códigos ficam fora do histórico.
+
+Aplique `db/006-gestao-de-usuarios-da-unidade.sql` para habilitar a delegação operacional. A gestão fica limitada à unidade do supervisor; o titular pode delegar a operadores, que passam a administrar as contas operacionais comuns da unidade.
+
+Aplique `db/007-permissoes-de-telas.sql` para configurar as telas de cada operador. As contas anteriores mantêm a configuração legada até serem revisadas. Nas novas contas, o supervisor titular ou o MASTER precisa selecionar as telas no cadastro. Uma alteração de acesso invalida a sessão anterior do operador.
+
+No primeiro login MASTER após a atualização, cadastre a chave exibida em um aplicativo autenticador baseado em tempo. Após ativar, guarde os oito códigos de recuperação de uso único. Sessões MASTER anteriores à atualização precisam de um novo login.
+
+Defina `WMS_MFA_KEY` como uma chave aleatória de pelo menos 32 caracteres e mantenha-a estável nas implantações. Sem essa configuração, a aplicação deriva a chave de cifra de `WMS_JWT_SECRET`. Perder a chave de cifra impede a leitura dos segredos previamente registrados.
+
 ### Build do backend
 
 The application can be packaged using:

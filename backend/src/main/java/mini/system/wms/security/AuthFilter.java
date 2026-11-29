@@ -25,14 +25,17 @@ public class AuthFilter {
 
     private final AuthService authService;
     private final ArmazemAutenticado armazemAutenticado;
+    private final AdministradorAutenticado administrador;
     private final boolean habilitado;
 
     public AuthFilter(
             AuthService authService,
             ArmazemAutenticado armazemAutenticado,
+            AdministradorAutenticado administrador,
             @ConfigProperty(name = "wms.security.enabled", defaultValue = "true") boolean habilitado) {
         this.authService = authService;
         this.armazemAutenticado = armazemAutenticado;
+        this.administrador = administrador;
         this.habilitado = habilitado;
     }
 
@@ -63,14 +66,19 @@ public class AuthFilter {
                 throw new AcessoNegadoException(
                         "O administrador geral não opera dados de armazéns. Use o painel administrativo.");
             }
+            if (areaAdmin) {
+                administrador.definir(usuario);
+            }
         } else if (areaAdmin) {
             throw new AcessoNegadoException("Acesso restrito ao administrador geral.");
         } else if (!areaAuth) {
-            armazemAutenticado.definir(usuario.armazem.id);
+            AcessoTelas.exigir(usuario, caminho, contexto.getMethod());
+            armazemAutenticado.definir(usuario);
         }
     }
 
     private static boolean ehLogin(String caminho) {
-        return caminho.equals("/api/auth/login") || caminho.equals("/api/auth/admin/login");
+        return caminho.equals("/api/auth/login") || caminho.equals("/api/auth/admin/login")
+                || caminho.equals("/api/auth/admin/mfa/preparar") || caminho.equals("/api/auth/admin/mfa/verificar");
     }
 }

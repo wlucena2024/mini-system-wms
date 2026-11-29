@@ -114,8 +114,8 @@
   --duration-slow: 280ms;
 
   /* ---------- Shell ---------- */
-  --sidebar-width: 248px;
-  --sidebar-width-collapsed: 68px;
+  --sidebar-width: 264px;
+  --sidebar-width-collapsed: 76px;
   --topbar-height: 60px;
   --content-max-width: 1360px;
 
@@ -231,26 +231,6 @@ body {
   margin: 0 auto;
 }
 
-/* ---------- Sidebar (navegação escura) ---------- */
-.sidebar {
-  width: var(--sidebar-width);
-  flex-shrink: 0;
-  background-color: var(--color-sidebar-bg);
-  border-right: 1px solid var(--color-sidebar-border);
-  padding: var(--space-5) var(--space-3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-}
-
-.sidebar__brand {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  color: var(--color-sidebar-text-active);
-}
-
 .brand-mark {
   display: inline-flex;
   align-items: center;
@@ -261,155 +241,6 @@ body {
   border-radius: var(--radius-md);
   background-color: var(--color-accent);
   color: var(--color-accent-contrast);
-}
-
-.sidebar__brand-text {
-  display: flex;
-  flex-direction: column;
-  line-height: var(--leading-tight);
-}
-
-.sidebar__wordmark {
-  font-size: var(--text-base);
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.01em;
-}
-
-.sidebar__subtitle {
-  font-size: var(--text-xs);
-  color: var(--color-sidebar-text);
-}
-
-.sidebar__nav {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.sidebar__link {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  color: var(--color-sidebar-text);
-  text-decoration: none;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  transition: background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
-}
-
-.sidebar__link:hover {
-  background-color: var(--color-sidebar-surface);
-  color: var(--color-sidebar-text-active);
-}
-
-.sidebar__link--active {
-  background-color: var(--color-sidebar-surface);
-  color: var(--color-sidebar-text-active);
-}
-
-/* Barra de realce (laranja da marca) à esquerda do item ativo. */
-.sidebar__link--active::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 3px;
-  height: 60%;
-  border-radius: var(--radius-full);
-  background-color: var(--color-sidebar-accent);
-}
-
-/* ---------- Sidebar recolhida (modo só-ícones, desktop) ---------- */
-.app-shell--collapsed .sidebar {
-  width: var(--sidebar-width-collapsed);
-}
-
-/* Esconde textos quando recolhida, mantendo os ícones centralizados. */
-.app-shell--collapsed .sidebar__brand-text,
-.app-shell--collapsed .sidebar__link span {
-  display: none;
-}
-
-.app-shell--collapsed .sidebar__brand,
-.app-shell--collapsed .sidebar__link {
-  justify-content: center;
-  gap: 0;
-}
-
-.app-shell--collapsed .sidebar__link {
-  padding: var(--space-2);
-}
-
-/* Transição suave de largura ao recolher/expandir. */
-.sidebar {
-  transition: width var(--duration-base) var(--ease-standard);
-}
-
-/* Botão de recolher/expandir na topbar (desktop). */
-.sidebar-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-surface);
-  color: var(--color-text);
-  cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease-standard);
-}
-
-.sidebar-toggle:hover {
-  background-color: var(--color-surface-sunken);
-}
-
-/* No mobile o toggle de recolher não faz sentido (vira drawer). */
-@media (max-width: 1023px) {
-  .sidebar-toggle {
-    display: none;
-  }
-}
-
-/* ---------- Overlay do drawer (mobile) ---------- */
-.drawer-overlay {
-  display: none;
-  position: fixed;
-  inset: 0;
-  background-color: rgba(15, 23, 42, 0.45);
-  z-index: var(--z-overlay);
-}
-
-/* ---------- Responsivo: sidebar vira drawer < 1024px ---------- */
-@media (max-width: 1023px) {
-  .hamburger {
-    display: inline-flex;
-  }
-
-  .sidebar {
-    position: fixed;
-    inset: 0 auto 0 0;
-    z-index: var(--z-modal);
-    transform: translateX(-100%);
-    transition: transform var(--duration-slow) var(--ease-standard);
-    box-shadow: var(--shadow-lg);
-  }
-
-  .sidebar--open {
-    transform: translateX(0);
-  }
-
-  .drawer-overlay--open {
-    display: block;
-  }
-
-  .content {
-    padding: var(--space-5) var(--space-4);
-  }
 }
 
 /* ============================================================

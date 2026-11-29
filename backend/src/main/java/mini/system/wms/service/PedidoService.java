@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 
 import mini.system.wms.api.dto.pedido.CadastroPedidoRequest;
@@ -66,12 +67,16 @@ public class PedidoService {
     /**
      * Lista pedidos, opcionalmente filtrando por tipo e/ou período [inicio, fim].
      */
-    public List<Pedido> listar(TipoPedido tipo, LocalDate inicio, LocalDate fim) {
+    public List<Pedido> listar(TipoPedido tipo, LocalDate inicio, LocalDate fim, StatusPedido status) {
         StringBuilder query = new StringBuilder("1 = 1");
         List<Object> params = new ArrayList<>();
         if (tipo != null) {
             query.append(" and tipo = ?").append(params.size() + 1);
             params.add(tipo);
+        }
+        if (status != null) {
+            query.append(" and status = ?").append(params.size() + 1);
+            params.add(status);
         }
         if (inicio != null) {
             query.append(" and data >= ?").append(params.size() + 1);
@@ -240,7 +245,18 @@ public class PedidoService {
      */
     @Transactional
     public Pedido cancelar(Long id) {
-        Pedido entity = get(id);
+        return cancelar(get(id));
+    }
+
+    @Transactional
+    public Pedido cancelarReserva(Long id) {
+        Pedido pedido = repository.findById(id, LockModeType.PESSIMISTIC_WRITE);
+        if (pedido == null) throw new EntityNotFoundException("Reserva não encontrada: " + id);
+        if (pedido.status != StatusPedido.RESERVADO) throw new ConflictException("O pedido não possui uma reserva ativa.");
+        return cancelar(pedido);
+    }
+
+    private Pedido cancelar(Pedido entity) {
         if (entity.status == StatusPedido.EXPEDIDO || entity.status == StatusPedido.CANCELADO) {
             throw new ConflictException("Pedido não pode ser cancelado no status " + entity.status);
         }
