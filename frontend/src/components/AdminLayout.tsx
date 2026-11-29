@@ -1,4 +1,4 @@
-import { LogOut, Warehouse } from 'lucide-react'
+import { LogOut, ShieldCheck, Warehouse } from 'lucide-react'
 import { Outlet } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { Button } from './Button'
@@ -17,10 +17,16 @@ export function AdminLayout() {
           </div>
         </div>
         <div className="admin-header__user">
-          <span>{usuario?.nome}</span>
+          {usuario && (
+            <div className="admin-header__identity">
+              <ShieldCheck size={19} aria-hidden="true" />
+              <span>{usuario.nome}</span>
+            </div>
+          )}
           <Button
-            variant="secondary"
+            variant="ghost"
             size="sm"
+            className="admin-header__logout"
             iconLeft={<LogOut size={16} aria-hidden="true" />}
             onClick={() => sair()}
           >

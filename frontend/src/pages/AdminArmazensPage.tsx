@@ -1,7 +1,9 @@
-import { Building2, Pause, Pencil, Play, Plus, Power, Trash2 } from 'lucide-react'
+import { Building2, CircleCheck, CirclePause, CirclePower, Copy, KeyRound, Pause, Pencil, Play, Plus, Power, Search, Store, Trash2, Warehouse } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { ApiError } from '../api/client'
-import type { ArmazemResponse, StatusArmazem } from '../api/authTypes'
+import { redefinirSenhaSupervisor } from '../api/armazens'
+import type { ArmazemResponse, SenhaTemporariaResponse, StatusArmazem } from '../api/authTypes'
 import { ArmazemFormModal } from '../components/ArmazemFormModal'
 import { Button } from '../components/Button'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -33,6 +35,13 @@ const STATUS_BADGE: Record<StatusArmazem, string> = {
 
 type AcaoMotivo = { tipo: 'suspender' | 'inativar'; armazem: ArmazemResponse }
 
+const RESUMO = [
+  { status: '', rotulo: 'Total cadastrado', Icone: Building2, tema: 'total' },
+  { status: 'ATIVO', rotulo: 'Ativos', Icone: CircleCheck, tema: 'ativo' },
+  { status: 'SUSPENSO', rotulo: 'Suspensos', Icone: CirclePause, tema: 'suspenso' },
+  { status: 'INATIVO', rotulo: 'Inativos', Icone: CirclePower, tema: 'inativo' },
+] as const
+
 export function AdminArmazensPage() {
   const { showToast } = useToast()
   const query = useArmazens()
@@ -42,16 +51,29 @@ export function AdminArmazensPage() {
   const excluir = useExcluirArmazem()
 
   const [filtro, setFiltro] = useState<'' | StatusArmazem>('')
+  const [busca, setBusca] = useState('')
   // undefined = formulario fechado; null = novo; objeto = edicao.
   const [formulario, setFormulario] = useState<ArmazemResponse | null | undefined>(undefined)
   const [acaoMotivo, setAcaoMotivo] = useState<AcaoMotivo | null>(null)
   const [motivo, setMotivo] = useState('')
   const [reativando, setReativando] = useState<ArmazemResponse | null>(null)
   const [excluindo, setExcluindo] = useState<ArmazemResponse | null>(null)
+  const [redefinindo, setRedefinindo] = useState<ArmazemResponse | null>(null)
+  const [senhaTemporaria, setSenhaTemporaria] = useState<SenhaTemporariaResponse | null>(null)
+  const [gerandoSenha, setGerandoSenha] = useState(false)
 
   const armazens = query.data ?? []
-  const visiveis = filtro ? armazens.filter((a) => a.status === filtro) : armazens
-  const contar = (status: StatusArmazem) => armazens.filter((a) => a.status === status).length
+  const termo = normalizarBusca(busca.trim())
+  const documentoBuscado = /^[\d./-]+$/.test(termo) ? termo.replace(/\D/g, '') : ''
+  const visiveis = armazens.filter((a) => {
+    if (filtro && a.status !== filtro) return false
+    if (!termo) return true
+    return [a.nome, a.nomeFantasia, a.cidade, a.uf].some((valor) =>
+      valor && normalizarBusca(valor).includes(termo),
+    ) || (documentoBuscado !== '' && a.documento.replace(/\D/g, '').includes(documentoBuscado))
+  })
+  const totais: Record<StatusArmazem, number> = { ATIVO: 0, SUSPENSO: 0, INATIVO: 0 }
+  for (const armazem of armazens) totais[armazem.status]++
 
   function mensagemDe(err: unknown, padrao: string): string {
     return err instanceof ApiError ? err.message : padrao
@@ -109,36 +131,79 @@ export function AdminArmazensPage() {
 
   const processandoMotivo = suspender.isPending || inativar.isPending
 
+  function fecharRedefinicao() {
+    if (gerandoSenha) return
+    setSenhaTemporaria(null)
+    setRedefinindo(null)
+  }
+
+  async function gerarSenha() {
+    if (!redefinindo || gerandoSenha) return
+    setGerandoSenha(true)
+    try {
+      setSenhaTemporaria(await redefinirSenhaSupervisor(redefinindo.id))
+    } catch (err) {
+      showToast(mensagemDe(err, 'Não foi possível redefinir a senha.'), 'error')
+    } finally {
+      setGerandoSenha(false)
+    }
+  }
+
+  async function copiarSenha(senha: string) {
+    try {
+      await navigator.clipboard.writeText(senha)
+      showToast('Senha temporária copiada.', 'success')
+    } catch {
+      showToast('Selecione e copie a senha no campo.', 'error')
+    }
+  }
+
   return (
-    <section className="page">
-      <div className="page__header">
-        <h1 className="page__title">Armazéns e lojas</h1>
-        <Button iconLeft={<Plus size={16} aria-hidden="true" />} onClick={() => setFormulario(null)}>
-          Novo armazém/loja
+    <section className="admin-page">
+      <header className="admin-hero">
+        <div>
+          <h1>Armazéns e lojas</h1>
+          <p>Gerencie os cadastros e o acesso das unidades ao PonteWMS.</p>
+        </div>
+        <Button iconLeft={<Plus size={18} aria-hidden="true" />} onClick={() => setFormulario(null)}>
+          Nova unidade
         </Button>
-      </div>
+      </header>
 
-      <div className="stat-grid stat-grid--mb">
-        <div className="stat-card">
-          <span className="stat-card__label">Total cadastrado</span>
-          <span className="stat-card__value">{armazens.length}</span>
-        </div>
-        <div className="stat-card">
-          <span className="stat-card__label">Ativos</span>
-          <span className="stat-card__value">{contar('ATIVO')}</span>
-        </div>
-        <div className={`stat-card${contar('SUSPENSO') > 0 ? ' stat-card--alert' : ''}`}>
-          <span className="stat-card__label">Suspensos</span>
-          <span className="stat-card__value">{contar('SUSPENSO')}</span>
-        </div>
-        <div className="stat-card">
-          <span className="stat-card__label">Inativos</span>
-          <span className="stat-card__value">{contar('INATIVO')}</span>
-        </div>
-      </div>
+      <ul className="admin-metrics" aria-label="Resumo das unidades">
+        {RESUMO.map(({ status, rotulo, Icone, tema }) => (
+          <li className="admin-metric" key={tema}>
+            <span className={`admin-metric__icon admin-metric__icon--${tema}`}><Icone size={21} aria-hidden="true" /></span>
+            <div>
+              <span className="admin-metric__label">{rotulo}</span>
+              <strong>{query.isSuccess ? (status ? totais[status] : armazens.length) : '—'}</strong>
+            </div>
+          </li>
+        ))}
+      </ul>
 
-      <section className="panel" aria-label="Lista de armazéns e lojas">
-        <div className="filters">
+      <section className="admin-directory" aria-labelledby="admin-directory-title">
+        <div className="admin-directory__header">
+          <h2 id="admin-directory-title">Unidades cadastradas</h2>
+          {query.isSuccess && (
+            <p role="status">{visiveis.length} de {armazens.length} {armazens.length === 1 ? 'unidade' : 'unidades'}</p>
+          )}
+        </div>
+        <div className="admin-directory__filters">
+          <div className="field">
+            <label className="field__label" htmlFor="busca-unidade">Buscar unidade</label>
+            <div className="admin-search">
+              <Search size={18} aria-hidden="true" />
+              <input
+                id="busca-unidade"
+                className="field__input"
+                type="search"
+                placeholder="Nome, cidade, CPF ou CNPJ"
+                value={busca}
+                onChange={(e) => setBusca(e.target.value)}
+              />
+            </div>
+          </div>
           <div className="field">
             <label className="field__label" htmlFor="filtro-status">
               Situação
@@ -170,18 +235,17 @@ export function AdminArmazensPage() {
             message={
               armazens.length === 0
                 ? 'Cadastre o primeiro armazém ou loja para começar.'
-                : 'Nenhum armazém com esta situação.'
+                : 'Nenhuma unidade corresponde à busca e aos filtros.'
             }
           />
         )}
 
         {query.isSuccess && visiveis.length > 0 && (
-          <div className="table-wrapper">
-            <table className="table">
+          <div className="table-wrapper admin-directory__table">
+            <table className="table admin-table">
               <thead>
                 <tr>
-                  <th>Nome / razão social</th>
-                  <th>Tipo</th>
+                  <th>Unidade</th>
                   <th>Documento</th>
                   <th>Cidade/UF</th>
                   <th>Supervisor</th>
@@ -193,28 +257,35 @@ export function AdminArmazensPage() {
               <tbody>
                 {visiveis.map((armazem) => (
                   <tr key={armazem.id}>
-                    <td>
-                      <Building2 size={14} aria-hidden="true" /> {armazem.nome}
-                      {armazem.nomeFantasia && (
-                        <span className="cell-sub">{armazem.nomeFantasia}</span>
-                      )}
+                    <td className="admin-table__unit">
+                      <div className="admin-unit">
+                        <span className="admin-unit__icon" aria-hidden="true">
+                          {armazem.tipo === 'ARMAZEM' ? <Warehouse size={19} /> : <Store size={19} />}
+                        </span>
+                        <div>
+                          <strong>{armazem.nome}</strong>
+                          <span className="cell-sub">
+                            {armazem.tipo === 'ARMAZEM' ? 'Armazém' : 'Loja'}
+                            {armazem.nomeFantasia && ` · ${armazem.nomeFantasia}`}
+                          </span>
+                        </div>
+                      </div>
                     </td>
-                    <td>{armazem.tipo === 'ARMAZEM' ? 'Armazém' : 'Loja'}</td>
-                    <td>
+                    <td data-label="Documento">
                       <span className="cell-sub cell-sub--inline">{armazem.tipoDocumento}</span>{' '}
                       {mascararDocumento(armazem.tipoDocumento, armazem.documento)}
                     </td>
-                    <td>
+                    <td data-label="Cidade/UF">
                       {armazem.cidade}/{armazem.uf}
                     </td>
-                    <td>
+                    <td data-label="Supervisor">
                       {armazem.supervisorNome ?? '-'}
                       {armazem.supervisorLogin && (
                         <span className="cell-sub">{armazem.supervisorLogin}</span>
                       )}
                     </td>
-                    <td className="table__num">{armazem.totalUsuarios}</td>
-                    <td>
+                    <td className="table__num" data-label="Usuários">{armazem.totalUsuarios}</td>
+                    <td className="admin-table__status" data-label="Situação">
                       <span className={STATUS_BADGE[armazem.status]}>
                         {STATUS_LABEL[armazem.status]}
                       </span>
@@ -223,51 +294,22 @@ export function AdminArmazensPage() {
                       )}
                     </td>
                     <td className="table__actions">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        iconLeft={<Pencil size={14} aria-hidden="true" />}
-                        onClick={() => setFormulario(armazem)}
-                      >
-                        Editar
-                      </Button>
-                      {armazem.status === 'ATIVO' ? (
-                        <>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            iconLeft={<Pause size={14} aria-hidden="true" />}
-                            onClick={() => abrirMotivo('suspender', armazem)}
-                          >
-                            Suspender
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            iconLeft={<Power size={14} aria-hidden="true" />}
-                            onClick={() => abrirMotivo('inativar', armazem)}
-                          >
-                            Inativar
-                          </Button>
-                        </>
-                      ) : (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          iconLeft={<Play size={14} aria-hidden="true" />}
-                          onClick={() => setReativando(armazem)}
-                        >
-                          Reativar
-                        </Button>
-                      )}
-                      <Button
-                        variant="danger"
-                        size="sm"
-                        iconLeft={<Trash2 size={14} aria-hidden="true" />}
-                        onClick={() => setExcluindo(armazem)}
-                      >
-                        Excluir
-                      </Button>
+                      <div className="admin-row-actions" role="group" aria-label={`Ações para ${armazem.nome}`}>
+                        <AcaoUnidade icon={Pencil} legenda="Editar" onClick={() => setFormulario(armazem)} />
+                        {armazem.supervisorLogin && (
+                          <AcaoUnidade icon={KeyRound} legenda="Senha" titulo="Redefinir senha do supervisor"
+                            onClick={() => setRedefinindo(armazem)} />
+                        )}
+                        {armazem.status === 'ATIVO' ? (
+                          <>
+                            <AcaoUnidade icon={Pause} legenda="Suspender" onClick={() => abrirMotivo('suspender', armazem)} />
+                            <AcaoUnidade icon={Power} legenda="Inativar" onClick={() => abrirMotivo('inativar', armazem)} />
+                          </>
+                        ) : (
+                          <AcaoUnidade icon={Play} legenda="Reativar" onClick={() => setReativando(armazem)} />
+                        )}
+                        <AcaoUnidade icon={Trash2} legenda="Excluir" perigo onClick={() => setExcluindo(armazem)} />
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -284,6 +326,36 @@ export function AdminArmazensPage() {
           onClose={() => setFormulario(undefined)}
         />
       )}
+
+      <Modal
+        open={redefinindo !== null}
+        title={senhaTemporaria ? 'Senha temporária gerada' : 'Redefinir senha do supervisor'}
+        onClose={fecharRedefinicao}
+        footer={senhaTemporaria ? (
+          <Button onClick={fecharRedefinicao}>Concluir</Button>
+        ) : (
+          <>
+            <Button variant="secondary" disabled={gerandoSenha} onClick={fecharRedefinicao}>Cancelar</Button>
+            <Button loading={gerandoSenha} onClick={gerarSenha}>Gerar senha temporária</Button>
+          </>
+        )}
+      >
+        {senhaTemporaria ? (
+          <div className="form">
+            <p>Compartilhe a senha em particular com <strong>{senhaTemporaria.login}</strong>. Ela é exibida somente agora.</p>
+            <div className="field">
+              <label className="field__label" htmlFor="senha-temporaria">Senha temporária</label>
+              <div className="admin-temporary-password">
+                <input id="senha-temporaria" className="field__input" value={senhaTemporaria.senhaTemporaria} readOnly spellCheck={false} />
+                <Button variant="secondary" iconLeft={<Copy size={16} aria-hidden="true" />}
+                  onClick={() => copiarSenha(senhaTemporaria.senhaTemporaria)}>Copiar</Button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <p>O supervisor <strong>{redefinindo?.supervisorLogin}</strong> de <strong>{redefinindo?.nome}</strong> terá as sessões encerradas. No próximo acesso, ele deverá usar a senha temporária e escolher uma nova senha.</p>
+        )}
+      </Modal>
 
       <Modal
         open={acaoMotivo !== null}
@@ -338,5 +410,25 @@ export function AdminArmazensPage() {
         onCancel={() => setExcluindo(null)}
       />
     </section>
+  )
+}
+
+function normalizarBusca(valor: string): string {
+  return valor.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{Diacritic}/gu, '')
+}
+
+function AcaoUnidade({ icon: Icon, legenda, titulo = legenda, perigo = false, onClick }: {
+  icon: LucideIcon
+  legenda: string
+  titulo?: string
+  perigo?: boolean
+  onClick: () => void
+}) {
+  return (
+    <button type="button" className={perigo ? 'admin-row-action admin-row-action--danger' : 'admin-row-action'}
+      title={titulo} aria-label={titulo} onClick={onClick}>
+      <Icon size={17} aria-hidden="true" />
+      <span>{legenda}</span>
+    </button>
   )
 }

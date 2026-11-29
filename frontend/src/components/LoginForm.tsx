@@ -47,7 +47,7 @@ export function LoginForm({ titulo, subtitulo, modo, linkAlternativo }: LoginFor
         senha,
       })
       entrar(resposta)
-      navigate(destinoAposLogin(), { replace: true })
+      navigate(resposta.usuario.trocaSenhaObrigatoria ? '/alterar-senha' : destinoAposLogin(), { replace: true })
     } catch (err) {
       setErro(err instanceof ApiError ? err.message : 'Não foi possível entrar. Tente novamente.')
     } finally {
@@ -56,7 +56,7 @@ export function LoginForm({ titulo, subtitulo, modo, linkAlternativo }: LoginFor
   }
 
   return (
-    <main className="auth-page">
+    <main className={modo === 'admin' ? 'auth-page auth-page--admin' : 'auth-page'}>
       <section className="auth-card" aria-labelledby="auth-titulo">
         <span className="brand-mark auth-card__logo" aria-hidden="true"><Warehouse size={28} /></span>
         <h1 className="auth-card__title" id="auth-titulo">

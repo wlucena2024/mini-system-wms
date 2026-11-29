@@ -18,7 +18,7 @@ public class UnidadeMedida {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     public Long id;
 
-    @Column(unique = true, nullable = false, length = 10)
+    @Column(nullable = false, length = 10)
     public String sigla;
 
     @Column(nullable = true)

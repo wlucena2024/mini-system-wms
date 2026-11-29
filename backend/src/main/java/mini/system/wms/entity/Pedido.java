@@ -32,7 +32,7 @@ public class Pedido {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     public Long id;
 
-    @Column(unique = true, nullable = false)
+    @Column(nullable = false)
     public String numero;
 
     @Enumerated(EnumType.STRING)

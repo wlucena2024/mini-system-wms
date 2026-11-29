@@ -29,6 +29,7 @@ public class JwtService {
     private static final String EMISSOR = "aurax-wms";
     private static final String CLAIM_PERFIL = "perfil";
     private static final String CLAIM_ARMAZEM = "armazemId";
+    private static final String CLAIM_VERSAO = "versaoCredencial";
 
     private final Algorithm algoritmo;
     private final JWTVerifier verificador;
@@ -58,6 +59,7 @@ public class JwtService {
                 .withIssuer(EMISSOR)
                 .withSubject(String.valueOf(usuario.id))
                 .withClaim(CLAIM_PERFIL, usuario.perfil.name())
+                .withClaim(CLAIM_VERSAO, usuario.versaoCredencial)
                 .withIssuedAt(agora)
                 .withExpiresAt(expiraEm);
         if (usuario.armazem != null) {
@@ -72,10 +74,11 @@ public class JwtService {
             DecodedJWT jwt = verificador.verify(token);
             Claim armazem = jwt.getClaim(CLAIM_ARMAZEM);
             Long armazemId = armazem.isMissing() || armazem.isNull() ? null : armazem.asLong();
+            Long versao = jwt.getClaim(CLAIM_VERSAO).asLong();
             return new DadosToken(
                     Long.valueOf(jwt.getSubject()),
                     PerfilUsuario.valueOf(jwt.getClaim(CLAIM_PERFIL).asString()),
-                    armazemId);
+                    armazemId, versao != null ? versao : 0);
         } catch (JWTVerificationException | IllegalArgumentException | NullPointerException e) {
             throw new AutenticacaoException("Sessão inválida ou expirada. Faça login novamente.");
         }

@@ -13,6 +13,8 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
+import org.hibernate.annotations.DynamicUpdate;
+
 import mini.system.wms.entity.enums.PerfilUsuario;
 
 /**
@@ -20,6 +22,7 @@ import mini.system.wms.entity.enums.PerfilUsuario;
  * A senha e guardada apenas como hash bcrypt.
  */
 @Entity
+@DynamicUpdate
 @Table(name = "usuario")
 public class Usuario {
 
@@ -41,6 +44,12 @@ public class Usuario {
 
     @Column(name = "senha_hash", nullable = false, length = 100)
     public String senhaHash;
+
+    @Column(name = "versao_credencial", nullable = false, columnDefinition = "bigint default 0")
+    public long versaoCredencial;
+
+    @Column(name = "troca_senha_obrigatoria", nullable = false, columnDefinition = "boolean default false")
+    public boolean trocaSenhaObrigatoria;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

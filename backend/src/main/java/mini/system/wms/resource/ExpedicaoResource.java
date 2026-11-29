@@ -3,6 +3,7 @@ package mini.system.wms.resource;
 import java.net.URI;
 import java.util.List;
 
+import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
@@ -16,6 +17,7 @@ import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
+import mini.system.wms.security.OperacaoArmazem;
 import mini.system.wms.api.dto.expedicao.CadastroExpedicaoRequest;
 import mini.system.wms.api.dto.expedicao.ExpedicaoResponse;
 import mini.system.wms.service.ExpedicaoService;
@@ -23,6 +25,8 @@ import mini.system.wms.service.ExpedicaoService;
 /**
  * Endpoints de expedição (1:1 com pedido) com ações de expedir e cancelar.
  */
+@Transactional
+@OperacaoArmazem
 @Path("/api/expedicoes")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)

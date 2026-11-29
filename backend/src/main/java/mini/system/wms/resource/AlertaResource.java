@@ -2,6 +2,7 @@ package mini.system.wms.resource;
 
 import java.util.List;
 
+import jakarta.transaction.Transactional;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -12,6 +13,7 @@ import jakarta.ws.rs.core.MediaType;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
+import mini.system.wms.security.OperacaoArmazem;
 import mini.system.wms.api.dto.alerta.AlertaResponse;
 import mini.system.wms.api.dto.alerta.ProdutoBaixoEstoqueResponse;
 import mini.system.wms.service.AlertaEstoqueService;
@@ -19,6 +21,8 @@ import mini.system.wms.service.AlertaEstoqueService;
 /**
  * Endpoints de alertas de estoque baixo e consulta de produtos em estoque baixo.
  */
+@Transactional
+@OperacaoArmazem
 @Path("/api/alertas")
 @Produces(MediaType.APPLICATION_JSON)
 @Tag(name = "Alertas")

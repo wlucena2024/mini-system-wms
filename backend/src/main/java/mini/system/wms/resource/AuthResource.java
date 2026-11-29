@@ -1,6 +1,7 @@
 package mini.system.wms.resource;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
@@ -13,6 +14,7 @@ import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 import mini.system.wms.api.dto.auth.LoginRequest;
+import mini.system.wms.api.dto.auth.AlterarSenhaRequest;
 import mini.system.wms.api.dto.auth.LoginResponse;
 import mini.system.wms.api.dto.auth.UsuarioLogadoResponse;
 import mini.system.wms.service.AuthService;
@@ -42,6 +44,13 @@ public class AuthResource {
     @Operation(summary = "Login do administrador geral")
     public LoginResponse loginAdmin(@Valid LoginRequest request) {
         return service.login(request, true);
+    }
+
+    @POST
+    @Path("/alterar-senha")
+    public LoginResponse alterarSenha(@HeaderParam("Authorization") String authorization,
+            @NotNull @Valid AlterarSenhaRequest request) {
+        return service.alterarSenhaObrigatoria(authorization, request.novaSenha());
     }
 
     @GET

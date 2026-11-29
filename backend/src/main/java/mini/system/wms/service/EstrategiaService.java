@@ -1,6 +1,10 @@
 package mini.system.wms.service;
 
+import java.util.function.Supplier;
+
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
 
 import mini.system.wms.api.dto.estrategia.EstrategiaEstoqueDto;
@@ -32,6 +36,8 @@ public class EstrategiaService {
     private final EstrategiaPedidoRepository pedidoRepository;
     private final EstrategiaRecebimentoRepository recebimentoRepository;
     private final EstrategiaExpedicaoRepository expedicaoRepository;
+    @Inject
+    EntityManager entityManager;
 
     public EstrategiaService(EstrategiaEstoqueRepository estoqueRepository,
             EstrategiaPedidoRepository pedidoRepository,
@@ -50,7 +56,7 @@ public class EstrategiaService {
      */
     @Transactional
     public EstrategiaEstoque getEstoque() {
-        EstrategiaEstoque entity = estoqueRepository.findById(SINGLETON_ID);
+        EstrategiaEstoque entity = procurarParaInicializar(() -> estoqueRepository.findById(SINGLETON_ID));
         if (entity == null) {
             entity = new EstrategiaEstoque();
             entity.id = SINGLETON_ID;
@@ -64,7 +70,7 @@ public class EstrategiaService {
      */
     @Transactional
     public EstrategiaPedido getPedido() {
-        EstrategiaPedido entity = pedidoRepository.findById(SINGLETON_ID);
+        EstrategiaPedido entity = procurarParaInicializar(() -> pedidoRepository.findById(SINGLETON_ID));
         if (entity == null) {
             entity = new EstrategiaPedido();
             entity.id = SINGLETON_ID;
@@ -78,7 +84,7 @@ public class EstrategiaService {
      */
     @Transactional
     public EstrategiaRecebimento getRecebimento() {
-        EstrategiaRecebimento entity = recebimentoRepository.findById(SINGLETON_ID);
+        EstrategiaRecebimento entity = procurarParaInicializar(() -> recebimentoRepository.findById(SINGLETON_ID));
         if (entity == null) {
             entity = new EstrategiaRecebimento();
             entity.id = SINGLETON_ID;
@@ -92,13 +98,26 @@ public class EstrategiaService {
      */
     @Transactional
     public EstrategiaExpedicao getExpedicao() {
-        EstrategiaExpedicao entity = expedicaoRepository.findById(SINGLETON_ID);
+        EstrategiaExpedicao entity = procurarParaInicializar(() -> expedicaoRepository.findById(SINGLETON_ID));
         if (entity == null) {
             entity = new EstrategiaExpedicao();
             entity.id = SINGLETON_ID;
             expedicaoRepository.persist(entity);
         }
         return entity;
+    }
+
+    private <T> T procurarParaInicializar(Supplier<T> buscar) {
+        T existente = buscar.get();
+        if (existente != null) {
+            return existente;
+        }
+        // O dashboard pode consultar várias estratégias em paralelo na primeira visita.
+        entityManager.createNativeQuery("""
+                select 1 from pg_advisory_xact_lock(hashtextextended(
+                    'pontewms:estrategia:' || coalesce(nullif(current_setting('pontewms.armazem_id', true), ''), 'teste'), 0))
+                """).getSingleResult();
+        return buscar.get();
     }
 
     // --- DTO-facing get/update by area (used by EstrategiaResource) ---

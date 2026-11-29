@@ -3,6 +3,7 @@ package mini.system.wms.resource;
 import java.net.URI;
 import java.util.List;
 
+import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
@@ -19,6 +20,7 @@ import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
+import mini.system.wms.security.OperacaoArmazem;
 import mini.system.wms.api.dto.cadastroProduto.CadastroProdutoRequest;
 import mini.system.wms.api.dto.cadastroProduto.ProdutoResponse;
 import mini.system.wms.service.ProdutoService;
@@ -27,6 +29,8 @@ import mini.system.wms.service.ProdutoService;
  * Endpoints de produto. Os saldos são calculados na resposta; nunca editáveis
  * via CRUD. Exclusão é lógica.
  */
+@Transactional
+@OperacaoArmazem
 @Path("/api/produtos")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)

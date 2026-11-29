@@ -4,6 +4,7 @@ import { AdminLayout } from './components/AdminLayout'
 import { Layout } from './components/Layout'
 import { AdminArmazensPage } from './pages/AdminArmazensPage'
 import { AdminLoginPage } from './pages/AdminLoginPage'
+import { AlterarSenhaPage } from './pages/AlterarSenhaPage'
 import { CentralAlertasPage } from './pages/CentralAlertasPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { EstoquePage } from './pages/EstoquePage'
@@ -34,6 +35,7 @@ export function App() {
 
       {/* Área operacional (supervisor e operadores do armazém/loja) */}
       <Route element={<RequireAuth area="armazem" />}>
+        <Route path="alterar-senha" element={<AlterarSenhaPage />} />
         <Route element={<Layout />}>
           <Route index element={<DashboardPage />} />
           <Route path="alertas" element={<CentralAlertasPage />} />

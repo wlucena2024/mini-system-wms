@@ -4,6 +4,7 @@ import java.util.Optional;
 
 import io.quarkus.hibernate.orm.panache.PanacheRepository;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.LockModeType;
 
 import mini.system.wms.entity.Usuario;
 import mini.system.wms.entity.enums.PerfilUsuario;
@@ -24,7 +25,12 @@ public class UsuarioRepository implements PanacheRepository<Usuario> {
     }
 
     public Optional<Usuario> findSupervisor(Long armazemId) {
+        return findSupervisor(armazemId, LockModeType.NONE);
+    }
+
+    public Optional<Usuario> findSupervisor(Long armazemId, LockModeType lockMode) {
         return find("armazem.id = ?1 and perfil = ?2 order by id", armazemId, PerfilUsuario.SUPERVISOR)
+                .withLock(lockMode)
                 .firstResultOptional();
     }
 

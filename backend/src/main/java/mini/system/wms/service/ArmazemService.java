@@ -5,10 +5,12 @@ import java.util.List;
 import java.util.Locale;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 
 import mini.system.wms.api.dto.armazem.ArmazemRequest;
 import mini.system.wms.api.dto.armazem.ArmazemResponse;
+import mini.system.wms.api.dto.armazem.SenhaTemporariaResponse;
 import mini.system.wms.entity.Armazem;
 import mini.system.wms.entity.Usuario;
 import mini.system.wms.entity.enums.PerfilUsuario;
@@ -100,6 +102,18 @@ public class ArmazemService {
     @Transactional
     public ArmazemResponse reativar(Long id) {
         return mudarStatus(id, StatusArmazem.ATIVO, null);
+    }
+
+    @Transactional
+    public SenhaTemporariaResponse redefinirSenhaSupervisor(Long id) {
+        obter(id);
+        Usuario supervisor = usuarioRepository.findSupervisor(id, LockModeType.PESSIMISTIC_WRITE)
+                .orElseThrow(() -> new EntityNotFoundException("A unidade não tem um supervisor cadastrado."));
+        String senhaTemporaria = senhaService.gerarTemporaria();
+        supervisor.senhaHash = senhaService.gerarHash(senhaTemporaria);
+        supervisor.versaoCredencial++;
+        supervisor.trocaSenhaObrigatoria = true;
+        return new SenhaTemporariaResponse(supervisor.login, senhaTemporaria);
     }
 
     /**

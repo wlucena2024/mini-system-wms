@@ -27,5 +27,8 @@ export function RequireAuth({ area }: RequireAuthProps) {
   if (area === 'armazem' && ehMaster) {
     return <Navigate to="/admin" replace />
   }
+  if (usuario.trocaSenhaObrigatoria && location.pathname !== '/alterar-senha') {
+    return <Navigate to="/alterar-senha" replace />
+  }
   return <Outlet />
 }

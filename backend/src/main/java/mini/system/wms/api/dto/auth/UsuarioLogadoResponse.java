@@ -12,7 +12,8 @@ public record UsuarioLogadoResponse(
         PerfilUsuario perfil,
         Long armazemId,
         String armazemNome,
-        TipoArmazem armazemTipo) {
+        TipoArmazem armazemTipo,
+        boolean trocaSenhaObrigatoria) {
 
     public static UsuarioLogadoResponse from(Usuario usuario) {
         return new UsuarioLogadoResponse(
@@ -22,6 +23,7 @@ public record UsuarioLogadoResponse(
                 usuario.perfil,
                 usuario.armazem != null ? usuario.armazem.id : null,
                 usuario.armazem != null ? usuario.armazem.nome : null,
-                usuario.armazem != null ? usuario.armazem.tipo : null);
+                usuario.armazem != null ? usuario.armazem.tipo : null,
+                usuario.trocaSenhaObrigatoria);
     }
 }

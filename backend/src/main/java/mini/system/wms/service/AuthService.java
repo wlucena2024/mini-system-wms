@@ -1,9 +1,12 @@
 package mini.system.wms.service;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.Locale;
+import java.util.Objects;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 
 import mini.system.wms.api.dto.auth.LoginRequest;
@@ -14,6 +17,7 @@ import mini.system.wms.entity.Usuario;
 import mini.system.wms.entity.enums.PerfilUsuario;
 import mini.system.wms.entity.enums.StatusArmazem;
 import mini.system.wms.exception.AutenticacaoException;
+import mini.system.wms.exception.BusinessException;
 import mini.system.wms.repository.UsuarioRepository;
 import mini.system.wms.security.DadosToken;
 import mini.system.wms.security.JwtService;
@@ -63,6 +67,10 @@ public class AuthService {
         validarSituacao(usuario);
 
         usuario.ultimoLoginEm = LocalDateTime.now();
+        return emitirSessao(usuario);
+    }
+
+    private LoginResponse emitirSessao(Usuario usuario) {
         JwtService.TokenEmitido emitido = jwtService.emitir(usuario);
         return new LoginResponse(
                 emitido.token(), emitido.expiraEm().toString(), UsuarioLogadoResponse.from(usuario));
@@ -74,6 +82,33 @@ public class AuthService {
      */
     @Transactional
     public Usuario autenticar(String authorization) {
+        DadosToken dados = extrairToken(authorization);
+        Usuario usuario = usuarioRepository.findById(dados.usuarioId());
+        validarSessao(usuario, dados);
+        return usuario;
+    }
+
+    @Transactional
+    public LoginResponse alterarSenhaObrigatoria(String authorization, String novaSenha) {
+        DadosToken dados = extrairToken(authorization);
+        Usuario usuario = usuarioRepository.findById(dados.usuarioId(), LockModeType.PESSIMISTIC_WRITE);
+        validarSessao(usuario, dados);
+        if (!usuario.trocaSenhaObrigatoria) {
+            throw new BusinessException("Esta conta não tem uma troca de senha pendente.");
+        }
+        if (novaSenha.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new BusinessException("A nova senha pode ter no máximo 72 bytes em UTF-8.");
+        }
+        if (senhaService.confere(novaSenha, usuario.senhaHash)) {
+            throw new BusinessException("Escolha uma senha diferente da senha temporária.");
+        }
+        usuario.senhaHash = senhaService.gerarHash(novaSenha);
+        usuario.versaoCredencial++;
+        usuario.trocaSenhaObrigatoria = false;
+        return emitirSessao(usuario);
+    }
+
+    private DadosToken extrairToken(String authorization) {
         if (authorization == null || !authorization.regionMatches(true, 0, "Bearer ", 0, 7)) {
             throw new AutenticacaoException("Faça login para continuar.");
         }
@@ -81,13 +116,16 @@ public class AuthService {
         if (token.isEmpty()) {
             throw new AutenticacaoException("Faça login para continuar.");
         }
-        DadosToken dados = jwtService.verificar(token);
-        Usuario usuario = usuarioRepository.findById(dados.usuarioId());
-        if (usuario == null || usuario.perfil != dados.perfil()) {
+        return jwtService.verificar(token);
+    }
+
+    private void validarSessao(Usuario usuario, DadosToken dados) {
+        if (usuario == null || usuario.perfil != dados.perfil()
+                || usuario.versaoCredencial != dados.versaoCredencial()
+                || !Objects.equals(usuario.armazem != null ? usuario.armazem.id : null, dados.armazemId())) {
             throw new AutenticacaoException("Sessão inválida. Faça login novamente.");
         }
         validarSituacao(usuario);
-        return usuario;
     }
 
     @Transactional

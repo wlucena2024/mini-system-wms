@@ -24,12 +24,15 @@ import mini.system.wms.service.AuthService;
 public class AuthFilter {
 
     private final AuthService authService;
+    private final ArmazemAutenticado armazemAutenticado;
     private final boolean habilitado;
 
     public AuthFilter(
             AuthService authService,
+            ArmazemAutenticado armazemAutenticado,
             @ConfigProperty(name = "wms.security.enabled", defaultValue = "true") boolean habilitado) {
         this.authService = authService;
+        this.armazemAutenticado = armazemAutenticado;
         this.habilitado = habilitado;
     }
 
@@ -48,6 +51,11 @@ public class AuthFilter {
 
         Usuario usuario = authService.autenticar(contexto.getHeaderString(HttpHeaders.AUTHORIZATION));
 
+        if (usuario.trocaSenhaObrigatoria
+                && !caminho.equals("/api/auth/alterar-senha") && !caminho.equals("/api/auth/eu")) {
+            throw new AcessoNegadoException("Defina uma nova senha para continuar.");
+        }
+
         boolean areaAdmin = caminho.startsWith("/api/admin/");
         boolean areaAuth = caminho.startsWith("/api/auth/");
         if (usuario.perfil == PerfilUsuario.MASTER) {
@@ -57,6 +65,8 @@ public class AuthFilter {
             }
         } else if (areaAdmin) {
             throw new AcessoNegadoException("Acesso restrito ao administrador geral.");
+        } else if (!areaAuth) {
+            armazemAutenticado.definir(usuario.armazem.id);
         }
     }
 

@@ -13,6 +13,12 @@ export interface UsuarioLogado {
   armazemId: number | null
   armazemNome: string | null
   armazemTipo: TipoArmazem | null
+  trocaSenhaObrigatoria?: boolean
+}
+
+export interface SenhaTemporariaResponse {
+  login: string
+  senhaTemporaria: string
 }
 
 export interface LoginRequest {

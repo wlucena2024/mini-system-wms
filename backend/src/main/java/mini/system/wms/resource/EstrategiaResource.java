@@ -2,6 +2,7 @@ package mini.system.wms.resource;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import jakarta.transaction.Transactional;
 import jakarta.validation.Validator;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
@@ -18,6 +19,7 @@ import java.util.Set;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
+import mini.system.wms.security.OperacaoArmazem;
 import mini.system.wms.api.dto.estrategia.EstrategiaEstoqueDto;
 import mini.system.wms.api.dto.estrategia.EstrategiaExpedicaoDto;
 import mini.system.wms.api.dto.estrategia.EstrategiaPedidoDto;
@@ -30,6 +32,8 @@ import mini.system.wms.service.EstrategiaService;
  * {estoque, pedido, recebimento, expedicao}; área desconhecida -> 404. O corpo
  * do PUT é desserializado para o DTO correspondente à área e validado.
  */
+@Transactional
+@OperacaoArmazem
 @Path("/api/estrategias")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)

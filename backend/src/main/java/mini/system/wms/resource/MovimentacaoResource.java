@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import jakarta.transaction.Transactional;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -14,6 +15,7 @@ import jakarta.ws.rs.core.MediaType;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
+import mini.system.wms.security.OperacaoArmazem;
 import mini.system.wms.api.dto.movimentacao.MovimentacaoResponse;
 import mini.system.wms.entity.enums.OrigemDocumento;
 import mini.system.wms.entity.enums.TipoMovimentacao;
@@ -25,6 +27,8 @@ import mini.system.wms.repository.MovimentacaoEstoqueRepository;
  * diretamente. Os filtros são todos opcionais; o resultado é ordenado por
  * {@code dataHora} desc.
  */
+@Transactional
+@OperacaoArmazem
 @Path("/api/movimentacoes")
 @Produces(MediaType.APPLICATION_JSON)
 @Tag(name = "Movimentações")

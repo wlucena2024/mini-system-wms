@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
+import jakarta.transaction.Transactional;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -23,13 +24,15 @@ import mini.system.wms.api.dto.pedido.ImportarCsvResult;
 import mini.system.wms.api.dto.pedido.PedidoResponse;
 import mini.system.wms.api.dto.pedido.RelatorioPedidoResponse;
 import mini.system.wms.entity.enums.TipoPedido;
-import mini.system.wms.exception.CsvImportException;
+import mini.system.wms.security.OperacaoArmazem;
 import mini.system.wms.service.PedidoService;
 
 /**
  * Endpoints de pedido: criação (respeitando a estratégia), listagem com filtro,
  * cancelamento, import via CSV ({@code text/csv}) e relatório físico-vs-virtual.
  */
+@Transactional
+@OperacaoArmazem
 @Path("/api/pedidos")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
@@ -86,13 +89,8 @@ public class PedidoResource {
             @QueryParam("cliente") String cliente,
             @QueryParam("plataforma") String plataforma,
             String csvBody) {
-        try {
-            ImportarCsvResult result = service.importarCsv(csvBody, tipo, cliente, plataforma);
-            return Response.status(Response.Status.CREATED).entity(result).build();
-        } catch (CsvImportException e) {
-            ImportarCsvResult result = new ImportarCsvResult(false, null, null, 0, e.getErros());
-            return Response.status(422).entity(result).build();
-        }
+        ImportarCsvResult result = service.importarCsv(csvBody, tipo, cliente, plataforma);
+        return Response.status(Response.Status.CREATED).entity(result).build();
     }
 
     @GET

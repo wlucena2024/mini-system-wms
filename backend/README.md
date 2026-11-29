@@ -16,6 +16,22 @@ You can run your application in dev mode that enables live coding using:
 
 ## Packaging and running the application
 
+### Isolamento de dados por unidade
+
+O PostgreSQL limita os dados operacionais ao armazém ou à loja autenticada. A migração `db/003-isolamento-por-unidade.sql` é obrigatória e deve rodar, após a criação das tabelas, com o usuário comum da aplicação, sem `SUPERUSER` ou `BYPASSRLS`.
+
+Para atualizar um banco com registros operacionais, faça um backup e confirme a unidade proprietária do conjunto legado antes de executar a migração. O script atribui todos os dados operacionais anteriores ao ID informado e aborta se houver dados sem um proprietário informado.
+
+```shell
+psql -h <host> -U <usuario-da-aplicacao> -d <banco> -v unidade_legado=<id-confirmado> -f db/003-isolamento-por-unidade.sql
+```
+
+Em um banco novo e vazio, omita `-v unidade_legado=<id-confirmado>`. Depois da migração, inicie ou reinicie a versão atual do backend. Somente requisições operacionais com uma unidade autenticada podem consultar ou gravar dados dessas tabelas.
+
+Para habilitar a redefinição de senhas em implantações com geração automática de esquema desativada, aplique também `db/004-troca-de-senha.sql` antes de iniciar o backend.
+
+### Build do backend
+
 The application can be packaged using:
 
 ```shell script

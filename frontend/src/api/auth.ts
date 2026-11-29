@@ -10,3 +10,7 @@ export function loginArmazem(body: LoginRequest): Promise<LoginResponse> {
 export function loginAdmin(body: LoginRequest): Promise<LoginResponse> {
   return post<LoginResponse>('/auth/admin/login', body)
 }
+
+export function alterarSenhaObrigatoria(novaSenha: string): Promise<LoginResponse> {
+  return post<LoginResponse>('/auth/alterar-senha', { novaSenha })
+}

@@ -85,6 +85,16 @@ public class ArmazemAdminResource {
         return service.reativar(id);
     }
 
+    @POST
+    @Path("/{id}/redefinir-senha")
+    @Consumes(MediaType.WILDCARD)
+    @Operation(summary = "Gera uma senha temporária para o supervisor da unidade")
+    public Response redefinirSenha(@PathParam("id") Long id) {
+        return Response.ok(service.redefinirSenhaSupervisor(id))
+                .header("Cache-Control", "no-store")
+                .build();
+    }
+
     @DELETE
     @Path("/{id}")
     @Operation(summary = "Exclui o armazém/loja e seus usuários")
