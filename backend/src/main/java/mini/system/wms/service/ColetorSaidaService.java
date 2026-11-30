@@ -38,14 +38,16 @@ public class ColetorSaidaService {
     private final LeituraSaidaRepository leituras;
     private final PedidoService pedidoService;
     private final MovimentacaoEstoqueService estoque;
+    private final CheckoutService checkout;
 
     public ColetorSaidaService(PedidoRepository pedidos, ExpedicaoRepository expedicoes, LeituraSaidaRepository leituras,
-            PedidoService pedidoService, MovimentacaoEstoqueService estoque) {
+            PedidoService pedidoService, MovimentacaoEstoqueService estoque, CheckoutService checkout) {
         this.pedidos = pedidos;
         this.expedicoes = expedicoes;
         this.leituras = leituras;
         this.pedidoService = pedidoService;
         this.estoque = estoque;
+        this.checkout = checkout;
     }
 
     public List<Documento> listar(EtapaSaida etapa) {
@@ -64,7 +66,16 @@ public class ColetorSaidaService {
 
     @Transactional
     public ColetorSaidaResponse ler(EtapaSaida etapa, Long id, String codigo) {
+        return ler(etapa, id, codigo, null);
+    }
+
+    @Transactional
+    public ColetorSaidaResponse ler(EtapaSaida etapa, Long id, String codigo, String operador) {
         Alvo alvo = alvo(etapa, id, true);
+        if (etapa == EtapaSaida.EXPEDICAO && checkout.obrigatorio(alvo.pedido)) {
+            checkout.lerVolume(alvo.pedido, codigo, operador);
+            return montarResposta(etapa, alvo);
+        }
         if (etapa == EtapaSaida.SEPARACAO) exigirSemDivergencia(alvo.pedido);
         var embalagem = alvo.pedido.itens.stream()
                 .filter(item -> item.quantidade > 0)
@@ -89,6 +100,9 @@ public class ColetorSaidaService {
     @Transactional
     public ColetorSaidaResponse desfazer(EtapaSaida etapa, Long id, Long produtoId) {
         Alvo alvo = alvo(etapa, id, true);
+        if (etapa == EtapaSaida.EXPEDICAO && checkout.obrigatorio(alvo.pedido)) {
+            throw new ConflictException("Esta expedição é conferida por volumes.");
+        }
         if (etapa == EtapaSaida.SEPARACAO) exigirSemDivergencia(alvo.pedido);
         LeituraSaida ultima = leituras.find("pedido.id = ?1 and etapa = ?2 and produto.id = ?3 order by id desc",
                 alvo.pedido.id, etapa, produtoId).firstResultOptional()
@@ -196,7 +210,7 @@ public class ColetorSaidaService {
         Expedicao expedicao = bloquear ? expedicoes.findById(id, LockModeType.PESSIMISTIC_WRITE) : expedicoes.findById(id);
         if (expedicao == null) throw new EntityNotFoundException("Expedição não encontrada.");
         Pedido pedido = expedicao.pedido;
-        if (bloquear) pedidos.getEntityManager().refresh(pedido, LockModeType.PESSIMISTIC_WRITE);
+        if (bloquear) pedidos.bloquearAtualizado(pedido);
         exigirAberto(pedido);
         if (expedicao.status != StatusExpedicao.PENDENTE || pedido.separadoEm == null) {
             throw new ConflictException("Selecione uma expedição pendente com separação concluída.");
@@ -211,6 +225,10 @@ public class ColetorSaidaService {
     }
 
     private ColetorSaidaResponse montarResposta(EtapaSaida etapa, Alvo alvo) {
+        if (etapa == EtapaSaida.EXPEDICAO && checkout.obrigatorio(alvo.pedido)) {
+            return new ColetorSaidaResponse(documento(alvo.pedido, alvo.expedicao), List.of(), null,
+                    checkout.resposta(alvo.pedido));
+        }
         var quantidades = leituras.quantidades(alvo.pedido.id, etapa);
         List<Item> itens = previstos(alvo.pedido).values().stream().map(item -> {
             Produto produto = item.produto;
@@ -220,7 +238,7 @@ public class ColetorSaidaService {
         }).toList();
         var divergencia = etapa == EtapaSaida.SEPARACAO ? pendente(alvo.pedido) : null;
         return new ColetorSaidaResponse(documento(alvo.pedido, alvo.expedicao), itens,
-                divergencia == null ? null : divergencia.motivo);
+                divergencia == null ? null : divergencia.motivo, null);
     }
 
     private Documento documento(Pedido pedido, Expedicao expedicao) {

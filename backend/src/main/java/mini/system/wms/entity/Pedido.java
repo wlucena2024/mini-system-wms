@@ -63,6 +63,9 @@ public class Pedido {
     @Column(name = "separado_em")
     public LocalDateTime separadoEm;
 
+    @Column(name = "checkout_em")
+    public LocalDateTime checkoutEm;
+
     @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true)
     public List<PedidoItem> itens = new ArrayList<>();
 }

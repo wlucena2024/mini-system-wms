@@ -521,17 +521,20 @@ function ExpedicaoArea() {
 
   const [observacoes, setObservacoes] = useState('')
   const [coletoresAtivos, setColetoresAtivos] = useState(false)
+  const [checkoutAtivo, setCheckoutAtivo] = useState(false)
 
   useEffect(() => {
     if (query.data) {
       setObservacoes(query.data.observacoes ?? '')
       setColetoresAtivos(query.data.coletoresAtivos)
+      setCheckoutAtivo(query.data.checkoutAtivo)
     }
   }, [query.data])
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    const body: EstrategiaExpedicaoDto = { observacoes, coletoresAtivos: ehArmazem || coletoresAtivos }
+    const body: EstrategiaExpedicaoDto = { observacoes, coletoresAtivos: ehArmazem || coletoresAtivos,
+      checkoutAtivo: ehArmazem || checkoutAtivo }
     await salvar(body)
   }
 
@@ -569,6 +572,15 @@ function ExpedicaoArea() {
         <p id="expedicao-coletores-dica" className="field__hint">
           {ehArmazem ? 'No armazém, os dois coletores ficam sempre ativos.'
             : 'Ative para conferir por código de barras antes da expedição.'}
+        </p>
+        <div className="field field--checkbox">
+          <input id="expedicao-checkout" type="checkbox" checked={ehArmazem || checkoutAtivo}
+            disabled={ehArmazem} onChange={(evento) => setCheckoutAtivo(evento.target.checked)}
+            aria-describedby="expedicao-checkout-dica" />
+          <label className="field__label" htmlFor="expedicao-checkout">Checkout e conferência por volumes</label>
+        </div>
+        <p id="expedicao-checkout-dica" className="field__hint">
+          {ehArmazem ? 'Obrigatório no armazém.' : 'Ao ativar, o pedido passa pela separação, pelo checkout e pela leitura dos volumes na expedição.'}
         </p>
       </AreaCard>
   )

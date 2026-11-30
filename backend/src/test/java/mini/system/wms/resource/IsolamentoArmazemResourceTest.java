@@ -79,6 +79,28 @@ class IsolamentoArmazemResourceTest {
     Totp totp;
 
     @Test
+    @EnabledIfEnvironmentVariable(named = "WMS_TESTE_MVP_DESCARTAVEL", matches = "true")
+    void checkoutVemAtivoNoArmazemESegueEstrategiaDaLoja() {
+        String armazem = tokenDeTeste("WMS_TESTE_UNIDADE_COM_PRODUTOS");
+        String loja = tokenDeTeste("WMS_TESTE_OUTRA_UNIDADE");
+        String status = "/api/expedicoes/coletor/status";
+        String estrategia = "/api/estrategias/expedicao";
+        given().auth().oauth2(armazem).get(status).then().statusCode(200).body("checkoutAtivo", equalTo(true));
+        given().auth().oauth2(armazem).contentType(ContentType.JSON).body(Map.of("checkoutAtivo", false))
+                .put(estrategia).then().statusCode(200).body("checkoutAtivo", equalTo(true));
+        given().auth().oauth2(loja).get(status).then().statusCode(200).body("checkoutAtivo", equalTo(false));
+        try {
+            given().auth().oauth2(loja).contentType(ContentType.JSON).body(Map.of("checkoutAtivo", true))
+                    .put(estrategia).then().statusCode(200).body("checkoutAtivo", equalTo(true));
+            given().auth().oauth2(loja).get(status).then().statusCode(200)
+                    .body("ativo", equalTo(true)).body("checkoutDisponivel", equalTo(true));
+        } finally {
+            given().auth().oauth2(loja).contentType(ContentType.JSON).body(Map.of("checkoutAtivo", false))
+                    .put(estrategia).then().statusCode(200);
+        }
+    }
+
+    @Test
     void limitaListagemEConsultaPorIdAUnidadeAutenticada() {
         String proprietario = tokenDeTeste("WMS_TESTE_UNIDADE_COM_PRODUTOS");
         String outraUnidade = tokenDeTeste("WMS_TESTE_OUTRA_UNIDADE");
@@ -213,6 +235,49 @@ class IsolamentoArmazemResourceTest {
                 .get("/api/movimentacoes").then().statusCode(200)
                 .body("tipo", hasItem("ENTRADA"))
                 .body("origemNumero", hasItem(codigo.toUpperCase(java.util.Locale.ROOT)));
+
+        conferirSaidaPorVolumes(supervisor, operador, outraUnidade, produto, ean);
+    }
+
+    private void conferirSaidaPorVolumes(String supervisor, String operador, String outraUnidade, int produto, String ean) {
+        int pedido = given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .body(Map.of("tipo", "FISICO", "itens", List.of(Map.of("produtoId", produto, "quantidade", 3))))
+                .post("/api/pedidos").then().statusCode(201).extract().path("id");
+        int expedicao = given().auth().oauth2(supervisor).contentType(ContentType.JSON).body(Map.of("pedidoId", pedido))
+                .post("/api/expedicoes").then().statusCode(201).extract().path("id");
+        String separacao = "/api/expedicoes/coletor/separacao/" + pedido;
+        for (int i = 0; i < 3; i++) {
+            given().auth().oauth2(supervisor).contentType(ContentType.JSON).body(Map.of("codigo", ean))
+                    .post(separacao + "/ler").then().statusCode(200);
+        }
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON).post(separacao + "/concluir").then().statusCode(204);
+        String checkout = "/api/expedicoes/checkout/" + pedido;
+        given().auth().oauth2(outraUnidade).get(checkout).then().statusCode(404);
+        given().auth().oauth2(operador).get(checkout).then().statusCode(403);
+
+        String primeiraChave = UUID.randomUUID().toString();
+        var abertura = given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .header("Idempotency-Key", primeiraChave).body(Map.of())
+                .post(checkout + "/volumes").then().statusCode(200).extract();
+        int primeiro = abertura.path("volumes[0].id");
+        String etiqueta = abertura.path("volumes[0].codigo");
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .header("Idempotency-Key", primeiraChave).body(Map.of())
+                .post(checkout + "/volumes").then().statusCode(200).body("volumes.size()", equalTo(1));
+        given().auth().oauth2(supervisor).post(checkout + "/concluir").then().statusCode(409);
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON).body(Map.of("codigo", ean, "embalagens", 3))
+                .post(checkout + "/volumes/" + primeiro + "/itens").then().statusCode(200)
+                .body("produtos[0].embalado", equalTo(3));
+        given().auth().oauth2(supervisor).post(checkout + "/concluir").then().statusCode(200);
+
+        String saida = "/api/expedicoes/coletor/expedicao/" + expedicao;
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON).post(saida + "/concluir").then().statusCode(409);
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON).body(Map.of("codigo", ean))
+                .post(saida + "/ler").then().statusCode(422);
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON).body(Map.of("codigo", etiqueta))
+                .post(saida + "/ler").then().statusCode(200).body("checkout.volumes[0].codigo", equalTo(etiqueta));
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON).post(saida + "/concluir").then().statusCode(204);
+        given().auth().oauth2(supervisor).get("/api/produtos/{id}", produto).then().statusCode(200).body("saldoFisico", equalTo(0));
     }
 
     private String criarOperadorLocal(String token, String login, boolean delegar) {

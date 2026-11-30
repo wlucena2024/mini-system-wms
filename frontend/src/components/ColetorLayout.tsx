@@ -1,4 +1,4 @@
-import { ArrowRight, ClipboardCheck, LayoutDashboard, LogOut, PackageCheck, ScanBarcode, Truck } from 'lucide-react'
+import { ArrowRight, ClipboardCheck, LayoutDashboard, LogOut, PackageCheck, PackagePlus, ScanBarcode, Truck } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation, useOutletContext } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import {
@@ -22,6 +22,10 @@ const OPERACOES = [
     descricao: 'Confira os produtos de um pedido.',
   },
   {
+    rota: ROTAS_COLETORES_SAIDA.checkout, nome: 'Checkout', icone: PackagePlus,
+    descricao: 'Monte os volumes e imprima as etiquetas.',
+  },
+  {
     rota: ROTAS_COLETORES_SAIDA.expedicao, nome: 'Expedição', icone: Truck,
     descricao: 'Confirme a conferência de saída.',
   },
@@ -42,9 +46,11 @@ export function ColetorLayout() {
   const podeExpedir = temPermissaoTela(usuario, 'EXPEDICOES')
   const recebimento = useStatusColetor(podeReceber)
   const saida = useStatusColetoresSaida(podeExpedir)
-  const disponiveis = OPERACOES.filter(({ rota }) => rota === ROTA_COLETOR_RECEBIMENTO
-    ? podeReceber && recebimento.data?.ativo
-    : podeExpedir && saida.data?.ativo)
+  const disponiveis = OPERACOES.filter(({ rota }) => {
+    if (rota === ROTA_COLETOR_RECEBIMENTO) return podeReceber && recebimento.data?.ativo
+    if (rota === ROTAS_COLETORES_SAIDA.checkout) return podeExpedir && saida.data?.checkoutDisponivel
+    return podeExpedir && saida.data?.ativo
+  })
   const inicio = pathname.replace(/\/+$/, '') === ROTA_PORTAL_COLETOR
   const permitido = inicio || podeAcessarRota(usuario, pathname)
   const contexto: PortalContext = {

@@ -1,4 +1,5 @@
-import { get, post } from './client'
+import { get, post, postIdempotente } from './client'
+import type { Checkout } from './checkout'
 import type { ProdutoEmbalagemResponse } from './types'
 
 export type EtapaSaida = 'separacao' | 'expedicao'
@@ -11,6 +12,7 @@ export interface DocumentoColetorSaida {
 }
 
 export interface ConferenciaSaida {
+  checkout: Checkout | null
   divergenciaPendente?: string | null
   documento: DocumentoColetorSaida
   itens: {
@@ -27,7 +29,7 @@ export interface ConferenciaSaida {
 const BASE = '/expedicoes/coletor'
 
 export function statusColetoresSaida() {
-  return get<{ ativo: boolean }>(BASE + '/status')
+  return get<{ ativo: boolean; checkoutAtivo: boolean; checkoutDisponivel: boolean }>(BASE + '/status')
 }
 
 export function listarDocumentosSaida(etapa: EtapaSaida) {
@@ -59,4 +61,3 @@ export function apontarDivergenciaSaida(id: number, motivo: string) {
 export function decidirDivergenciaSaida(id: number, acao: DecisaoSeparacao) {
   return post<void>(`${BASE}/separacao/${id}/divergencia/decidir`, { acao })
 }
-import { postIdempotente } from './client'

@@ -11,6 +11,8 @@ const TONE_BY_STATUS: Record<string, string> = {
   // Pedido
   RESERVADO: 'info',
   BAIXADO: 'warning',
+  SEPARADO: 'info',
+  CONFERIDO: 'success',
   EXPEDIDO: 'success',
   CANCELADO: 'neutral',
   // Recebimento
@@ -33,6 +35,8 @@ const TONE_BY_STATUS: Record<string, string> = {
 const LABEL_BY_STATUS: Record<string, string> = {
   RESERVADO: 'Reservado',
   BAIXADO: 'Baixado',
+  SEPARADO: 'Separado',
+  CONFERIDO: 'Conferido',
   EXPEDIDO: 'Expedido',
   CANCELADO: 'Cancelado',
   RASCUNHO: 'Rascunho',

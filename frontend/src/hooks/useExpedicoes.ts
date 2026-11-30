@@ -31,6 +31,8 @@ export function invalidarExpedicoes(queryClient: ReturnType<typeof useQueryClien
   queryClient.invalidateQueries({ queryKey: ['movimentacoes'] })
   queryClient.invalidateQueries({ queryKey: ['alertas'] })
   queryClient.invalidateQueries({ queryKey: ['coletor-saida'] })
+  queryClient.invalidateQueries({ queryKey: ['checkout'] })
+  queryClient.invalidateQueries({ queryKey: ['coletor-saida-status'] })
 }
 
 export function useCriarExpedicao() {

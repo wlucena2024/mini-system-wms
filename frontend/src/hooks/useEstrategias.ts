@@ -89,6 +89,7 @@ export function useSalvarEstrategiaExpedicao() {
       queryClient.invalidateQueries({ queryKey: [...ESTRATEGIAS_KEY, 'expedicao'] })
       queryClient.invalidateQueries({ queryKey: ['coletor-saida-status'] })
       queryClient.invalidateQueries({ queryKey: ['coletor-saida'] })
+      queryClient.invalidateQueries({ queryKey: ['checkout'] })
     },
   })
 }

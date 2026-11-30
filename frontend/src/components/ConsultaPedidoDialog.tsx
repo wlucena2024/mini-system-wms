@@ -13,7 +13,7 @@ export function ConsultaPedidoDialog({ pedido, onClose }: { pedido: PedidoRespon
       <dl className="pedido-consulta__dados">
         <div><dt>Cliente</dt><dd>{pedido.cliente || '—'}</dd></div>
         <div><dt>Data</dt><dd>{formatarDataIso(pedido.data)}</dd></div>
-        <div><dt>Status</dt><dd><StatusBadge status={pedido.status} /></dd></div>
+        <div><dt>Status</dt><dd><StatusBadge status={pedido.statusOperacional ?? pedido.status} /></dd></div>
         <div><dt>Tipo</dt><dd>{pedido.tipo === 'FISICO' ? 'Físico' : 'Virtual'}</dd></div>
         <div><dt>Modo de baixa</dt><dd>{pedido.modoBaixa === 'RESERVA' ? 'Reserva' : 'Baixa direta'}</dd></div>
         {pedido.plataforma && <div><dt>Plataforma</dt><dd>{pedido.plataforma}</dd></div>}

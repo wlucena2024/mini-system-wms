@@ -2,7 +2,7 @@ import { ArrowLeft, Check, Minus, ScanBarcode } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   apontarDivergenciaSaida, decidirDivergenciaSaida,
   concluirColetorSaida, desfazerLeituraSaida, listarDocumentosSaida,
@@ -11,6 +11,7 @@ import {
 import type { ConferenciaSaida, DecisaoSeparacao, EtapaSaida } from '../api/coletorSaida'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import { ROTAS_COLETORES_SAIDA } from '../auth/permissoesTelas'
 import { Button } from '../components/Button'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { EmptyState } from '../components/EmptyState'
@@ -63,6 +64,8 @@ export function ColetorSaidaPage({ etapa }: { etapa: EtapaSaida }) {
 }
 
 function FilaSaida({ etapa }: { etapa: EtapaSaida }) {
+  const navigate = useNavigate()
+  const status = useStatusColetoresSaida()
   const [params, setParams] = useSearchParams()
   const [ocupado, setOcupado] = useState(false)
   const fila = useQuery({
@@ -94,7 +97,11 @@ function FilaSaida({ etapa }: { etapa: EtapaSaida }) {
       </section>
       {selecionado && (
         <Conferencia key={selecionado.id} etapa={etapa} id={selecionado.id} onOcupado={setOcupado}
-            onConcluir={() => setParams({}, { replace: true })} />
+            onConcluir={(irCheckout) => {
+              if (irCheckout && etapa === 'separacao' && status.data?.checkoutAtivo) {
+                navigate(ROTAS_COLETORES_SAIDA.checkout + '?documento=' + selecionado.id)
+              } else setParams({}, { replace: true })
+            }} />
       )}
     </>
   )
@@ -104,7 +111,7 @@ interface ConferenciaProps {
   etapa: EtapaSaida
   id: number
   onOcupado: (ocupado: boolean) => void
-  onConcluir: () => void
+  onConcluir: (irCheckout: boolean) => void
 }
 
 function Conferencia({ etapa, id, onOcupado, onConcluir }: ConferenciaProps) {
@@ -122,12 +129,13 @@ function Conferencia({ etapa, id, onOcupado, onConcluir }: ConferenciaProps) {
   const chave = ['coletor-saida', etapa, id] as const
   const query = useQuery({ queryKey: chave, queryFn: () => obterConferenciaSaida(etapa, id) })
   const carregado = query.isSuccess
+  const checkout = query.data?.checkout
 
   useEffect(() => {
     if (carregado) input.current?.focus()
-  }, [carregado])
+  }, [carregado, checkout?.concluidoEm])
 
-  async function operar(acao: () => Promise<ConferenciaSaida | void>, retorno: string) {
+  async function operar(acao: () => Promise<ConferenciaSaida | void>, retorno: string, irCheckout = false) {
     if (emCurso.current) return
     emCurso.current = true
     setPendente(true)
@@ -140,7 +148,7 @@ function Conferencia({ etapa, id, onOcupado, onConcluir }: ConferenciaProps) {
         queryClient.setQueryData(chave, atualizada)
         setMensagem(retorno)
       } else {
-        onConcluir()
+        onConcluir(irCheckout)
         invalidarExpedicoes(queryClient)
         showToast(retorno, 'success')
       }
@@ -158,9 +166,9 @@ function Conferencia({ etapa, id, onOcupado, onConcluir }: ConferenciaProps) {
   function ler(event: FormEvent) {
     event.preventDefault()
     if (emCurso.current) return
-    const leitura = codigo.trim()
-    if (!/^[0-9]{1,32}$/.test(leitura)) {
-      setErro('Leia ou digite um código numérico de até 32 dígitos.')
+    const leitura = checkout ? codigo.trim().toUpperCase().replace(/^\]A[0-9]/, '').replace(/^\*|\*$/g, '') : codigo.trim()
+    if (!(checkout ? /^V[0-9]{1,19}$/ : /^[0-9]{1,32}$/).test(leitura)) {
+      setErro(checkout ? 'Leia ou digite o código da etiqueta do volume.' : 'Leia ou digite um código numérico de até 32 dígitos.')
       input.current?.focus()
       return
     }
@@ -170,6 +178,55 @@ function Conferencia({ etapa, id, onOcupado, onConcluir }: ConferenciaProps) {
 
   if (query.isLoading) return <Spinner label="Carregando itens do pedido..." />
   if (query.isError && !query.data) return <ErrorState message={query.error.message} onRetry={() => query.refetch()} />
+  if (checkout) {
+    const lidos = checkout.volumes.filter((volume) => volume.lidoEm).length
+    return (
+      <>
+        <section className="panel">
+          {!checkout.concluidoEm ? (
+            <>
+              <p>Conclua o checkout do pedido {checkout.pedidoNumero} para liberar a leitura.</p>
+              <Link className="btn btn--secondary" to={ROTAS_COLETORES_SAIDA.checkout + '?documento=' + checkout.pedidoId}>
+                Abrir checkout
+              </Link>
+            </>
+          ) : (
+            <>
+              <div className="coletor-progresso">
+                <strong>{lidos} de {checkout.volumes.length} volumes conferidos</strong>
+                <progress aria-label="Volumes conferidos" value={lidos} max={checkout.volumes.length || 1} />
+              </div>
+              <form className="filters" onSubmit={ler}>
+                <label className="field">
+                  <span className="field__label">Código da etiqueta do volume</span>
+                  <input ref={input} className="field__input" autoComplete="off" readOnly={pendente}
+                    value={codigo} onChange={(evento) => setCodigo(evento.target.value)} />
+                </label>
+                <Button type="submit" disabled={pendente}>Registrar volume</Button>
+              </form>
+              <FieldError id="coletor-volume-erro" message={erro} />
+              <p role="status">{pendente ? 'Registrando leitura…' : mensagem}</p>
+            </>
+          )}
+        </section>
+        <TablePanel title="Volumes do pedido" count={checkout.volumes.length}>
+          <table className="table">
+            <thead><tr><th>Volume</th><th>Conferência</th><th>Operador</th></tr></thead>
+            <tbody>{checkout.volumes.map((volume) => (
+              <tr key={volume.id}><td>{volume.codigo}</td><td>{volume.lidoEm ? 'Conferido' : 'Pendente'}</td>
+                <td>{volume.lidoPor ?? '—'}</td></tr>
+            ))}</tbody>
+          </table>
+        </TablePanel>
+        <div className="coletor-acoes">
+          <Button type="button" disabled={pendente || !checkout.concluidoEm || lidos === 0 || lidos !== checkout.volumes.length}
+            iconLeft={<Check size={16} />} onClick={() => {
+              void operar(() => concluirColetorSaida(etapa, id), TEXTO.expedicao.concluida)
+            }}>Confirmar expedição</Button>
+        </div>
+      </>
+    )
+  }
   const itens = query.data?.itens ?? []
   const previsto = itens.reduce((total, item) => total + item.quantidade, 0)
   const conferido = itens.reduce((total, item) => total + item.quantidadeConferida, 0)
@@ -181,7 +238,7 @@ function Conferencia({ etapa, id, onOcupado, onConcluir }: ConferenciaProps) {
     void operar(async () => {
       await decidirDivergenciaSaida(id, acao)
       if (acao === 'RETOMAR') return obterConferenciaSaida(etapa, id)
-    }, 'Decisão registrada.')
+    }, 'Decisão registrada.', acao === 'PARCIAL')
   }
 
   return (
@@ -249,7 +306,7 @@ function Conferencia({ etapa, id, onOcupado, onConcluir }: ConferenciaProps) {
           <p className="field__hint">Cadastre os códigos de barras dos produtos para concluir a conferência.</p>
         )}
         <Button variant="primary" disabled={pendente || !completo || !!divergencia} iconLeft={<Check size={16} aria-hidden="true" />}
-            onClick={() => { void operar(() => concluirColetorSaida(etapa, id), TEXTO[etapa].concluida) }}>
+            onClick={() => { void operar(() => concluirColetorSaida(etapa, id), TEXTO[etapa].concluida, etapa === 'separacao') }}>
           {TEXTO[etapa].concluir}
         </Button>
       </div>

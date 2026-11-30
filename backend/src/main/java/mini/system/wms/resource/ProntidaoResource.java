@@ -30,11 +30,14 @@ public class ProntidaoResource {
         try (var conexao = datasource.getConnection(); var consulta = conexao.createStatement()) {
             consulta.setQueryTimeout(3);
             try (var resultado = consulta.executeQuery("""
-                    select count(*) = 4 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                    select count(*) = 6 from pg_class c join pg_namespace n on n.oid = c.relnamespace
                     where n.nspname = 'public' and c.relrowsecurity and c.relforcerowsecurity
-                      and c.relname in ('produto', 'inventario', 'operacao_idempotente', 'divergencia_separacao')
+                      and c.relname in ('produto', 'inventario', 'operacao_idempotente', 'divergencia_separacao',
+                          'volume_checkout', 'volume_checkout_item')
                       and exists (select 1 from information_schema.columns where table_schema = 'public'
                           and table_name = 'produto' and column_name = 'custo_medio_unitario')
+                      and exists (select 1 from information_schema.columns where table_schema = 'public'
+                          and table_name = 'volume_checkout' and column_name = 'caixa_fechada')
                     """)) {
                 return resposta(resultado.next() && resultado.getBoolean(1));
             }

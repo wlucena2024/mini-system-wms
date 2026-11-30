@@ -257,9 +257,13 @@ export function ExpedicoesPage() {
                         {coletoresAtivos ? (
                           <Button variant="secondary" size="sm" iconLeft={<ScanBarcode size={16} aria-hidden="true" />}
                               onClick={() => navigate(expedicao.pedidoSeparado
-                                ? ROTAS_COLETORES_SAIDA.expedicao + '?documento=' + expedicao.id
+                                ? estadoColetores.data?.checkoutAtivo && !expedicao.checkoutConcluido
+                                  ? ROTAS_COLETORES_SAIDA.checkout + '?documento=' + expedicao.pedidoId
+                                  : ROTAS_COLETORES_SAIDA.expedicao + '?documento=' + expedicao.id
                                 : ROTAS_COLETORES_SAIDA.separacao + '?documento=' + expedicao.pedidoId)}>
-                            {expedicao.pedidoSeparado ? 'Conferir expedição' : 'Separar pedido'}
+                            {expedicao.pedidoSeparado
+                              ? estadoColetores.data?.checkoutAtivo && !expedicao.checkoutConcluido ? 'Fazer checkout' : 'Conferir expedição'
+                              : 'Separar pedido'}
                           </Button>
                         ) : estadoColetores.isSuccess && (
                           <Button variant="secondary" size="sm" onClick={() => setPending({ kind: 'expedir', expedicao })}>

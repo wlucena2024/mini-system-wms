@@ -22,4 +22,7 @@ public class EstrategiaExpedicao {
 
     @Column(name = "coletores_ativos", nullable = false, columnDefinition = "boolean default false")
     public boolean coletoresAtivos;
+
+    @Column(name = "checkout_ativo", nullable = false, columnDefinition = "boolean default false")
+    public boolean checkoutAtivo;
 }

@@ -1,6 +1,5 @@
 package mini.system.wms.service;
 
-import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -37,15 +36,18 @@ public class ExpedicaoService {
     private final MovimentacaoEstoqueService movimentacaoService;
     private final EstrategiaService estrategias;
     private final ColetorSaidaService coletor;
+    private final CheckoutService checkout;
 
     public ExpedicaoService(ExpedicaoRepository repository,
             PedidoRepository pedidoRepository,
-            MovimentacaoEstoqueService movimentacaoService, EstrategiaService estrategias, ColetorSaidaService coletor) {
+            MovimentacaoEstoqueService movimentacaoService, EstrategiaService estrategias, ColetorSaidaService coletor,
+            CheckoutService checkout) {
         this.repository = repository;
         this.pedidoRepository = pedidoRepository;
         this.movimentacaoService = movimentacaoService;
         this.estrategias = estrategias;
         this.coletor = coletor;
+        this.checkout = checkout;
     }
 
     public List<Expedicao> listar() {
@@ -76,14 +78,7 @@ public class ExpedicaoService {
             throw new ConflictException("Pedido já possui expedição: " + pedido.numero);
         });
 
-        Expedicao entity = new Expedicao();
-        entity.pedido = pedido;
-        entity.data = LocalDate.now();
-        entity.status = StatusExpedicao.PENDENTE;
-        entity.transportadora = request.transportadora();
-        entity.observacao = request.observacao();
-        repository.persist(entity);
-        return entity;
+        return repository.criarPendente(pedido, request.transportadora(), request.observacao());
     }
 
     /** Expede e consome o estoque se o pedido tem uma reserva ativa. */
@@ -97,7 +92,9 @@ public class ExpedicaoService {
             throw new ConflictException("Pedido não pode ser expedido no status " + pedido.status);
         }
         coletor.exigirSemDivergencia(pedido);
-        if (exigirColetor) {
+        if (checkout.obrigatorio(pedido)) {
+            checkout.exigirConferencia(pedido);
+        } else if (exigirColetor) {
             if (pedido.separadoEm == null) {
                 throw new ConflictException("Conclua a separação do pedido antes de expedir.");
             }
@@ -139,6 +136,7 @@ public class ExpedicaoService {
         Pedido pedido = bloquearPedido(entity);
         exigirPedidoAberto(pedido);
         coletor.limparExpedicao(pedido.id);
+        checkout.limparLeituras(pedido);
         entity.status = StatusExpedicao.PENDENTE;
         return entity;
     }
@@ -176,6 +174,7 @@ public class ExpedicaoService {
         pedido.status = StatusPedido.RESERVADO;
         entity.status = StatusExpedicao.PENDENTE;
         coletor.limparExpedicao(pedido.id);
+        checkout.limparLeituras(pedido);
         return entity;
     }
 
@@ -186,9 +185,7 @@ public class ExpedicaoService {
     }
 
     private Pedido bloquearPedido(Expedicao entity) {
-        Pedido pedido = entity.pedido;
-        pedidoRepository.getEntityManager().refresh(pedido, LockModeType.PESSIMISTIC_WRITE);
-        return pedido;
+        return pedidoRepository.bloquearAtualizado(entity.pedido);
     }
 
     private void exigirPendente(Expedicao entity) {

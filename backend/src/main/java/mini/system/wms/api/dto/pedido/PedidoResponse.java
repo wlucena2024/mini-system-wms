@@ -21,6 +21,7 @@ public record PedidoResponse(
         String cliente,
         LocalDate data,
         StatusPedido status,
+        String statusOperacional,
         ModoBaixa modoBaixa,
         BigDecimal valorTotal,
         List<ItemResponse> itens) {
@@ -64,8 +65,17 @@ public record PedidoResponse(
                 entity.cliente,
                 entity.data,
                 entity.status,
+                statusOperacional(entity),
                 entity.modoBaixa,
                 total,
                 itens);
+    }
+
+    private static String statusOperacional(Pedido pedido) {
+        if (pedido.status == StatusPedido.RESERVADO || pedido.status == StatusPedido.BAIXADO) {
+            if (pedido.checkoutEm != null) return "CONFERIDO";
+            if (pedido.separadoEm != null) return "SEPARADO";
+        }
+        return pedido.status.name();
     }
 }

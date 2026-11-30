@@ -21,6 +21,7 @@ export const ROTA_LOGIN_COLETOR = '/coletor/entrar'
 export const ROTA_COLETOR_RECEBIMENTO = '/coletor/recebimento'
 export const ROTAS_COLETORES_SAIDA = {
   separacao: '/coletor/separacao',
+  checkout: '/coletor/checkout',
   expedicao: '/coletor/expedicao',
 } as const
 
@@ -35,6 +36,9 @@ export function identificarTela(rota: string) {
   }
   if (normalizada === ROTA_COLETOR_RECEBIMENTO) {
     return { permissao: 'RECEBIMENTOS', rota: ROTA_COLETOR_RECEBIMENTO, nome: 'Coletor de recebimento' } as const
+  }
+  if (normalizada === ROTAS_COLETORES_SAIDA.checkout) {
+    return { permissao: 'EXPEDICOES', rota: normalizada, nome: 'Checkout de volumes' } as const
   }
   if (normalizada === ROTAS_COLETORES_SAIDA.separacao || normalizada === ROTAS_COLETORES_SAIDA.expedicao) {
     return {

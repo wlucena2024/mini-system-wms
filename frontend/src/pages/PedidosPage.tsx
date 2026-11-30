@@ -538,7 +538,7 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
                       <td>{pedido.cliente ?? '-'}</td>
                       <td>{pedido.data}</td>
                       <td>
-                        <StatusBadge status={pedido.status} />
+                        <StatusBadge status={pedido.statusOperacional ?? pedido.status} />
                       </td>
                       <td>{MODO_BAIXA_LABEL[pedido.modoBaixa]}</td>
                       <td className="table__num">{formatarMoeda(pedido.valorTotal)}</td>

@@ -3,6 +3,7 @@
 // ---------- Enums ----------
 export type TipoPedido = 'FISICO' | 'VIRTUAL'
 export type StatusPedido = 'RESERVADO' | 'BAIXADO' | 'EXPEDIDO' | 'CANCELADO'
+export type StatusOperacionalPedido = StatusPedido | 'SEPARADO' | 'CONFERIDO'
 export type StatusRecebimento = 'RASCUNHO' | 'CONFIRMADO' | 'CANCELADO'
 export type StatusExpedicao = 'PENDENTE' | 'EXPEDIDO' | 'CANCELADO'
 export type ModoBaixa = 'RESERVA' | 'BAIXA_DIRETA'
@@ -156,6 +157,7 @@ export interface PedidoResponse {
   cliente: string | null
   data: string
   status: StatusPedido
+  statusOperacional: StatusOperacionalPedido
   modoBaixa: ModoBaixa
   valorTotal: number
   itens: PedidoItemResponse[]
@@ -206,6 +208,7 @@ export interface ExpedicaoResponse {
   transportadora: string | null
   observacao: string | null
   pedidoSeparado: boolean
+  checkoutConcluido: boolean
 }
 
 export interface CadastroExpedicaoRequest {
@@ -241,6 +244,7 @@ export interface EstrategiaRecebimentoDto {
 export interface EstrategiaExpedicaoDto {
   observacoes: string
   coletoresAtivos: boolean
+  checkoutAtivo: boolean
 }
 
 // ---------- Alertas ----------

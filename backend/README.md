@@ -58,6 +58,14 @@ Após a migração 014, aplique `db/015-preco-venda-e-custo.sql`. O preço de ve
 
 Ao reabrir uma nota com custo já rastreado, a entrada é revertida pelo custo da nota quando ainda não houve saída física posterior e a subtração preserva o saldo de custo. Se houve consumo ou o custo histórico não foi registrado na movimentação, o estorno retira a quantidade pelo custo médio disponível naquele momento. Os custos dos movimentos novos são gravados junto com o histórico.
 
+### Checkout de volumes
+
+Aplique `db/016-checkout-volumes.sql` depois da migração 015 e conceda à conta de execução acesso às novas tabelas e à sequência de volumes. O checkout é obrigatório no armazém. Na loja, fica disponível em **Configurações › Setup técnico › Estratégias › Expedição**. Pedidos que já têm volumes continuam a exigir a expedição por volumes mesmo se a opção da loja for desativada.
+
+No coletor, conclua a separação, abra **Checkout**, crie um volume para cada embalagem física e confira os produtos dentro dele. O checkout só é concluído quando todos os produtos do pedido forem alocados e todos os volumes tiverem conteúdo. Imprima as etiquetas Code 39 e leia uma por volume na expedição. O mesmo código identifica o volume durante todo o fluxo. Reabrir o checkout ou a expedição invalida as leituras anteriores.
+
+Depois da migração 016, aplique `db/017-checkout-caixas-e-expedicao.sql`. No modo automático, leia o GTIN da embalagem cadastrada para criar um volume por caixa fechada. A leitura da unidade base entra no volume de unidades soltas selecionado. Use **Transferir caixa do volume atual** para corrigir uma caixa já contabilizada junto com unidades soltas. A conclusão do checkout cria uma expedição pendente se o pedido ainda não tiver uma vinculada.
+
 ### Empacotamento
 
 The application can be packaged using:

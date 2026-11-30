@@ -16,7 +16,8 @@ public record ExpedicaoResponse(
         StatusExpedicao status,
         String transportadora,
         String observacao,
-        boolean pedidoSeparado) {
+        boolean pedidoSeparado,
+        boolean checkoutConcluido) {
 
     public static ExpedicaoResponse from(Expedicao entity) {
         Long pedidoId = entity.pedido != null ? entity.pedido.id : null;
@@ -29,6 +30,7 @@ public record ExpedicaoResponse(
                 entity.status,
                 entity.transportadora,
                 entity.observacao,
-                entity.pedido != null && entity.pedido.separadoEm != null);
+                entity.pedido != null && entity.pedido.separadoEm != null,
+                entity.pedido != null && entity.pedido.checkoutEm != null);
     }
 }

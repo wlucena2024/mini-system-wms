@@ -197,11 +197,20 @@ public class EstrategiaService {
         if (!ehArmazem && dto.coletoresAtivos() != null) {
             entity.coletoresAtivos = dto.coletoresAtivos();
         }
+        if (!ehArmazem && dto.checkoutAtivo() != null) {
+            entity.checkoutAtivo = dto.checkoutAtivo();
+        }
         return EstrategiaExpedicaoDto.from(entity, ehArmazem);
     }
 
     public boolean coletoresSaidaAtivos() {
-        return armazemAutenticado.ehArmazem() || getExpedicao().coletoresAtivos;
+        if (armazemAutenticado.ehArmazem()) return true;
+        var estrategia = getExpedicao();
+        return estrategia.coletoresAtivos || estrategia.checkoutAtivo;
+    }
+
+    public boolean checkoutAtivo() {
+        return armazemAutenticado.ehArmazem() || getExpedicao().checkoutAtivo;
     }
 
     /**

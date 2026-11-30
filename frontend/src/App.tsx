@@ -24,6 +24,7 @@ import { ProdutosPage } from './pages/ProdutosPage'
 import { RecebimentosPage } from './pages/RecebimentosPage'
 import { ColetorRecebimentoPage } from './pages/ColetorRecebimentoPage'
 import { ColetorSaidaPage } from './pages/ColetorSaidaPage'
+import { CheckoutPage } from './pages/CheckoutPage'
 import { ColetorLoginPage } from './pages/ColetorLoginPage'
 import { UnidadesPage } from './pages/UnidadesPage'
 import './styles/auth-admin.css'
@@ -59,6 +60,7 @@ export function App() {
           <Route index element={<ColetorInicio />} />
           <Route path="recebimento" element={<ColetorRecebimentoPage />} />
           <Route path="separacao" element={<ColetorSaidaPage etapa="separacao" />} />
+          <Route path="checkout" element={<CheckoutPage />} />
           <Route path="expedicao" element={<ColetorSaidaPage etapa="expedicao" />} />
         </Route>
       </Route>

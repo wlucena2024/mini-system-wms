@@ -20,6 +20,7 @@ import mini.system.wms.exception.AcessoNegadoException;
 import mini.system.wms.exception.EntityNotFoundException;
 import mini.system.wms.security.OperacaoArmazem;
 import mini.system.wms.service.ColetorSaidaService;
+import mini.system.wms.service.CheckoutService;
 import mini.system.wms.service.EstrategiaService;
 import mini.system.wms.service.ExpedicaoService;
 
@@ -35,20 +36,24 @@ public class ColetorSaidaResource {
     private final ColetorSaidaService coletor;
     private final ExpedicaoService expedicoes;
     private final EstrategiaService estrategias;
+    private final CheckoutService checkout;
 
-    public ColetorSaidaResource(ColetorSaidaService coletor, ExpedicaoService expedicoes, EstrategiaService estrategias) {
+    public ColetorSaidaResource(ColetorSaidaService coletor, ExpedicaoService expedicoes, EstrategiaService estrategias,
+            CheckoutService checkout) {
         this.coletor = coletor;
         this.expedicoes = expedicoes;
         this.estrategias = estrategias;
+        this.checkout = checkout;
     }
 
-    public record Status(boolean ativo) {}
-    public record Leitura(@NotNull @Pattern(regexp = "[0-9]{1,32}") String codigo) {}
+    public record Status(boolean ativo, boolean checkoutAtivo, boolean checkoutDisponivel) {}
+    public record Leitura(@NotNull @Pattern(regexp = "[0-9]{1,32}|V[0-9]{1,19}") String codigo) {}
 
     @GET
     @Path("/status")
     public Status status() {
-        return new Status(estrategias.coletoresSaidaAtivos());
+        boolean disponivel = checkout.disponivel();
+        return new Status(disponivel || estrategias.coletoresSaidaAtivos(), estrategias.checkoutAtivo(), disponivel);
     }
 
     @GET
@@ -69,7 +74,7 @@ public class ColetorSaidaResource {
             @NotNull @Valid Leitura leitura, @jakarta.ws.rs.HeaderParam("Idempotency-Key") java.util.UUID chave) {
         var etapaValidada = etapaAtiva(etapa);
         return idempotencia.executar(chave, List.of("saida", etapaValidada, id, leitura), () ->
-                coletor.ler(etapaValidada, id, leitura.codigo()));
+                coletor.ler(etapaValidada, id, leitura.codigo(), autenticado.exigirUsuario().login));
     }
 
     @POST
@@ -90,7 +95,7 @@ public class ColetorSaidaResource {
     }
 
     private EtapaSaida etapaAtiva(String etapa) {
-        if (!estrategias.coletoresSaidaAtivos()) {
+        if (!estrategias.coletoresSaidaAtivos() && !checkout.disponivel()) {
             throw new AcessoNegadoException("Ative os coletores de saída nas estratégias da unidade.");
         }
         return switch (etapa) {

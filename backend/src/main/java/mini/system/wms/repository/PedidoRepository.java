@@ -17,6 +17,13 @@ import mini.system.wms.entity.enums.TipoPedido;
 @ApplicationScoped
 public class PedidoRepository implements PanacheRepository<Pedido> {
 
+    public Pedido bloquearAtualizado(Pedido pedido) {
+        var em = getEntityManager();
+        em.flush();
+        em.refresh(pedido, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        return pedido;
+    }
+
     /**
      * Projeção do relatório físico-vs-virtual: tipo do pedido, quantidade de
      * pedidos e soma das unidades dos itens no período.

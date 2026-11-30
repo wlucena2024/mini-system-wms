@@ -65,6 +65,7 @@ class ReaberturaServiceTest {
     @Inject ProdutoService produtos;
     @Inject UnidadeMedidaService unidades;
     @Inject ColetorSaidaService coletorSaida;
+    @Inject CheckoutService checkout;
     @Inject MovimentacaoEstoqueService estoque;
     @Inject OperacaoIdempotente operacaoIdempotente;
 
@@ -112,6 +113,103 @@ class ReaberturaServiceTest {
         assertSaldos(produto.id, 10, 4);
         assertEquals(0, coletorSaida.detalhes(EtapaSaida.EXPEDICAO, expedicaoId).itens().getFirst().quantidadeConferida());
         assertThrows(ConflictException.class, () -> expedicoes.expedir(expedicaoId));
+    }
+
+    @Test
+    @TestTransaction
+    void checkoutDistribuiSeteProdutosEmTresVolumesEExigeNovaLeituraAoReabrir() {
+        definirUnidade(novaUnidade());
+        estrategias.getRecebimento().autoConfirmar = false;
+        estrategias.getPedido().modoBaixa = ModoBaixa.RESERVA;
+        estrategias.getExpedicao().checkoutAtivo = true;
+        var medida = unidades.criar(new CadastroUnidadeRequest("UN", "Unidade", true));
+        var entradas = new java.util.ArrayList<CadastroRecebimentoRequest.ItemRequest>();
+        var itensPedido = new java.util.ArrayList<CadastroPedidoRequest.ItemRequest>();
+        var codigos = new java.util.ArrayList<String>();
+        for (int i = 1; i <= 7; i++) {
+            String ean = "00000000000" + i + ((10 - (3 * i) % 10) % 10);
+            var produto = produtos.criar(new CadastroProdutoRequest("VOL-" + i, "Produto " + i, null,
+                    medida.id, 0, null, ean, null));
+            codigos.add(ean);
+            entradas.add(new CadastroRecebimentoRequest.ItemRequest(produto.id, 1, BigDecimal.TEN));
+            itensPedido.add(new CadastroPedidoRequest.ItemRequest(produto.id, 1));
+        }
+        recebimentos.confirmar(recebimentos.criar(new CadastroRecebimentoRequest("Fornecedor", null, entradas, null)).id);
+        var pedido = pedidos.criar(new CadastroPedidoRequest(TipoPedido.FISICO, "Cliente", null, null, itensPedido));
+        for (String ean : codigos) coletorSaida.ler(EtapaSaida.SEPARACAO, pedido.id, ean);
+        coletorSaida.concluirSeparacao(pedido.id);
+        for (int i = 0; i < 3; i++) {
+            var volume = checkout.criarVolume(pedido.id).volumes().getLast();
+            for (int item = i; item < (i == 2 ? 7 : i + 1); item++) {
+                checkout.embalar(pedido.id, volume.id(), codigos.get(item), 1);
+            }
+        }
+        var pronto = checkout.concluir(pedido.id);
+        assertEquals(List.of(1, 1, 5), pronto.volumes().stream().map(v -> v.itens().size()).toList());
+        assertEquals(3, pronto.volumes().stream().map(v -> v.codigo()).distinct().count());
+        var expedicao = expedicoes.get(pronto.expedicaoId());
+        for (var volume : pronto.volumes()) {
+            coletorSaida.ler(EtapaSaida.EXPEDICAO, expedicao.id, volume.codigo(), "operador");
+        }
+        coletorSaida.ler(EtapaSaida.EXPEDICAO, expedicao.id, pronto.volumes().getFirst().codigo(), "outro operador");
+        var conferido = coletorSaida.detalhes(EtapaSaida.EXPEDICAO, expedicao.id).checkout();
+        assertEquals(3, conferido.volumes().stream().filter(v -> v.lidoEm() != null).count());
+        assertEquals("operador", conferido.volumes().getFirst().lidoPor());
+        expedicoes.expedir(expedicao.id);
+        assertSaldos(itensPedido.getFirst().produtoId(), 0, 0);
+        expedicoes.reabrir(expedicao.id, "Supervisor de teste");
+        assertSaldos(itensPedido.getFirst().produtoId(), 1, 1);
+        var reaberto = coletorSaida.detalhes(EtapaSaida.EXPEDICAO, expedicao.id).checkout();
+        assertEquals(3, reaberto.volumes().size());
+        assertEquals(0, reaberto.volumes().stream().filter(v -> v.lidoEm() != null).count());
+        assertThrows(ConflictException.class, () -> expedicoes.expedir(expedicao.id));
+    }
+
+    @Test
+    @TestTransaction
+    void gtinDaCaixaSeparaQuarentaEOitoUnidadesDasCincoSoltas() {
+        definirUnidade(novaUnidade());
+        estrategias.getRecebimento().autoConfirmar = false;
+        estrategias.getPedido().modoBaixa = ModoBaixa.RESERVA;
+        estrategias.getExpedicao().checkoutAtivo = true;
+        var un = unidades.criar(new CadastroUnidadeRequest("UN", "Unidade", true));
+        var cx = unidades.criar(new CadastroUnidadeRequest("CX", "Caixa", true));
+        String ean = "0123456789012";
+        String gtin = "5901234123457";
+        Produto produto = produtos.criar(new CadastroProdutoRequest("CTA", "Produto", null,
+                un.id, 0, null, ean, List.of(new EmbalagemRequest(cx.id, gtin, 48, null, false))));
+        recebimentos.confirmar(recebimentos.criar(nota(produto.id, 53)).id);
+        var pedido = pedidos.criar(new CadastroPedidoRequest(TipoPedido.FISICO, "Checkout", null, null,
+                List.of(new CadastroPedidoRequest.ItemRequest(produto.id, 53))));
+        coletorSaida.ler(EtapaSaida.SEPARACAO, pedido.id, gtin);
+        for (int i = 0; i < 5; i++) coletorSaida.ler(EtapaSaida.SEPARACAO, pedido.id, ean);
+        coletorSaida.concluirSeparacao(pedido.id);
+        assertEquals("SEPARADO", mini.system.wms.api.dto.pedido.PedidoResponse.from(pedido).statusOperacional());
+
+        var soltas = checkout.lerProduto(pedido.id, null, ean, 5, CheckoutService.ModoLeitura.AUTOMATICO)
+                .volumes().getFirst();
+        var separados = checkout.lerProduto(pedido.id, soltas.id(), gtin, 1, CheckoutService.ModoLeitura.AUTOMATICO);
+        var caixa = separados.volumes().getLast();
+        assertEquals(2, separados.volumes().size());
+        assertEquals(5, separados.volumes().getFirst().itens().getFirst().quantidade());
+        assertEquals(48, caixa.itens().getFirst().quantidade());
+        assertEquals(true, caixa.caixaFechada());
+
+        checkout.excluirVolume(pedido.id, caixa.id());
+        checkout.embalar(pedido.id, soltas.id(), ean, 48);
+        var corrigido = checkout.lerProduto(pedido.id, soltas.id(), gtin, 1, CheckoutService.ModoLeitura.TRANSFERIR);
+        assertEquals(soltas.codigo(), corrigido.volumes().getFirst().codigo());
+        assertEquals(5, corrigido.volumes().getFirst().itens().getFirst().quantidade());
+        assertEquals(48, corrigido.volumes().getLast().itens().getFirst().quantidade());
+
+        Long expedicao = checkout.concluir(pedido.id).expedicaoId();
+        assertEquals(StatusExpedicao.PENDENTE, expedicoes.get(expedicao).status);
+        assertEquals(expedicao, checkout.concluir(pedido.id).expedicaoId());
+        assertEquals("CONFERIDO", mini.system.wms.api.dto.pedido.PedidoResponse.from(pedido).statusOperacional());
+        assertSaldos(produto.id, 53, 53);
+        checkout.reabrir(pedido.id);
+        assertEquals("SEPARADO", mini.system.wms.api.dto.pedido.PedidoResponse.from(pedido).statusOperacional());
+        assertEquals(expedicao, checkout.concluir(pedido.id).expedicaoId());
     }
 
     @Test
