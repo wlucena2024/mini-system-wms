@@ -2,7 +2,6 @@ import { TablePanel } from '../components/TablePanel'
 import { PageHeader } from '../components/PageHeader'
 import { Package, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { useAbrirCadastroPeloMenu } from '../hooks/useAbrirCadastroPeloMenu'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import type { CadastroProdutoRequest, ProdutoResponse, Violation } from '../api/types'
@@ -135,8 +134,6 @@ export function ProdutosPage() {
     setFieldErrors({})
     setModalOpen(true)
   }
-
-  useAbrirCadastroPeloMenu(openCreate)
 
   function openEdit(produto: ProdutoResponse) {
     setEditing(produto)

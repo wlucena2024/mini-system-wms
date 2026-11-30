@@ -82,12 +82,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     function aoMudarStorage(evento: StorageEvent) {
       if (evento.key === CHAVE_SESSAO) {
+        queryClient.clear()
         setSessao(lerSessao())
       }
     }
     window.addEventListener('storage', aoMudarStorage)
     return () => window.removeEventListener('storage', aoMudarStorage)
-  }, [])
+  }, [queryClient])
 
   const valor = useMemo<AuthContextValue>(
     () => ({ usuario: sessao?.usuario ?? null, aviso, entrar, sair }),

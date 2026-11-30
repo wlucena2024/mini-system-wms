@@ -2,7 +2,6 @@ import { TablePanel } from '../components/TablePanel'
 import { PageHeader } from '../components/PageHeader'
 import { Ruler, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { useAbrirCadastroPeloMenu } from '../hooks/useAbrirCadastroPeloMenu'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import type { CadastroUnidadeRequest, UnidadeResponse, Violation } from '../api/types'
@@ -60,8 +59,6 @@ export function UnidadesPage() {
     setFieldErrors({})
     setModalOpen(true)
   }
-
-  useAbrirCadastroPeloMenu(openCreate)
 
   function openEdit(unidade: UnidadeResponse) {
     setEditing(unidade)

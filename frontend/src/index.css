@@ -202,6 +202,30 @@ body {
   gap: var(--space-2);
 }
 
+.topbar__coletor {
+  flex-shrink: 0;
+  min-height: 34px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .topbar:has(.topbar__coletor) {
+    gap: var(--space-2);
+    padding-inline: var(--space-3);
+  }
+
+  .topbar__coletor { min-height: 44px; }
+  .topbar__actions:has(.topbar__coletor) { min-width: 0; }
+
+  .topbar:has(.topbar__coletor) .topbar__title,
+  .topbar__coletor + .topbar__armazem {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 .hamburger {
   display: none;
   align-items: center;
@@ -1073,6 +1097,24 @@ body {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
   gap: var(--space-4);
   margin: 0 0 var(--space-5);
+}
+
+.pedido-consulta__dados {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: var(--space-4);
+  margin: 0 0 var(--space-5);
+}
+
+.pedido-consulta__dados dt {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.pedido-consulta__dados dd {
+  margin: var(--space-1) 0 0;
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
 }
 
 .recebimento-report__details dt {

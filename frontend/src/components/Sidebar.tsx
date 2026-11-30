@@ -14,7 +14,6 @@ import {
   Send,
   Settings,
   SlidersHorizontal,
-  Store,
   Truck,
   Users,
   Warehouse,
@@ -46,11 +45,11 @@ const ACESSO_RAPIDO: NavItem[] = [
 
 const GRUPOS: { id: string; label: string; icon: LucideIcon; secoes: { titulo?: string; items: NavItem[] }[] }[] = [
   { id: 'cadastro', label: 'Cadastro de produto', icon: Package, secoes: [{ items: [
-    { to: '/unidades?novo=1', label: 'Cadastro de unidade', icon: Ruler },
-    { to: '/produtos?novo=1', label: 'Cadastrar produto', icon: Package },
+    { to: '/unidades', label: 'Unidades de medida', icon: Ruler },
+    { to: '/produtos', label: 'Produtos', icon: Package },
   ] }] },
   { id: 'pedidos', label: 'Pedidos', icon: Send, secoes: [{ items: [
-    { to: '/pedidos?novo=1', label: 'Criar pedido', icon: Send, end: true },
+    { to: '/pedidos', label: 'Consultar pedidos', icon: Send, end: true },
     { to: '/pedidos/reservas', label: 'Reservas', icon: Boxes },
   ] }] },
   { id: 'entrada', label: 'Entrada', icon: PackageCheck, secoes: [{ items: [
@@ -134,8 +133,6 @@ export function Sidebar({ open = false, collapsed = false, onToggleCollapse, onN
   }, [ativo, compacto, grupoAberto, open, pathname])
   const alertasQuery = useAlertas(temPermissaoTela(usuario, 'ALERTAS'))
   const naoLidos = alertasQuery.data?.length ?? 0
-  const UnidadeIcon = usuario?.armazemTipo === 'LOJA' ? Store : Warehouse
-  const tipoUnidade = usuario?.armazemTipo === 'LOJA' ? 'Loja' : 'Armazém'
   const papel = usuario && (usuario.perfil === 'OPERADOR' && gestor ? 'Supervisor delegado' : ROTULO_PERFIL[usuario.perfil])
 
   function link({ to, label, icon: Icon, end, alertBadge }: NavItem) {
@@ -169,12 +166,6 @@ export function Sidebar({ open = false, collapsed = false, onToggleCollapse, onN
           <button ref={fecharRef} type="button" className="sidebar__icon-button sidebar__close" onClick={onClose}
             aria-label="Fechar menu lateral"><X size={21} aria-hidden="true" /></button>
         </header>
-        {usuario?.armazemNome && (
-          <div className="sidebar__unit" title={`${tipoUnidade} · ${usuario.armazemNome}`}>
-            <span className="sidebar__unit-icon"><UnidadeIcon size={17} aria-hidden="true" /></span>
-            <span className="sidebar__unit-text"><span>{tipoUnidade}</span><strong>{usuario.armazemNome}</strong></span>
-          </div>
-        )}
         <nav ref={navRef} className="sidebar__nav" aria-label="Navegação operacional">
           {atalhos.length > 0 && <div className="sidebar__quick-links">{atalhos.map(link)}</div>}
           {grupos.map(({ id, label, icon: Icon, secoes }) => {

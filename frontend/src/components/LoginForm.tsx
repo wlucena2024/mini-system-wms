@@ -6,6 +6,7 @@ import { loginAdmin, loginArmazem } from '../api/auth'
 import { ApiError } from '../api/client'
 import type { LoginResponse } from '../api/authTypes'
 import { useAuth } from '../auth/AuthContext'
+import { destinoOperacional } from '../auth/destinoOperacional'
 import { Button } from './Button'
 import { MasterMfaForm } from './MasterMfaForm'
 
@@ -15,10 +16,11 @@ interface LoginFormProps {
   /** admin = login do administrador geral; armazem = supervisor/operador. */
   modo: 'admin' | 'armazem'
   linkAlternativo: { to: string; texto: string }
+  destinoPadrao?: string
 }
 
 /** Cartao de login compartilhado pelas duas telas (armazem/loja e administrador geral). */
-export function LoginForm({ titulo, subtitulo, modo, linkAlternativo }: LoginFormProps) {
+export function LoginForm({ titulo, subtitulo, modo, linkAlternativo, destinoPadrao }: LoginFormProps) {
   const { entrar, aviso } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
@@ -29,11 +31,12 @@ export function LoginForm({ titulo, subtitulo, modo, linkAlternativo }: LoginFor
   const [desafio, setDesafio] = useState<LoginResponse | null>(null)
 
   function destinoAposLogin(): string {
-    const origem = (location.state as { from?: string } | null)?.from
     if (modo === 'admin') {
-      return origem?.startsWith('/admin') && origem !== '/admin/login' ? origem : '/admin'
+      const origem = (location.state as { from?: string } | null)?.from
+      return typeof origem === 'string' && origem.startsWith('/admin') && origem !== '/admin/login'
+        ? origem : '/admin'
     }
-    return origem && !origem.startsWith('/admin') && origem !== '/login' ? origem : '/'
+    return destinoOperacional(location.state, destinoPadrao)
   }
 
   async function handleSubmit(evento: FormEvent) {
@@ -55,7 +58,12 @@ export function LoginForm({ titulo, subtitulo, modo, linkAlternativo }: LoginFor
         return
       }
       entrar(resposta)
-      navigate(resposta.usuario.trocaSenhaObrigatoria ? '/alterar-senha' : destinoAposLogin(), { replace: true })
+      const destino = destinoAposLogin()
+      if (resposta.usuario.trocaSenhaObrigatoria) {
+        navigate('/alterar-senha', { replace: true, state: { from: destino } })
+      } else {
+        navigate(destino, { replace: true })
+      }
     } catch (err) {
       setErro(err instanceof ApiError ? err.message : 'Não foi possível entrar. Tente novamente.')
     } finally {

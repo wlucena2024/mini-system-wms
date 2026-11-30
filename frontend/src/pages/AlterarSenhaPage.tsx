@@ -1,20 +1,32 @@
 import { KeyRound } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { alterarSenhaObrigatoria } from '../api/auth'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import { destinoOperacional } from '../auth/destinoOperacional'
+import { ROTA_LOGIN_COLETOR, ROTA_PORTAL_COLETOR } from '../auth/permissoesTelas'
 import { Button } from '../components/Button'
 
 export function AlterarSenhaPage() {
   const { usuario, entrar, sair } = useAuth()
+  const location = useLocation()
+  const navigate = useNavigate()
   const [senha, setSenha] = useState('')
   const [confirmacao, setConfirmacao] = useState('')
   const [erro, setErro] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
 
-  if (!usuario?.trocaSenhaObrigatoria) return <Navigate to="/" replace />
+  const destino = destinoOperacional(location.state)
+  if (!usuario?.trocaSenhaObrigatoria) return <Navigate to={destino} replace />
+
+  function voltarAoLogin() {
+    const vemDoColetor = destino === ROTA_PORTAL_COLETOR || destino.startsWith(ROTA_PORTAL_COLETOR + '/')
+      || destino.startsWith(ROTA_PORTAL_COLETOR + '?')
+    sair()
+    navigate(vemDoColetor ? ROTA_LOGIN_COLETOR : '/login', { replace: true, state: { from: destino } })
+  }
 
   async function salvar(evento: FormEvent) {
     evento.preventDefault()
@@ -53,7 +65,7 @@ export function AlterarSenhaPage() {
           </div>
           <Button type="submit" loading={enviando}>Salvar senha e entrar</Button>
         </form>
-        <Button variant="ghost" disabled={enviando} onClick={() => sair()}>Voltar ao login</Button>
+        <Button variant="ghost" disabled={enviando} onClick={voltarAoLogin}>Voltar ao login</Button>
       </section>
     </main>
   )

@@ -1,8 +1,12 @@
-import { Menu } from 'lucide-react'
+import { Menu, ScanBarcode } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Navigate, Outlet, useLocation } from 'react-router-dom'
+import { Link, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
-import { identificarTela, podeAcessarRota, primeiraRota, ROTA_GESTAO_USUARIOS } from '../auth/permissoesTelas'
+import {
+  identificarTela, podeAcessarRota, primeiraRota, ROTA_GESTAO_USUARIOS, ROTA_PORTAL_COLETOR, temPermissaoTela,
+} from '../auth/permissoesTelas'
+import { useStatusColetoresSaida } from '../hooks/useExpedicoes'
+import { useStatusColetor } from '../hooks/useRecebimentos'
 import { EmptyState } from './EmptyState'
 import { Sidebar } from './Sidebar.tsx'
 import '../styles/sidebar.css'
@@ -12,6 +16,11 @@ const COLLAPSE_STORAGE_KEY = 'aurax.sidebar.collapsed'
 export function Layout() {
   const { pathname } = useLocation()
   const { usuario } = useAuth()
+  const podeReceber = temPermissaoTela(usuario, 'RECEBIMENTOS')
+  const podeExpedir = temPermissaoTela(usuario, 'EXPEDICOES')
+  const recebimentoAtivo = useStatusColetor(podeReceber).data?.ativo
+  const saidaAtiva = useStatusColetoresSaida(podeExpedir).data?.ativo
+  const mostrarColetor = (podeReceber && recebimentoAtivo) || (podeExpedir && saidaAtiva)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const menuRef = useRef<HTMLButtonElement>(null)
   const mainRef = useRef<HTMLDivElement>(null)
@@ -100,9 +109,15 @@ export function Layout() {
             <Menu size={20} aria-hidden="true" />
           </button>
           <h1 className="topbar__title">{title}</h1>
-          {usuario?.armazemNome && (
+          {(mostrarColetor || usuario?.armazemNome) && (
             <div className="topbar__actions">
-              <span className="topbar__armazem">{usuario.armazemNome}</span>
+              {mostrarColetor && (
+                <Link className="btn btn--secondary btn--sm topbar__coletor" to={ROTA_PORTAL_COLETOR}
+                    target="_blank" rel="noopener noreferrer" aria-label="Coletor (abre em nova guia)">
+                  <ScanBarcode size={17} aria-hidden="true" /> Coletor
+                </Link>
+              )}
+              {usuario?.armazemNome && <span className="topbar__armazem" title={usuario.armazemNome}>{usuario.armazemNome}</span>}
             </div>
           )}
         </header>

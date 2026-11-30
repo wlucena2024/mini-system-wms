@@ -1,6 +1,10 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { RequireAuth } from './auth/RequireAuth'
+import {
+  ROTA_COLETOR_RECEBIMENTO, ROTA_LOGIN_COLETOR, ROTA_PORTAL_COLETOR, ROTAS_COLETORES_SAIDA,
+} from './auth/permissoesTelas'
 import { AdminLayout } from './components/AdminLayout'
+import { ColetorInicio, ColetorLayout } from './components/ColetorLayout'
 import { Layout } from './components/Layout'
 import { AdminArmazensPage } from './pages/AdminArmazensPage'
 import { AdminLoginPage } from './pages/AdminLoginPage'
@@ -19,9 +23,15 @@ import { ProdutosPage } from './pages/ProdutosPage'
 import { RecebimentosPage } from './pages/RecebimentosPage'
 import { ColetorRecebimentoPage } from './pages/ColetorRecebimentoPage'
 import { ColetorSaidaPage } from './pages/ColetorSaidaPage'
+import { ColetorLoginPage } from './pages/ColetorLoginPage'
 import { UnidadesPage } from './pages/UnidadesPage'
 import './styles/auth-admin.css'
 import './styles/dashboard-alertas.css'
+
+function RedirecionarColetor({ destino }: { destino: string }) {
+  const { search } = useLocation()
+  return <Navigate to={{ pathname: destino, search }} replace />
+}
 
 export function App() {
   return (
@@ -29,6 +39,10 @@ export function App() {
       {/* Públicas */}
       <Route path="/login" element={<LoginPage />} />
       <Route path="/admin/login" element={<AdminLoginPage />} />
+      <Route path={ROTA_LOGIN_COLETOR} element={<ColetorLoginPage />} />
+      <Route path="/recebimentos/coletor" element={<RedirecionarColetor destino={ROTA_COLETOR_RECEBIMENTO} />} />
+      <Route path="/expedicoes/coletor/separacao" element={<RedirecionarColetor destino={ROTAS_COLETORES_SAIDA.separacao} />} />
+      <Route path="/expedicoes/coletor/expedicao" element={<RedirecionarColetor destino={ROTAS_COLETORES_SAIDA.expedicao} />} />
 
       {/* Área do administrador geral (somente MASTER) */}
       <Route path="/admin" element={<RequireAuth area="admin" />}>
@@ -36,6 +50,15 @@ export function App() {
           <Route index element={<AdminArmazensPage />} />
           <Route path="historico" element={<AdminHistoricoPage />} />
           <Route path="unidades/:id/usuarios" element={<AdminUsuariosPage />} />
+        </Route>
+      </Route>
+
+      <Route element={<RequireAuth area="armazem" rotaLogin={ROTA_LOGIN_COLETOR} />}>
+        <Route path={ROTA_PORTAL_COLETOR} element={<ColetorLayout />}>
+          <Route index element={<ColetorInicio />} />
+          <Route path="recebimento" element={<ColetorRecebimentoPage />} />
+          <Route path="separacao" element={<ColetorSaidaPage etapa="separacao" />} />
+          <Route path="expedicao" element={<ColetorSaidaPage etapa="expedicao" />} />
         </Route>
       </Route>
 
@@ -50,12 +73,9 @@ export function App() {
           <Route path="estoque" element={<EstoquePage />} />
           <Route path="movimentacoes" element={<MovimentacoesPage />} />
           <Route path="recebimentos" element={<RecebimentosPage />} />
-          <Route path="recebimentos/coletor" element={<ColetorRecebimentoPage />} />
           <Route path="pedidos" element={<PedidosPage />} />
           <Route path="pedidos/reservas" element={<PedidosPage somenteReservas />} />
           <Route path="expedicoes" element={<ExpedicoesPage />} />
-          <Route path="expedicoes/coletor/separacao" element={<ColetorSaidaPage etapa="separacao" />} />
-          <Route path="expedicoes/coletor/expedicao" element={<ColetorSaidaPage etapa="expedicao" />} />
           <Route path="estrategias" element={<EstrategiasPage />} />
           <Route path="configuracoes/usuarios" element={<UsuariosOperacionaisPage />} />
         </Route>

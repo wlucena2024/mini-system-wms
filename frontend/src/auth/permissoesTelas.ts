@@ -16,10 +16,12 @@ export const TELAS = [
 ] as const satisfies ReadonlyArray<{ permissao: PermissaoTela; rota: string; nome: string }>
 
 export const ROTA_GESTAO_USUARIOS = '/configuracoes/usuarios'
-export const ROTA_COLETOR_RECEBIMENTO = '/recebimentos/coletor'
+export const ROTA_PORTAL_COLETOR = '/coletor'
+export const ROTA_LOGIN_COLETOR = '/coletor/entrar'
+export const ROTA_COLETOR_RECEBIMENTO = '/coletor/recebimento'
 export const ROTAS_COLETORES_SAIDA = {
-  separacao: '/expedicoes/coletor/separacao',
-  expedicao: '/expedicoes/coletor/expedicao',
+  separacao: '/coletor/separacao',
+  expedicao: '/coletor/expedicao',
 } as const
 
 export function temPermissaoTela(usuario: UsuarioLogado | null, permissao: PermissaoTela): boolean {

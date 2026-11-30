@@ -3,6 +3,7 @@ import { PageHeader } from '../components/PageHeader'
 import { FileText, PackageCheck, Pencil, Plus, RotateCcw, ScanBarcode, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { ROTA_COLETOR_RECEBIMENTO } from '../auth/permissoesTelas'
 import { useQueryClient } from '@tanstack/react-query'
 import { reabrirRecebimento } from '../api/recebimentos'
 import { ReabrirDocumentoDialog } from '../components/ReabrirDocumentoDialog'
@@ -258,7 +259,7 @@ export function RecebimentosPage() {
       <section className="page">
         <PageHeader title="Recebimentos" icon={PackageCheck}>
           {coletorAtivo && (
-            <Button variant="secondary" onClick={() => navigate('/recebimentos/coletor')}
+            <Button variant="secondary" onClick={() => navigate(ROTA_COLETOR_RECEBIMENTO)}
                 iconLeft={<ScanBarcode size={16} aria-hidden="true" />}>
               Coletor virtual
             </Button>
@@ -341,7 +342,7 @@ export function RecebimentosPage() {
                             <>
                               {coletorAtivo && recebimento.notaFiscal && (
                                 <Button variant="secondary" size="sm" iconLeft={<ScanBarcode size={16} aria-hidden="true" />}
-                                    onClick={() => navigate('/recebimentos/coletor?nota=' + recebimento.id)}>
+                                    onClick={() => navigate(ROTA_COLETOR_RECEBIMENTO + '?nota=' + recebimento.id)}>
                                   Conferir
                                 </Button>
                               )}

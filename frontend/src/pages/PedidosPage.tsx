@@ -1,8 +1,7 @@
 import { TablePanel } from '../components/TablePanel'
 import { PageHeader } from '../components/PageHeader'
-import { ChartColumn, ChevronDown, ClipboardList, Plus, Trash2, Upload } from 'lucide-react'
+import { ChartColumn, ChevronDown, ClipboardList, Eye, Plus, Trash2, Upload } from 'lucide-react'
 import { useState } from 'react'
-import { useAbrirCadastroPeloMenu } from '../hooks/useAbrirCadastroPeloMenu'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import type {
@@ -15,6 +14,7 @@ import type {
 } from '../api/types'
 import { Button } from '../components/Button'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { ConsultaPedidoDialog } from '../components/ConsultaPedidoDialog'
 import { EmptyState } from '../components/EmptyState'
 import { ErrorState } from '../components/ErrorState'
 import { FieldError } from '../components/FieldError'
@@ -119,10 +119,16 @@ function csvResultFromError(err: ApiError): ImportarCsvResult | null {
   return null
 }
 
+function normalizarBusca(valor: string): string {
+  return valor.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+}
+
 export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boolean }) {
   const { showToast } = useToast()
 
   const [filtro, setFiltro] = useState<FiltroState>(EMPTY_FILTRO)
+  const [busca, setBusca] = useState('')
+  const [pedidoConsultado, setPedidoConsultado] = useState<PedidoResponse | null>(null)
   const listarFiltro: ListarPedidosFiltro = {
     tipo: filtro.tipo === '' ? undefined : filtro.tipo,
     inicio: filtro.inicio.trim() ? filtro.inicio.trim() : undefined,
@@ -130,6 +136,9 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
   }
 
   const query = usePedidos(listarFiltro, somenteReservas)
+  const termo = normalizarBusca(busca.trim())
+  const pedidosVisiveis = (query.data ?? []).filter((pedido) => !termo
+    || [pedido.numero, pedido.cliente, pedido.numeroExterno].some((valor) => valor && normalizarBusca(valor).includes(termo)))
   const produtosQuery = useProdutosParaPedido(!somenteReservas)
   const criar = useCriarPedido()
   const cancelar = useCancelarPedido(somenteReservas)
@@ -174,8 +183,6 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
     setItensError(null)
     setModalOpen(true)
   }
-
-  useAbrirCadastroPeloMenu(openCreate, !somenteReservas)
 
   function closeModal() {
     setModalOpen(false)
@@ -346,7 +353,7 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
 
   return (
       <section className="page">
-        <PageHeader title={somenteReservas ? 'Reservas' : 'Pedidos'} icon={ClipboardList}>
+        <PageHeader title={somenteReservas ? 'Reservas' : 'Consultar pedidos'} icon={ClipboardList}>
           {!somenteReservas && <div className="page__actions">
             <Button
                 variant="secondary"
@@ -432,6 +439,12 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
         {/* ---------- Filtros de listagem ---------- */}
         <div className="filters">
           <div className="field">
+            <label className="field__label" htmlFor="filtro-busca-pedido">Buscar pedido</label>
+            <input id="filtro-busca-pedido" className="field__input" type="search"
+                placeholder="Número, cliente ou referência externa" value={busca}
+                onChange={(event) => setBusca(event.target.value)} />
+          </div>
+          <div className="field">
             <label className="field__label" htmlFor="filtro-tipo">
               Tipo
             </label>
@@ -484,12 +497,14 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
             />
         )}
 
-        {query.isSuccess && query.data.length === 0 && (
+        {query.isSuccess && pedidosVisiveis.length === 0 && (
             <EmptyState
-                title={somenteReservas ? 'Nenhuma reserva ativa' : 'Nenhum pedido'}
-                message={somenteReservas ? 'Pedidos reservados aparecem aqui até a expedição ou o cancelamento.' : 'Crie o primeiro pedido ou ajuste os filtros.'}
+                title={termo ? 'Nenhum pedido encontrado' : somenteReservas ? 'Nenhuma reserva ativa' : 'Nenhum pedido'}
+                message={termo ? 'Confira o número do pedido, o cliente e os filtros selecionados.'
+                  : somenteReservas ? 'Pedidos reservados aparecem aqui até a expedição ou o cancelamento.'
+                    : 'Crie o primeiro pedido ou ajuste os filtros.'}
                 action={
-                  !somenteReservas && <Button
+                  !termo && !somenteReservas && <Button
                       variant="primary"
                       onClick={openCreate}
                       iconLeft={<Plus size={16} aria-hidden="true" />}
@@ -500,8 +515,8 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
             />
         )}
 
-        {query.isSuccess && query.data.length > 0 && (
-            <TablePanel title={somenteReservas ? 'Pedidos com reserva ativa' : 'Pedidos registrados'} count={query.data.length}>
+        {query.isSuccess && pedidosVisiveis.length > 0 && (
+            <TablePanel title={somenteReservas ? 'Pedidos com reserva ativa' : 'Pedidos registrados'} count={pedidosVisiveis.length}>
               <table className="table">
                 <thead>
                 <tr>
@@ -516,7 +531,7 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
                 </tr>
                 </thead>
                 <tbody>
-                {query.data.map((pedido) => (
+                {pedidosVisiveis.map((pedido) => (
                     <tr key={pedido.id}>
                       <td>{pedido.numero}</td>
                       <td>{TIPO_LABEL[pedido.tipo]}</td>
@@ -528,6 +543,10 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
                       <td>{MODO_BAIXA_LABEL[pedido.modoBaixa]}</td>
                       <td className="table__num">{formatarMoeda(pedido.valorTotal)}</td>
                       <td className="table__actions">
+                        <Button variant="secondary" size="sm" iconLeft={<Eye size={16} aria-hidden="true" />}
+                            onClick={() => setPedidoConsultado(pedido)} aria-label={`Consultar pedido ${pedido.numero}`}>
+                          Consultar
+                        </Button>
                         {pedido.status !== 'CANCELADO' && pedido.status !== 'EXPEDIDO' && (
                             <Button
                                 variant="danger"
@@ -544,6 +563,8 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
               </table>
             </TablePanel>
         )}
+
+        {pedidoConsultado && <ConsultaPedidoDialog pedido={pedidoConsultado} onClose={() => setPedidoConsultado(null)} />}
 
         {/* ---------- Modal de criacao ---------- */}
         <Modal
