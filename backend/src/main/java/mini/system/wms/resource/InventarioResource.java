@@ -1,0 +1,148 @@
+package mini.system.wms.resource;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.transaction.Transactional;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
+import jakarta.ws.rs.*;
+import jakarta.ws.rs.core.MediaType;
+
+import mini.system.wms.entity.Inventario;
+import mini.system.wms.entity.enums.OrigemDocumento;
+import mini.system.wms.entity.enums.PerfilUsuario;
+import mini.system.wms.exception.AcessoNegadoException;
+import mini.system.wms.exception.ConflictException;
+import mini.system.wms.exception.EntityNotFoundException;
+import mini.system.wms.security.ArmazemAutenticado;
+import mini.system.wms.security.OperacaoArmazem;
+import mini.system.wms.service.MovimentacaoEstoqueService;
+
+@Path("/api/inventarios")
+@Produces(MediaType.APPLICATION_JSON)
+@Consumes(MediaType.APPLICATION_JSON)
+@OperacaoArmazem
+@Transactional
+public class InventarioResource {
+    public record Contagem(@NotNull Long produtoId, @NotNull @PositiveOrZero Integer quantidade,
+            @NotBlank @Size(max = 160) String motivo) {}
+
+    public record Registro(Long id, Long produtoId, String produtoCodigo, String produtoNome, String unidade,
+            int saldoAnterior, int quantidadeContada, String motivo, String contadoPor, LocalDateTime contadoEm,
+            String aprovadoPor, LocalDateTime aprovadoEm, LocalDateTime canceladoEm) {
+        static Registro de(Inventario contagem) {
+            var produto = contagem.produto;
+            return new Registro(contagem.id, produto.id, produto.codigo, produto.nome, produto.unidadeMedida.sigla,
+                    contagem.saldoAnterior, contagem.quantidadeContada, contagem.motivo, contagem.contadoPor,
+                    contagem.contadoEm, contagem.aprovadoPor, contagem.aprovadoEm, contagem.canceladoEm);
+        }
+    }
+
+    private final EntityManager em;
+    private final MovimentacaoEstoqueService estoque;
+    private final ArmazemAutenticado autenticado;
+
+    public InventarioResource(EntityManager em, MovimentacaoEstoqueService estoque, ArmazemAutenticado autenticado) {
+        this.em = em;
+        this.estoque = estoque;
+        this.autenticado = autenticado;
+    }
+
+    @GET
+    public List<Registro> listar(@QueryParam("pagina") @DefaultValue("0") int pagina) {
+        if (pagina < 0 || pagina > Integer.MAX_VALUE / 50) {
+            throw new mini.system.wms.exception.BusinessException("Página inválida.");
+        }
+        return em.createQuery("""
+                select i from Inventario i join fetch i.produto p join fetch p.unidadeMedida
+                where i.armazemId = :unidade order by i.id desc
+                """, Inventario.class).setParameter("unidade", autenticado.exigirUsuario().armazem.id)
+                .setFirstResult(pagina * 50).setMaxResults(50)
+                .getResultList().stream().map(Registro::de).toList();
+    }
+
+    @POST
+    public Registro contar(@NotNull @Valid Contagem request) {
+        var produto = estoque.lockProdutos(List.of(request.produtoId())).getFirst();
+        var contagem = new Inventario();
+        var usuario = autenticado.exigirUsuario();
+        contagem.armazemId = usuario.armazem.id;
+        contagem.produto = produto;
+        contagem.saldoAnterior = produto.saldoFisico;
+        contagem.quantidadeContada = request.quantidade();
+        contagem.motivo = request.motivo().strip();
+        contagem.contadoPor = usuario.login;
+        contagem.contadoEm = LocalDateTime.now();
+        em.persist(contagem);
+        return Registro.de(contagem);
+    }
+
+    @POST
+    @Path("/{id}/aprovar")
+    @Consumes(MediaType.WILDCARD)
+    public Registro aprovar(@PathParam("id") Long id) {
+        String login = supervisor();
+        Inventario contagem = bloquear(id);
+        if (contagem.aprovadoEm != null) return Registro.de(contagem);
+        if (contagem.canceladoEm != null) throw new ConflictException("A contagem foi cancelada.");
+        var produto = estoque.lockProdutos(List.of(contagem.produto.id)).getFirst();
+        long movimentacoes = em.createQuery("""
+                select count(m) from MovimentacaoEstoque m where m.produto.id = :id
+                and m.dataHora >= :contagem and m.tipo not in ('RESERVA', 'LIBERACAO_RESERVA')
+                """, Long.class).setParameter("id", produto.id).setParameter("contagem", contagem.contadoEm)
+                .getSingleResult();
+        if (produto.saldoFisico != contagem.saldoAnterior || movimentacoes != 0) {
+            throw new ConflictException("O estoque mudou após a contagem. Registre uma nova contagem.");
+        }
+        if (produto.saldoReservado > contagem.quantidadeContada) {
+            throw new ConflictException("A contagem é menor que a reserva ativa. Resolva a divergência na reserva antes de aprovar.");
+        }
+
+        int diferenca = contagem.quantidadeContada - produto.saldoFisico;
+        String observacao = "Saldo " + contagem.saldoAnterior + " para " + contagem.quantidadeContada
+                + " | Aprovação: " + login + " | " + contagem.motivo;
+        if (diferenca > 0) {
+            estoque.registrarEntrada(produto.id, diferenca, OrigemDocumento.AJUSTE, id, id.toString(), observacao);
+        } else if (diferenca < 0) {
+            estoque.registrarSaida(produto.id, -diferenca, OrigemDocumento.AJUSTE, id, id.toString(), observacao);
+        }
+        contagem.aprovadoPor = login;
+        contagem.aprovadoEm = LocalDateTime.now();
+        return Registro.de(contagem);
+    }
+
+    @POST
+    @Path("/{id}/cancelar")
+    @Consumes(MediaType.WILDCARD)
+    public Registro cancelar(@PathParam("id") Long id) {
+        supervisor();
+        Inventario contagem = bloquear(id);
+        if (contagem.aprovadoEm != null) throw new ConflictException("A contagem já foi aprovada.");
+        if (contagem.canceladoEm == null) contagem.canceladoEm = LocalDateTime.now();
+        return Registro.de(contagem);
+    }
+
+    private Inventario bloquear(Long id) {
+        var contagem = em.createQuery("""
+                from Inventario where id = :id and armazemId = :unidade
+                """, Inventario.class).setParameter("id", id)
+                .setParameter("unidade", autenticado.exigirUsuario().armazem.id)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getSingleResultOrNull();
+        if (contagem == null) throw new EntityNotFoundException("Contagem não encontrada.");
+        return contagem;
+    }
+
+    private String supervisor() {
+        var usuario = autenticado.exigirUsuario();
+        if (usuario.perfil != PerfilUsuario.SUPERVISOR) {
+            throw new AcessoNegadoException("A decisão de inventário exige um supervisor desta unidade.");
+        }
+        return usuario.login;
+    }
+}

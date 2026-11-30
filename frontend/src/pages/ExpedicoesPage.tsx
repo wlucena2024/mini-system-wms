@@ -8,7 +8,7 @@ import { reabrirExpedicao } from '../api/expedicoes'
 import { ROTAS_COLETORES_SAIDA } from '../auth/permissoesTelas'
 import { ReabrirDocumentoDialog } from '../components/ReabrirDocumentoDialog'
 import type { FormEvent } from 'react'
-import { ApiError } from '../api/client'
+import { ApiError, post } from '../api/client'
 import type {
   ExpedicaoResponse,
   Violation,
@@ -240,6 +240,13 @@ export function ExpedicoesPage() {
                           onClick={() => setReopening(expedicao)}>
                         Reabrir
                       </Button>
+                    )}
+                    {expedicao.status === 'CANCELADO' && (
+                      <Button type="button" variant="secondary" onClick={() => {
+                        void post('/expedicoes/' + expedicao.id + '/retomar')
+                          .then(() => queryClient.invalidateQueries())
+                          .catch((erro: Error) => showToast(erro.message, 'error'))
+                      }}>Retomar</Button>
                     )}
                     {expedicao.status === 'PENDENTE' && (
                       <>

@@ -82,6 +82,13 @@ public class ExpedicaoResource {
     public ExpedicaoResponse cancelar(@PathParam("id") Long id) {
         return ExpedicaoResponse.from(service.cancelar(id));
     }
+
+    @POST
+    @Path("/{id}/retomar")
+    @Consumes(MediaType.WILDCARD)
+    public ExpedicaoResponse retomar(@PathParam("id") Long id) {
+        return ExpedicaoResponse.from(service.retomar(id));
+    }
     @PUT
     @Path("/{id}")
     public ExpedicaoResponse editar(@PathParam("id") Long id, @Valid EdicaoExpedicaoRequest request) {

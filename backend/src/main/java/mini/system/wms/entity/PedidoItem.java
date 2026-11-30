@@ -33,6 +33,9 @@ public class PedidoItem {
     @Column(nullable = false)
     public int quantidade;
 
+    @Column(name = "quantidade_solicitada")
+    public Integer quantidadeSolicitada;
+
     /**
      * Valor unitário (R$) fotografado (snapshot) do produto no momento da
      * criação do pedido; mudanças posteriores de preço não alteram pedidos antigos.

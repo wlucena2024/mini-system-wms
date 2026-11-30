@@ -30,6 +30,9 @@ export function temPermissaoTela(usuario: UsuarioLogado | null, permissao: Permi
 
 export function identificarTela(rota: string) {
   const normalizada = rota.split('?')[0].replace(/\/+$/, '') || '/'
+  if (normalizada === '/estoque/inventario') {
+    return { permissao: 'ESTOQUE', rota: normalizada, nome: 'Inventário' } as const
+  }
   if (normalizada === ROTA_COLETOR_RECEBIMENTO) {
     return { permissao: 'RECEBIMENTOS', rota: ROTA_COLETOR_RECEBIMENTO, nome: 'Coletor de recebimento' } as const
   }

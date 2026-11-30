@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.LockModeType;
@@ -13,10 +14,12 @@ import mini.system.wms.api.dto.expedicao.ColetorSaidaResponse;
 import mini.system.wms.api.dto.expedicao.ColetorSaidaResponse.Documento;
 import mini.system.wms.api.dto.expedicao.ColetorSaidaResponse.Item;
 import mini.system.wms.entity.Expedicao;
+import mini.system.wms.entity.DivergenciaSeparacao;
 import mini.system.wms.entity.LeituraSaida;
 import mini.system.wms.entity.Pedido;
 import mini.system.wms.entity.Produto;
 import mini.system.wms.entity.enums.EtapaSaida;
+import mini.system.wms.entity.enums.OrigemDocumento;
 import mini.system.wms.entity.enums.StatusExpedicao;
 import mini.system.wms.entity.enums.StatusPedido;
 import mini.system.wms.exception.BusinessException;
@@ -33,11 +36,16 @@ public class ColetorSaidaService {
     private final PedidoRepository pedidos;
     private final ExpedicaoRepository expedicoes;
     private final LeituraSaidaRepository leituras;
+    private final PedidoService pedidoService;
+    private final MovimentacaoEstoqueService estoque;
 
-    public ColetorSaidaService(PedidoRepository pedidos, ExpedicaoRepository expedicoes, LeituraSaidaRepository leituras) {
+    public ColetorSaidaService(PedidoRepository pedidos, ExpedicaoRepository expedicoes, LeituraSaidaRepository leituras,
+            PedidoService pedidoService, MovimentacaoEstoqueService estoque) {
         this.pedidos = pedidos;
         this.expedicoes = expedicoes;
         this.leituras = leituras;
+        this.pedidoService = pedidoService;
+        this.estoque = estoque;
     }
 
     public List<Documento> listar(EtapaSaida etapa) {
@@ -57,7 +65,9 @@ public class ColetorSaidaService {
     @Transactional
     public ColetorSaidaResponse ler(EtapaSaida etapa, Long id, String codigo) {
         Alvo alvo = alvo(etapa, id, true);
+        if (etapa == EtapaSaida.SEPARACAO) exigirSemDivergencia(alvo.pedido);
         var embalagem = alvo.pedido.itens.stream()
+                .filter(item -> item.quantidade > 0)
                 .flatMap(item -> item.produto.embalagens.stream())
                 .filter(item -> codigo.equals(item.ean13)).findFirst()
                 .orElseThrow(() -> new BusinessException("Este código de barras não pertence aos produtos do pedido."));
@@ -79,6 +89,7 @@ public class ColetorSaidaService {
     @Transactional
     public ColetorSaidaResponse desfazer(EtapaSaida etapa, Long id, Long produtoId) {
         Alvo alvo = alvo(etapa, id, true);
+        if (etapa == EtapaSaida.SEPARACAO) exigirSemDivergencia(alvo.pedido);
         LeituraSaida ultima = leituras.find("pedido.id = ?1 and etapa = ?2 and produto.id = ?3 order by id desc",
                 alvo.pedido.id, etapa, produtoId).firstResultOptional()
                 .orElseThrow(() -> new ConflictException("Este produto não tem uma leitura nesta etapa para desfazer."));
@@ -89,8 +100,76 @@ public class ColetorSaidaService {
     @Transactional
     public void concluirSeparacao(Long pedidoId) {
         Pedido pedido = alvo(EtapaSaida.SEPARACAO, pedidoId, true).pedido;
+        exigirSemDivergencia(pedido);
         exigirCompleta(pedido, EtapaSaida.SEPARACAO);
         pedido.separadoEm = LocalDateTime.now();
+    }
+
+    public enum Decisao { RETOMAR, CANCELAR, PARCIAL }
+
+    @Transactional
+    public ColetorSaidaResponse apontarDivergencia(Long id, String motivo, String operador) {
+        Alvo alvo = alvo(EtapaSaida.SEPARACAO, id, true);
+        exigirSemDivergencia(alvo.pedido);
+        var divergencia = new DivergenciaSeparacao();
+        divergencia.pedido = alvo.pedido;
+        divergencia.motivo = motivo.strip();
+        divergencia.operador = operador;
+        divergencia.registradaEm = LocalDateTime.now();
+        pedidos.getEntityManager().persist(divergencia);
+        return montarResposta(EtapaSaida.SEPARACAO, alvo);
+    }
+
+    @Transactional
+    public void decidirDivergencia(Long id, Decisao decisao, String supervisor) {
+        Pedido pedido = alvo(EtapaSaida.SEPARACAO, id, true).pedido;
+        var divergencia = pendente(pedido);
+        if (divergencia == null) throw new ConflictException("O pedido não tem divergência pendente.");
+        divergencia.decisao = decisao.name();
+        divergencia.supervisor = supervisor;
+        divergencia.decididaEm = LocalDateTime.now();
+        switch (decisao) {
+            case RETOMAR -> { }
+            case CANCELAR -> pedidoService.cancelar(id);
+            case PARCIAL -> separarParcial(pedido, divergencia);
+        }
+    }
+
+    private void separarParcial(Pedido pedido, DivergenciaSeparacao divergencia) {
+        var conferidas = new LinkedHashMap<>(leituras.quantidades(pedido.id, EtapaSaida.SEPARACAO));
+        long lidas = conferidas.values().stream().mapToLong(Long::longValue).sum();
+        long solicitadas = pedido.itens.stream().mapToLong(item -> item.quantidade).sum();
+        if (lidas == 0 || lidas >= solicitadas) {
+            throw new ConflictException("Para aprovar saída parcial, confira pelo menos uma unidade e deixe a falta identificada.");
+        }
+        estoque.lockProdutos(pedido.itens.stream().map(item -> item.produto.id).toList());
+        UUID transacao = UUID.randomUUID();
+        for (var item : pedido.itens.stream().sorted(java.util.Comparator.comparing(linha -> linha.id)).toList()) {
+            long disponivel = conferidas.getOrDefault(item.produto.id, 0L);
+            int aceita = (int) Math.min(disponivel, item.quantidade);
+            conferidas.put(item.produto.id, disponivel - aceita);
+            int falta = item.quantidade - aceita;
+            if (falta == 0) continue;
+            String observacao = "Separação parcial " + divergencia.id + " | " + divergencia.supervisor + " | " + divergencia.motivo;
+            if (pedido.status == StatusPedido.RESERVADO) {
+                estoque.liberarReserva(item.produto.id, falta, OrigemDocumento.PEDIDO, pedido.id, pedido.numero, observacao, transacao);
+            } else {
+                estoque.registrarEntrada(item.produto.id, falta, OrigemDocumento.PEDIDO, pedido.id, pedido.numero, observacao, transacao);
+            }
+            item.quantidadeSolicitada = item.quantidade;
+            item.quantidade = aceita;
+        }
+        pedido.separadoEm = LocalDateTime.now();
+    }
+
+    private DivergenciaSeparacao pendente(Pedido pedido) {
+        return pedidos.getEntityManager().createQuery("""
+                from DivergenciaSeparacao d where d.pedido = :pedido and d.decisao is null
+                """, DivergenciaSeparacao.class).setParameter("pedido", pedido).getSingleResultOrNull();
+    }
+
+    void exigirSemDivergencia(Pedido pedido) {
+        if (pendente(pedido) != null) throw new ConflictException("O pedido aguarda decisão do supervisor.");
     }
 
     void exigirCompleta(Pedido pedido, EtapaSaida etapa) {
@@ -139,7 +218,9 @@ public class ColetorSaidaService {
                     item.quantidade, quantidades.getOrDefault(produto.id, 0L),
                     produto.embalagens.stream().map(ProdutoEmbalagemResponse::from).toList());
         }).toList();
-        return new ColetorSaidaResponse(documento(alvo.pedido, alvo.expedicao), itens);
+        var divergencia = etapa == EtapaSaida.SEPARACAO ? pendente(alvo.pedido) : null;
+        return new ColetorSaidaResponse(documento(alvo.pedido, alvo.expedicao), itens,
+                divergencia == null ? null : divergencia.motivo);
     }
 
     private Documento documento(Pedido pedido, Expedicao expedicao) {
@@ -150,6 +231,7 @@ public class ColetorSaidaService {
     private Map<Long, Previsto> previstos(Pedido pedido) {
         var produtos = new LinkedHashMap<Long, Previsto>();
         for (var linha : pedido.itens) {
+            if (linha.quantidade == 0) continue;
             var previsto = new Previsto(linha.produto, linha.quantidade);
             produtos.merge(linha.produto.id, previsto, (anterior, atual) ->
                     new Previsto(anterior.produto, anterior.quantidade + atual.quantidade));

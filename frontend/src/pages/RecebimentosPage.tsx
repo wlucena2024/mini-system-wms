@@ -8,8 +8,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { reabrirRecebimento } from '../api/recebimentos'
 import { ReabrirDocumentoDialog } from '../components/ReabrirDocumentoDialog'
 import { RecebimentoReport } from '../components/RecebimentoReport'
+import { RecebimentoDivergenciaDialog } from '../components/RecebimentoDivergenciaDialog'
+import { useAuth } from '../auth/AuthContext'
 import type { FormEvent } from 'react'
-import { ApiError } from '../api/client'
+import { ApiError, post } from '../api/client'
 import type {
   CadastroRecebimentoRequest,
   RecebimentoResponse,
@@ -82,6 +84,8 @@ export function RecebimentosPage() {
   const criar = useCriarRecebimento()
   const editar = useEditarRecebimento()
   const queryClient = useQueryClient()
+  const { usuario } = useAuth()
+  const [divergencia, setDivergencia] = useState<RecebimentoResponse | null>(null)
   const confirmar = useConfirmarRecebimento()
   const cancelar = useCancelarRecebimento()
 
@@ -338,6 +342,18 @@ export function RecebimentosPage() {
                             </Button>
                           </>
                         )}
+                        {recebimento.status === 'CANCELADO' && (
+                          <Button type="button" variant="secondary" onClick={() => {
+                            void post('/recebimentos/' + recebimento.id + '/retomar')
+                              .then(() => queryClient.invalidateQueries())
+                              .catch((erro: Error) => showToast(erro.message, 'error'))
+                          }}>Retomar</Button>
+                        )}
+                        {recebimento.status === 'RASCUNHO' && usuario?.perfil === 'SUPERVISOR' && (
+                          <Button type="button" variant="secondary" onClick={() => setDivergencia(recebimento)}>
+                            Divergência
+                          </Button>
+                        )}
                         {recebimento.status === 'RASCUNHO' && (
                             <>
                               {coletorAtivo && recebimento.notaFiscal && (
@@ -379,6 +395,9 @@ export function RecebimentosPage() {
         )}
 
         {report && <RecebimentoReport recebimento={report} onClose={() => setReport(null)} />}
+        {divergencia && (
+          <RecebimentoDivergenciaDialog nota={divergencia} onClose={() => setDivergencia(null)} />
+        )}
         {reopening && (
           <ReabrirDocumentoDialog
             title={'Reabrir recebimento #' + reopening.id}

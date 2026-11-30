@@ -71,6 +71,7 @@ public class ExpedicaoService {
         if (pedido == null) {
             throw new EntityNotFoundException("Pedido não encontrado: " + request.pedidoId());
         }
+        exigirPedidoAberto(pedido);
         repository.findByPedidoId(pedido.id).ifPresent(e -> {
             throw new ConflictException("Pedido já possui expedição: " + pedido.numero);
         });
@@ -95,6 +96,7 @@ public class ExpedicaoService {
         if (pedido.status != StatusPedido.RESERVADO && pedido.status != StatusPedido.BAIXADO) {
             throw new ConflictException("Pedido não pode ser expedido no status " + pedido.status);
         }
+        coletor.exigirSemDivergencia(pedido);
         if (exigirColetor) {
             if (pedido.separadoEm == null) {
                 throw new ConflictException("Conclua a separação do pedido antes de expedir.");
@@ -106,6 +108,7 @@ public class ExpedicaoService {
         if (pedido.status == StatusPedido.RESERVADO) {
             UUID transacaoId = UUID.randomUUID();
             for (PedidoItem item : pedido.itens) {
+                if (item.quantidade == 0) continue;
                 movimentacaoService.liberarReserva(item.produto.id, item.quantidade,
                         OrigemDocumento.EXPEDICAO, entity.id, pedido.numero,
                         "Expedição do pedido " + pedido.numero, transacaoId);
@@ -128,6 +131,25 @@ public class ExpedicaoService {
     }
 
     @Transactional
+    public Expedicao retomar(Long id) {
+        Expedicao entity = bloquear(id);
+        if (entity.status != StatusExpedicao.CANCELADO) {
+            throw new ConflictException("Apenas expedições canceladas podem ser retomadas.");
+        }
+        Pedido pedido = bloquearPedido(entity);
+        exigirPedidoAberto(pedido);
+        coletor.limparExpedicao(pedido.id);
+        entity.status = StatusExpedicao.PENDENTE;
+        return entity;
+    }
+
+    private void exigirPedidoAberto(Pedido pedido) {
+        if (pedido.status != StatusPedido.RESERVADO && pedido.status != StatusPedido.BAIXADO) {
+            throw new ConflictException("O pedido já foi encerrado.");
+        }
+    }
+
+    @Transactional
     public Expedicao editar(Long id, EdicaoExpedicaoRequest request) {
         Expedicao entity = bloquear(id);
         exigirPendente(entity);
@@ -147,6 +169,7 @@ public class ExpedicaoService {
         lockItens(pedido);
         UUID transacaoId = UUID.randomUUID();
         for (PedidoItem item : pedido.itens) {
+            if (item.quantidade == 0) continue;
             movimentacaoService.estornarExpedicao(item.produto.id, item.quantidade,
                     entity.id, pedido.numero, autorizacao, transacaoId);
         }

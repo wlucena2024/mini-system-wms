@@ -63,6 +63,7 @@ const GRUPOS: { id: string; label: string; icon: LucideIcon; secoes: { titulo?: 
   ] }] },
   { id: 'estoque', label: 'Estoque', icon: Boxes, secoes: [{ items: [
     { to: '/estoque', label: 'Saldo de estoque', icon: Boxes },
+    { to: '/estoque/inventario', label: 'Inventário', icon: Boxes },
     { to: '/movimentacoes', label: 'Movimentações', icon: ArrowLeftRight },
   ] }] },
   { id: 'configuracoes', label: 'Configurações', icon: Settings, secoes: [

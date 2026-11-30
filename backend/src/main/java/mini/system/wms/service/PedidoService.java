@@ -105,6 +105,10 @@ public class PedidoService {
      */
     @Transactional
     public Pedido criar(CadastroPedidoRequest request) {
+        repository.getEntityManager().createNativeQuery("""
+                select 1 from pg_advisory_xact_lock(hashtextextended(
+                    'pontewms:numero-pedido:' || coalesce(current_setting('pontewms.armazem_id', true), ''), 0))
+                """).getSingleResult();
         EstrategiaPedido estrategia = estrategiaService.getPedido();
         TipoPedido tipo = request.tipo();
 
@@ -124,6 +128,7 @@ public class PedidoService {
                 ? StatusPedido.RESERVADO
                 : StatusPedido.BAIXADO;
 
+        movimentacaoService.lockProdutos(request.itens().stream().map(CadastroPedidoRequest.ItemRequest::produtoId).toList());
         for (CadastroPedidoRequest.ItemRequest itemReq : request.itens()) {
             Produto produto = resolverProduto(itemReq.produtoId());
             PedidoItem item = new PedidoItem();
@@ -137,7 +142,6 @@ public class PedidoService {
         repository.persist(entity);
 
         UUID transacaoId = UUID.randomUUID();
-        lockItens(entity);
         if (entity.modoBaixa == ModoBaixa.RESERVA) {
             for (PedidoItem item : entity.itens) {
                 movimentacaoService.registrarReserva(item.produto.id, item.quantidade,
@@ -262,16 +266,22 @@ public class PedidoService {
         if (entity.status == StatusPedido.EXPEDIDO || entity.status == StatusPedido.CANCELADO) {
             throw new ConflictException("Pedido não pode ser cancelado no status " + entity.status);
         }
+        boolean pendente = !repository.getEntityManager().createQuery("""
+                select d.id from DivergenciaSeparacao d where d.pedido.id = :id and d.decisao is null
+                """, Long.class).setParameter("id", entity.id).setMaxResults(1).getResultList().isEmpty();
+        if (pendente) throw new ConflictException("Resolva a divergência com o supervisor antes de cancelar.");
         UUID transacaoId = UUID.randomUUID();
         lockItens(entity);
         if (entity.status == StatusPedido.RESERVADO) {
             for (PedidoItem item : entity.itens) {
+                if (item.quantidade == 0) continue;
                 movimentacaoService.liberarReserva(item.produto.id, item.quantidade,
                         OrigemDocumento.PEDIDO, entity.id, entity.numero,
                         "Cancelamento do pedido " + entity.numero, transacaoId);
             }
         } else { // BAIXADO
             for (PedidoItem item : entity.itens) {
+                if (item.quantidade == 0) continue;
                 movimentacaoService.registrarEntrada(item.produto.id, item.quantidade,
                         OrigemDocumento.PEDIDO, entity.id, entity.numero,
                         "Cancelamento do pedido " + entity.numero, transacaoId);

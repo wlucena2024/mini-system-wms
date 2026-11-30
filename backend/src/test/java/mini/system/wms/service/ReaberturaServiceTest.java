@@ -42,6 +42,7 @@ import mini.system.wms.entity.enums.StatusExpedicao;
 import mini.system.wms.entity.enums.StatusPedido;
 import mini.system.wms.entity.enums.StatusRecebimento;
 import mini.system.wms.entity.enums.TipoArmazem;
+import mini.system.wms.entity.enums.OrigemDocumento;
 import mini.system.wms.entity.enums.TipoDocumento;
 import mini.system.wms.entity.enums.TipoMovimentacao;
 import mini.system.wms.entity.enums.TipoPedido;
@@ -63,6 +64,8 @@ class ReaberturaServiceTest {
     @Inject ProdutoService produtos;
     @Inject UnidadeMedidaService unidades;
     @Inject ColetorSaidaService coletorSaida;
+    @Inject MovimentacaoEstoqueService estoque;
+    @Inject OperacaoIdempotente operacaoIdempotente;
 
     @ParameterizedTest
     @EnumSource(ModoBaixa.class)
@@ -302,6 +305,111 @@ class ReaberturaServiceTest {
         recebimentos.confirmar(id);
         renovarContexto();
         assertSaldos(produto.id, 5, 0);
+    }
+
+    @Test
+    @TestTransaction
+    void divergenciaDeRecebimentoMovimentaApenasQuantidadeFisica() {
+        definirUnidade(novaUnidade());
+        Produto produto = novoProduto();
+        estrategias.getRecebimento().autoConfirmar = false;
+        var nota = recebimentos.criar(nota(produto.id, 48, "NF-DIVERGENTE"));
+        recebimentos.cancelar(nota.id);
+        recebimentos.retomar(nota.id);
+        recebimentos.confirmarDivergencia(nota.id, java.util.Map.of(nota.itens.getFirst().id, 47),
+                "Uma unidade avariada", "supervisor");
+        renovarContexto();
+        assertSaldos(produto.id, 47, 0);
+        assertEquals(48, recebimentos.get(nota.id).itens.getFirst().quantidade);
+        assertEquals(47, recebimentos.get(nota.id).itens.getFirst().quantidadeRecebida);
+        recebimentos.reabrir(nota.id, "Autorização do supervisor");
+        renovarContexto();
+        assertSaldos(produto.id, 0, 0);
+    }
+
+    @Test
+    @TestTransaction
+    void repeticaoDeOperacaoNaoDuplicaMovimento() {
+        definirUnidade(novaUnidade());
+        Produto produto = novoProduto();
+        var chave = java.util.UUID.randomUUID();
+        var execucoes = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.function.Supplier<Integer> movimentar = () -> {
+            execucoes.incrementAndGet();
+            estoque.registrarEntrada(produto.id, 2, OrigemDocumento.AJUSTE, 1L, "1", "Teste");
+            return 2;
+        };
+        var dados = List.of("entrada", produto.id, 2);
+        assertEquals(2, operacaoIdempotente.executar(chave, dados, movimentar));
+        assertEquals(2, ((com.fasterxml.jackson.databind.JsonNode)
+                operacaoIdempotente.executar(chave, dados, movimentar)).intValue());
+        assertEquals(1, execucoes.get());
+        renovarContexto();
+        assertSaldos(produto.id, 2, 0);
+    }
+
+    @Test
+    @TestTransaction
+    void inventarioAjustaComRastreabilidadeEImpedeAprovacaoDuplicada() {
+        var unidade = novaUnidade();
+        definirUnidade(unidade);
+        Produto produto = novoProduto();
+        var supervisor = new mini.system.wms.entity.Usuario();
+        supervisor.armazem = unidade;
+        supervisor.login = "supervisor-teste";
+        supervisor.perfil = mini.system.wms.entity.enums.PerfilUsuario.SUPERVISOR;
+        var autenticado = new mini.system.wms.security.ArmazemAutenticado() {
+            @Override
+            public mini.system.wms.entity.Usuario exigirUsuario() {
+                return supervisor;
+            }
+        };
+        var inventario = new mini.system.wms.resource.InventarioResource(em, estoque, autenticado);
+        var contagem = inventario.contar(new mini.system.wms.resource.InventarioResource.Contagem(produto.id, 7, "Contagem física"));
+        assertEquals(0, contagem.saldoAnterior());
+        inventario.aprovar(contagem.id());
+        inventario.aprovar(contagem.id());
+        renovarContexto();
+        assertSaldos(produto.id, 7, 0);
+        assertEquals("supervisor-teste", inventario.listar(0).getFirst().aprovadoPor());
+        long movimentos = em.createQuery("""
+                select count(m) from MovimentacaoEstoque m where m.origemTipo = 'AJUSTE' and m.origemId = :id
+                """, Long.class).setParameter("id", contagem.id()).getSingleResult();
+        assertEquals(1L, movimentos);
+    }
+
+    @ParameterizedTest
+    @EnumSource(ModoBaixa.class)
+    @TestTransaction
+    void separacaoParcialRecompoeSomenteAQuantidadeNaoAtendida(ModoBaixa modo) {
+        definirUnidade(novaUnidade());
+        Produto produto = novoProduto();
+        String ean = "0123456789012";
+        produtos.atualizar(produto.id, new CadastroProdutoRequest(
+                produto.codigo, produto.nome, null, produto.unidadeMedida.id, 0, null, ean, null));
+        estrategias.getRecebimento().autoConfirmar = false;
+        estrategias.getPedido().modoBaixa = modo;
+        estrategias.getExpedicao().coletoresAtivos = true;
+        recebimentos.confirmar(recebimentos.criar(nota(produto.id, 10)).id);
+        var pedido = pedidos.criar(new CadastroPedidoRequest(TipoPedido.FISICO, "Teste", null, null,
+                List.of(new CadastroPedidoRequest.ItemRequest(produto.id, 3))));
+        coletorSaida.ler(EtapaSaida.SEPARACAO, pedido.id, ean);
+        coletorSaida.apontarDivergencia(pedido.id, "Falta na posição", "operador");
+        coletorSaida.decidirDivergencia(pedido.id, ColetorSaidaService.Decisao.PARCIAL, "supervisor");
+        renovarContexto();
+        var atendido = pedidos.get(pedido.id).itens.getFirst();
+        assertEquals(1, atendido.quantidade);
+        assertEquals(3, atendido.quantidadeSolicitada);
+        var expedicao = expedicoes.criar(new CadastroExpedicaoRequest(pedido.id, null, null));
+        expedicoes.cancelar(expedicao.id);
+        expedicoes.retomar(expedicao.id);
+        coletorSaida.ler(EtapaSaida.EXPEDICAO, expedicao.id, ean);
+        expedicoes.expedir(expedicao.id);
+        renovarContexto();
+        assertSaldos(produto.id, 9, 0);
+        expedicoes.reabrir(expedicao.id, "Teste");
+        renovarContexto();
+        assertSaldos(produto.id, 10, 1);
     }
 
     @ParameterizedTest

@@ -1,0 +1,133 @@
+import { ClipboardList } from 'lucide-react'
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { get, post } from '../api/client'
+import { useAuth } from '../auth/AuthContext'
+import { Button } from '../components/Button'
+import { PageHeader } from '../components/PageHeader'
+import { TablePanel } from '../components/TablePanel'
+import { useSaldosEstoque } from '../hooks/useConsultasOperacionais'
+
+interface Registro {
+  id: number
+  produtoCodigo: string
+  produtoNome: string
+  unidade: string
+  saldoAnterior: number
+  quantidadeContada: number
+  motivo: string
+  contadoPor: string
+  contadoEm: string
+  aprovadoPor: string | null
+  canceladoEm: string | null
+}
+
+const BASE = '/inventarios'
+
+export function InventarioPage() {
+  const { usuario } = useAuth()
+  const cache = useQueryClient()
+  const [pagina, setPagina] = useState(0)
+  const [produtoId, selecionar] = useState('')
+  const [quantidade, contar] = useState('')
+  const [motivo, justificar] = useState('')
+  const produtos = useSaldosEstoque()
+  const registros = useQuery({
+    queryKey: ['inventarios', pagina],
+    queryFn: () => get<Registro[]>(BASE, { pagina }),
+  })
+  const salvar = useMutation({
+    mutationFn: (dados: { produtoId: number; quantidade: number; motivo: string }) =>
+      post<Registro>(BASE, dados),
+    onSuccess: () => {
+      contar('')
+      justificar('')
+      setPagina(0)
+      void cache.invalidateQueries({ queryKey: ['inventarios'] })
+    },
+  })
+  const decidir = useMutation({
+    mutationFn: ({ id, acao }: { id: number; acao: 'aprovar' | 'cancelar' }) =>
+      post<Registro>(BASE + '/' + id + '/' + acao),
+    onSuccess: () => void cache.invalidateQueries(),
+  })
+
+  function registrar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault()
+    decidir.reset()
+    salvar.mutate({ produtoId: Number(produtoId), quantidade: Number(quantidade), motivo: motivo.trim() })
+  }
+
+  return (
+    <section className="page">
+      <PageHeader title="Inventário" icon={ClipboardList} />
+      <form className="filters" onSubmit={registrar}>
+        <div className="field">
+          <label className="field__label" htmlFor="contagem-produto">Produto</label>
+          <select required id="contagem-produto" className="field__input" value={produtoId}
+            onChange={(evento) => selecionar(evento.target.value)}>
+            <option value="">Selecione</option>
+            {produtos.data?.map((produto) => (
+              <option key={produto.id} value={produto.id}>{produto.codigo} — {produto.nome}</option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label className="field__label" htmlFor="contagem-quantidade">Quantidade física na unidade base</label>
+          <input required id="contagem-quantidade" className="field__input" type="number" min={0} max={2147483647}
+            value={quantidade} onChange={(evento) => contar(evento.target.value)} />
+        </div>
+        <div className="field">
+          <label className="field__label" htmlFor="contagem-motivo">Motivo</label>
+          <input required id="contagem-motivo" className="field__input" maxLength={160}
+            value={motivo} onChange={(evento) => justificar(evento.target.value)} />
+        </div>
+        <Button type="submit" disabled={salvar.isPending || !motivo.trim()}>Registrar contagem</Button>
+      </form>
+      {(salvar.error || decidir.error || produtos.error || registros.error) && (
+        <p role="alert" className="state--error">
+          {(salvar.error ?? decidir.error ?? produtos.error ?? registros.error)?.message}
+        </p>
+      )}
+      <TablePanel title="Contagens registradas" count={registros.data?.length ?? 0}>
+        <table className="table">
+          <thead>
+            <tr><th>Produto</th><th>Saldo anterior</th><th>Contado</th><th>Diferença</th>
+              <th>Motivo e responsável</th><th>Decisão</th></tr>
+          </thead>
+          <tbody>
+            {registros.data?.map((registro) => (
+              <tr key={registro.id}>
+                <td>{registro.produtoCodigo} — {registro.produtoNome}</td>
+                <td>{registro.saldoAnterior} {registro.unidade}</td>
+                <td>{registro.quantidadeContada} {registro.unidade}</td>
+                <td>{registro.quantidadeContada - registro.saldoAnterior}</td>
+                <td>{registro.motivo}<br />{registro.contadoPor} · {new Date(registro.contadoEm).toLocaleString('pt-BR')}</td>
+                <td>
+                  {registro.aprovadoPor ? 'Aprovada por ' + registro.aprovadoPor : registro.canceladoEm ? 'Cancelada' : 'Pendente'}
+                  {!registro.aprovadoPor && !registro.canceladoEm && usuario?.perfil === 'SUPERVISOR' && (
+                    <div className="filters__actions">
+                      <Button type="button" disabled={decidir.isPending}
+                        onClick={() => decidir.mutate({ id: registro.id, acao: 'aprovar' })}>Aprovar</Button>
+                      <Button type="button" variant="secondary" disabled={decidir.isPending}
+                        onClick={() => decidir.mutate({ id: registro.id, acao: 'cancelar' })}>Cancelar</Button>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {registros.isLoading && <p role="status">Carregando contagens…</p>}
+        {registros.data?.length === 0 && <p>Nenhuma contagem nesta página.</p>}
+      </TablePanel>
+      <div className="filters__actions">
+        <Button type="button" variant="secondary" disabled={pagina === 0}
+          onClick={() => setPagina(pagina - 1)}>Anterior</Button>
+        <Button type="button" variant="secondary" disabled={registros.data?.length !== 50}
+          onClick={() => setPagina(pagina + 1)}>Próxima</Button>
+      </div>
+    </section>
+  )
+}

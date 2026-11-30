@@ -12,6 +12,7 @@ import mini.system.wms.entity.MovimentacaoEstoque;
 import mini.system.wms.entity.Produto;
 import mini.system.wms.entity.enums.OrigemDocumento;
 import mini.system.wms.entity.enums.TipoMovimentacao;
+import mini.system.wms.exception.ConflictException;
 import mini.system.wms.exception.EntityNotFoundException;
 import mini.system.wms.exception.SaldoInsuficienteException;
 import mini.system.wms.repository.MovimentacaoEstoqueRepository;
@@ -56,7 +57,11 @@ public class MovimentacaoEstoqueService {
         produtoIds.stream()
                 .distinct()
                 .sorted()
-                .forEach(id -> travados.add(lock(id)));
+                .forEach(id -> {
+                    Produto produto = lock(id);
+                    produtoRepository.recarregarTravado(produto);
+                    travados.add(produto);
+                });
         return travados;
     }
 
@@ -81,7 +86,7 @@ public class MovimentacaoEstoqueService {
             OrigemDocumento origemTipo, Long origemId, String origemNumero, String observacao,
             UUID transacaoId) {
         Produto produto = lock(produtoId);
-        produto.saldoFisico += quantidade;
+        produto.saldoFisico = somarSaldo(produto.saldoFisico, quantidade);
         return gravar(produto, TipoMovimentacao.ENTRADA, quantidade, origemTipo, origemId,
                 origemNumero, observacao, transacaoId);
     }
@@ -139,10 +144,10 @@ public class MovimentacaoEstoqueService {
             UUID transacaoId) {
         Produto produto = lock(produtoId);
         int dispAntes = produto.saldoFisico - produto.saldoReservado;
-        if (produto.saldoFisico - quantidade < 0) {
+        if (dispAntes < quantidade) {
             throw new SaldoInsuficienteException(
-                    "Saldo físico insuficiente para saída do produto " + produto.codigo
-                            + " (físico " + produto.saldoFisico + ", solicitado " + quantidade + ")");
+                    "Saldo disponível insuficiente para saída do produto " + produto.codigo
+                            + " (disponível " + dispAntes + ", solicitado " + quantidade + ")");
         }
         produto.saldoFisico -= quantidade;
         MovimentacaoEstoque mov = gravar(produto, TipoMovimentacao.SAIDA, quantidade,
@@ -171,10 +176,10 @@ public class MovimentacaoEstoqueService {
             OrigemDocumento origemTipo, Long origemId, String origemNumero, String observacao,
             UUID transacaoId) {
         Produto produto = lock(produtoId);
-        produto.saldoReservado -= quantidade;
-        if (produto.saldoReservado < 0) {
-            produto.saldoReservado = 0;
+        if (produto.saldoReservado < quantidade) {
+            throw new ConflictException("A reserva registrada é menor que a quantidade a liberar.");
         }
+        produto.saldoReservado -= quantidade;
         return gravar(produto, TipoMovimentacao.LIBERACAO_RESERVA, quantidade,
                 origemTipo, origemId, origemNumero, observacao, transacaoId);
     }
@@ -190,6 +195,12 @@ public class MovimentacaoEstoqueService {
     @Transactional
     public void estornarRecebimento(Long produtoId, int quantidade, Long recebimentoId,
             String observacao, UUID transacaoId) {
+        estornarRecebimento(produtoId, quantidade, recebimentoId, null, observacao, transacaoId);
+    }
+
+    @Transactional
+    public void estornarRecebimento(Long produtoId, int quantidade, Long recebimentoId,
+            String notaFiscal, String observacao, UUID transacaoId) {
         Produto produto = lock(produtoId);
         int disponivel = produto.saldoFisico - produto.saldoReservado;
         if (disponivel < quantidade) {
@@ -199,7 +210,7 @@ public class MovimentacaoEstoqueService {
         }
         produto.saldoFisico -= quantidade;
         gravar(produto, TipoMovimentacao.ESTORNO_RECEBIMENTO, quantidade, OrigemDocumento.RECEBIMENTO,
-                recebimentoId, null, observacao, transacaoId);
+                recebimentoId, notaFiscal, observacao, transacaoId);
         alertaService.avaliar(produto, disponivel, disponivel - quantidade);
     }
 
@@ -207,10 +218,17 @@ public class MovimentacaoEstoqueService {
     public void estornarExpedicao(Long produtoId, int quantidade, Long expedicaoId,
             String pedidoNumero, String observacao, UUID transacaoId) {
         Produto produto = lock(produtoId);
-        produto.saldoFisico += quantidade;
-        produto.saldoReservado += quantidade;
+        produto.saldoFisico = somarSaldo(produto.saldoFisico, quantidade);
+        produto.saldoReservado = somarSaldo(produto.saldoReservado, quantidade);
         gravar(produto, TipoMovimentacao.ESTORNO_EXPEDICAO, quantidade, OrigemDocumento.EXPEDICAO,
                 expedicaoId, pedidoNumero, observacao, transacaoId);
+    }
+
+    private static int somarSaldo(int saldo, int quantidade) {
+        if ((long) saldo + quantidade > Integer.MAX_VALUE) {
+            throw new ConflictException("A movimentação ultrapassa o limite de saldo do produto.");
+        }
+        return saldo + quantidade;
     }
 
     private MovimentacaoEstoque gravar(Produto produto, TipoMovimentacao tipo, int quantidade,

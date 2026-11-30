@@ -39,6 +39,9 @@ import mini.system.wms.service.PedidoService;
 @Consumes(MediaType.APPLICATION_JSON)
 @Tag(name = "Pedidos")
 public class PedidoResource {
+    @jakarta.inject.Inject
+    mini.system.wms.service.OperacaoIdempotente idempotencia;
+
 
     private final PedidoService service;
 
@@ -104,8 +107,10 @@ public class PedidoResource {
             @QueryParam("tipo") TipoPedido tipo,
             @QueryParam("cliente") String cliente,
             @QueryParam("plataforma") String plataforma,
+            @jakarta.ws.rs.HeaderParam("Idempotency-Key") java.util.UUID chave,
             String csvBody) {
-        ImportarCsvResult result = service.importarCsv(csvBody, tipo, cliente, plataforma);
+        Object result = idempotencia.executar(chave, java.util.Arrays.asList("pedido-csv", tipo, cliente, plataforma, csvBody),
+                () -> service.importarCsv(csvBody, tipo, cliente, plataforma));
         return Response.status(Response.Status.CREATED).entity(result).build();
     }
 

@@ -44,6 +44,9 @@ import mini.system.wms.exception.BusinessException;
 @Consumes(MediaType.APPLICATION_JSON)
 @Tag(name = "Recebimentos")
 public class RecebimentoResource {
+    @jakarta.inject.Inject
+    mini.system.wms.service.OperacaoIdempotente idempotencia;
+
 
     private final RecebimentoService service;
 
@@ -73,10 +76,12 @@ public class RecebimentoResource {
 
     @POST
     @Path("/{id}/coletor/conferir")
-    public RecebimentoResponse conferir(@PathParam("id") Long id, @NotNull @Valid ConferirItem request) {
+    public Object conferir(@PathParam("id") Long id, @NotNull @Valid ConferirItem request,
+            @jakarta.ws.rs.HeaderParam("Idempotency-Key") java.util.UUID chave) {
         exigirColetorAtivo();
         if (request.variacao() == 0) throw new BusinessException("Informe uma leitura ou um desfazimento.");
-        return RecebimentoResponse.from(service.conferir(id, request.ean13(), request.variacao()));
+        return idempotencia.executar(chave, List.of("recebimento", id, request), () ->
+                RecebimentoResponse.from(service.conferir(id, request.ean13(), request.variacao())));
     }
 
     @POST
@@ -129,6 +134,26 @@ public class RecebimentoResource {
     @Operation(summary = "Cancela um recebimento em rascunho")
     public RecebimentoResponse cancelar(@PathParam("id") Long id) {
         return RecebimentoResponse.from(service.cancelar(id));
+    }
+
+    public record Divergencia(@NotNull java.util.Map<Long, Integer> quantidades,
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 160) String motivo) {}
+
+    @POST
+    @Path("/{id}/confirmar-divergencia")
+    public RecebimentoResponse confirmarDivergencia(@PathParam("id") Long id, @NotNull @Valid Divergencia dados) {
+        var usuario = armazemAutenticado.exigirUsuario();
+        if (usuario.perfil != mini.system.wms.entity.enums.PerfilUsuario.SUPERVISOR) {
+            throw new AcessoNegadoException("A divergência exige aprovação de um supervisor da unidade.");
+        }
+        return RecebimentoResponse.from(service.confirmarDivergencia(id, dados.quantidades(), dados.motivo(), usuario.login));
+    }
+
+    @POST
+    @Path("/{id}/retomar")
+    @Consumes(MediaType.WILDCARD)
+    public RecebimentoResponse retomar(@PathParam("id") Long id) {
+        return RecebimentoResponse.from(service.retomar(id));
     }
     @PUT
     @Path("/{id}")

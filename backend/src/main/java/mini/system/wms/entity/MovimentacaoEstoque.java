@@ -62,6 +62,6 @@ public class MovimentacaoEstoque {
     @Column
     public String origemNumero;
 
-    @Column
+    @Column(columnDefinition = "text")
     public String observacao;
 }

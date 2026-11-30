@@ -102,6 +102,15 @@ public class ProdutoService {
         }
         UnidadeMedida unidade = resolverUnidade(request.unidadeMedidaId());
 
+        if (!baseAnterior.equals(unidade.id) && (entity.saldoFisico != 0 || entity.saldoReservado != 0
+                || !repository.getEntityManager().createQuery("""
+                        select p.id from Produto p where p.id = :id and (
+                            exists (select m.id from MovimentacaoEstoque m where m.produto = p)
+                            or exists (select i.id from PedidoItem i where i.produto = p)
+                            or exists (select i.id from RecebimentoItem i where i.produto = p))
+                        """, Long.class).setParameter("id", id).getResultList().isEmpty())) {
+            throw new ConflictException("A unidade base não pode mudar depois que o produto é utilizado.");
+        }
         entity.codigo = request.codigo();
         entity.nome = request.nome();
         entity.descricao = request.descricao();

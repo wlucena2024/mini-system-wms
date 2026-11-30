@@ -50,6 +50,10 @@ public class FallbackExceptionMapper implements ExceptionMapper<Throwable> {
     public Response toResponse(Throwable exception) {
         String path = uriInfo != null ? uriInfo.getPath() : null;
 
+        if (exception instanceof jakarta.ws.rs.WebApplicationException http) {
+            return http.getResponse();
+        }
+
         for (Throwable cause = exception; cause != null && cause.getCause() != cause; cause = cause.getCause()) {
             if (cause instanceof org.hibernate.exception.ConstraintViolationException violation) {
                 String restricao = violation.getConstraintName();

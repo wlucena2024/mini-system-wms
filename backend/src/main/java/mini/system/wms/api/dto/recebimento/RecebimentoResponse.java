@@ -18,7 +18,7 @@ public record RecebimentoResponse(
         StatusRecebimento status,
         BigDecimal valorTotal,
         List<ItemResponse> itens,
-        String notaFiscal) {
+        String notaFiscal, String motivoDivergencia, String divergenciaAprovadaPor) {
 
     /**
      * Item do recebimento na resposta.
@@ -29,6 +29,7 @@ public record RecebimentoResponse(
             String produtoCodigo,
             String produtoNome,
             int quantidade,
+            Integer quantidadeRecebida,
             BigDecimal valorUnitario,
             BigDecimal valorTotal,
             String ean13,
@@ -47,8 +48,9 @@ public record RecebimentoResponse(
                             item.produto != null ? item.produto.codigo : null,
                             item.produto != null ? item.produto.nome : null,
                             item.quantidade,
+                            item.quantidadeRecebida,
                             valor,
-                            valor.multiply(BigDecimal.valueOf(item.quantidade)),
+                            valor.multiply(BigDecimal.valueOf(item.quantidadeEfetiva())),
                             item.produto != null ? item.produto.ean13Base() : null,
                             item.quantidadeConferida,
                             item.produto != null ? item.produto.unidadeMedida.sigla : null,
@@ -60,6 +62,7 @@ public record RecebimentoResponse(
         BigDecimal total = itens.stream()
                 .map(ItemResponse::valorTotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        return new RecebimentoResponse(entity.id, entity.fornecedor, entity.data, entity.status, total, itens, entity.notaFiscal);
+        return new RecebimentoResponse(entity.id, entity.fornecedor, entity.data, entity.status, total, itens,
+                entity.notaFiscal, entity.motivoDivergencia, entity.divergenciaAprovadaPor);
     }
 }

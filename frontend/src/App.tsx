@@ -14,6 +14,7 @@ import { AlterarSenhaPage } from './pages/AlterarSenhaPage'
 import { CentralAlertasPage } from './pages/CentralAlertasPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { EstoquePage } from './pages/EstoquePage'
+import { InventarioPage } from './pages/InventarioPage'
 import { EstrategiasPage } from './pages/EstrategiasPage'
 import { ExpedicoesPage } from './pages/ExpedicoesPage'
 import { LoginPage } from './pages/LoginPage'
@@ -71,6 +72,7 @@ export function App() {
           <Route path="unidades" element={<UnidadesPage />} />
           <Route path="produtos" element={<ProdutosPage />} />
           <Route path="estoque" element={<EstoquePage />} />
+          <Route path="estoque/inventario" element={<InventarioPage />} />
           <Route path="movimentacoes" element={<MovimentacoesPage />} />
           <Route path="recebimentos" element={<RecebimentosPage />} />
           <Route path="pedidos" element={<PedidosPage />} />

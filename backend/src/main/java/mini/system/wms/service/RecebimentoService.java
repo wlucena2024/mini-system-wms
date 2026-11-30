@@ -4,6 +4,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -89,11 +90,42 @@ public class RecebimentoService {
     @Transactional
     public Recebimento confirmar(Long id) {
         Recebimento entity = bloquear(id);
-        if (entity.itens.stream().anyMatch(item -> item.quantidadeConferida > 0)
+        if ((entity.notaFiscal != null || entity.itens.stream().anyMatch(item -> item.quantidadeConferida > 0))
                 && !conferenciaCompleta(entity) && estrategiaService.coletorRecebimentoAtivo()) {
             throw new ConflictException("Conclua a conferência da nota no coletor antes de confirmar.");
         }
         aplicarConfirmacao(entity);
+        return entity;
+    }
+
+    @Transactional
+    public Recebimento confirmarDivergencia(Long id, Map<Long, Integer> quantidades, String motivo, String supervisor) {
+        Recebimento entity = bloquear(id);
+        exigirRascunho(entity);
+        if (quantidades.size() != entity.itens.size() || entity.itens.stream().anyMatch(item ->
+                quantidades.get(item.id) == null || quantidades.get(item.id) < 0)) {
+            throw new BusinessException("Informe a quantidade física de cada item da nota.");
+        }
+        if (entity.itens.stream().allMatch(item -> quantidades.get(item.id) == item.quantidade)) {
+            throw new BusinessException("As quantidades informadas não apresentam divergência.");
+        }
+        if (quantidades.values().stream().allMatch(quantidade -> quantidade == 0)) {
+            throw new BusinessException("Para uma nota sem mercadoria recebida, use o cancelamento.");
+        }
+        entity.motivoDivergencia = motivo.strip();
+        entity.divergenciaAprovadaPor = supervisor;
+        entity.itens.forEach(item -> item.quantidadeRecebida = quantidades.get(item.id));
+        aplicarConfirmacao(entity);
+        return entity;
+    }
+
+    @Transactional
+    public Recebimento retomar(Long id) {
+        Recebimento entity = bloquear(id);
+        if (entity.status != StatusRecebimento.CANCELADO) {
+            throw new ConflictException("Apenas recebimentos cancelados podem ser retomados.");
+        }
+        entity.status = StatusRecebimento.RASCUNHO;
         return entity;
     }
 
@@ -122,11 +154,16 @@ public class RecebimentoService {
         lockItens(entity);
         UUID transacaoId = UUID.randomUUID();
         for (RecebimentoItem item : entity.itens) {
-            movimentacaoService.estornarRecebimento(item.produto.id, item.quantidade,
-                    entity.id, autorizacao, transacaoId);
+            if (item.quantidadeEfetiva() > 0) {
+                movimentacaoService.estornarRecebimento(item.produto.id, item.quantidadeEfetiva(),
+                        entity.id, entity.notaFiscal, autorizacao, transacaoId);
+            }
+            item.quantidadeRecebida = null;
             item.quantidadeConferida = 0;
         }
         entity.status = StatusRecebimento.RASCUNHO;
+        entity.motivoDivergencia = null;
+        entity.divergenciaAprovadaPor = null;
         entity.leituras.clear();
         return entity;
     }
@@ -160,6 +197,7 @@ public class RecebimentoService {
         entity.itens.clear();
         entity.leituras.clear();
 
+        movimentacaoService.lockProdutos(request.itens().stream().map(CadastroRecebimentoRequest.ItemRequest::produtoId).toList());
         for (CadastroRecebimentoRequest.ItemRequest itemReq : request.itens()) {
             Produto produto = resolverProduto(itemReq.produtoId());
             RecebimentoItem item = new RecebimentoItem();
@@ -268,9 +306,14 @@ public class RecebimentoService {
         UUID transacaoId = UUID.randomUUID();
         lockItens(entity);
         for (RecebimentoItem item : entity.itens) {
-            movimentacaoService.registrarEntrada(item.produto.id, item.quantidade,
-                    OrigemDocumento.RECEBIMENTO, entity.id, null,
-                    "Confirmação do recebimento " + entity.id, transacaoId);
+            if (item.quantidadeEfetiva() == 0) continue;
+            String observacao = "Confirmação do recebimento " + entity.id;
+            if (entity.motivoDivergencia != null) {
+                observacao = "Previsto " + item.quantidade + ", recebido " + item.quantidadeEfetiva()
+                        + " | " + entity.divergenciaAprovadaPor + " | " + entity.motivoDivergencia;
+            }
+            movimentacaoService.registrarEntrada(item.produto.id, item.quantidadeEfetiva(),
+                    OrigemDocumento.RECEBIMENTO, entity.id, entity.notaFiscal, observacao, transacaoId);
             // O valor da nota passa a ser o valor unitário vigente do produto.
             item.produto.valorUnitario = item.valorUnitario;
         }

@@ -33,6 +33,7 @@ public record PedidoResponse(
             Long produtoId,
             String produtoCodigo,
             int quantidade,
+            Integer quantidadeSolicitada,
             BigDecimal valorUnitario,
             BigDecimal valorTotal) {
     }
@@ -46,6 +47,7 @@ public record PedidoResponse(
                             item.produto != null ? item.produto.id : null,
                             item.produto != null ? item.produto.codigo : null,
                             item.quantidade,
+                            item.quantidadeSolicitada,
                             valor,
                             valor.multiply(BigDecimal.valueOf(item.quantidade)));
                 })

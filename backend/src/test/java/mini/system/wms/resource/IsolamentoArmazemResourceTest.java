@@ -160,6 +160,61 @@ class IsolamentoArmazemResourceTest {
         }
     }
 
+    @Test
+    @EnabledIfEnvironmentVariable(named = "WMS_TESTE_MVP_DESCARTAVEL", matches = "true")
+    void doisOperadoresCompartilhamConferenciaComRepeticaoEInventarioIsolado() {
+        String supervisor = tokenDeTeste("WMS_TESTE_UNIDADE_COM_PRODUTOS");
+        String outraUnidade = tokenDeTeste("WMS_TESTE_OUTRA_UNIDADE");
+        given().get("/q/health/ready").then().statusCode(200).body("status", equalTo("UP"));
+        String login = "mvp-operador-" + UUID.randomUUID();
+        String temporaria = given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .body(Map.of("nome", "Operador QA", "login", login, "permissoesTelas", List.of("RECEBIMENTOS", "ESTOQUE")))
+                .post("/api/usuarios").then().statusCode(201).extract().path("senhaTemporaria");
+        String operador = completarTrocaSenha(login, temporaria, senhas.gerarTemporaria() + "!");
+        int medida = given().auth().oauth2(supervisor).get("/api/unidades")
+                .then().statusCode(200).extract().path("[0].id");
+        String codigo = "MVP-" + UUID.randomUUID().toString().substring(0, 6);
+        String baseEan = "%012d".formatted(ThreadLocalRandom.current().nextLong(1_000_000_000_000L));
+        int soma = java.util.stream.IntStream.range(0, 12)
+                .map(i -> (baseEan.charAt(i) - '0') * (i % 2 == 0 ? 1 : 3)).sum();
+        String ean = baseEan + ((10 - soma % 10) % 10);
+        int produto = given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .body(Map.of("codigo", codigo, "nome", "Produto QA", "unidadeMedidaId", medida, "ean13", ean))
+                .post("/api/produtos").then().statusCode(201).extract().path("id");
+        int nota = given().auth().oauth2(operador).contentType(ContentType.JSON)
+                .body(Map.of("fornecedor", "Teste", "notaFiscal", codigo,
+                        "itens", List.of(Map.of("produtoId", produto, "quantidade", 2))))
+                .post("/api/recebimentos").then().statusCode(201).extract().path("id");
+        String chave = UUID.randomUUID().toString();
+        String rotaLeitura = "/api/recebimentos/" + nota + "/coletor/conferir";
+        var leitura = Map.of("ean13", ean, "variacao", 1);
+        java.util.concurrent.CompletableFuture.allOf(
+                java.util.concurrent.CompletableFuture.runAsync(() -> given().auth().oauth2(operador)
+                        .contentType(ContentType.JSON).header("Idempotency-Key", chave).body(leitura)
+                        .post(rotaLeitura).then().statusCode(200).body("itens[0].quantidadeConferida", equalTo(1))),
+                java.util.concurrent.CompletableFuture.runAsync(() -> given().auth().oauth2(supervisor)
+                        .contentType(ContentType.JSON).header("Idempotency-Key", chave).body(leitura)
+                        .post(rotaLeitura).then().statusCode(200).body("itens[0].quantidadeConferida", equalTo(1))))
+                .orTimeout(15, java.util.concurrent.TimeUnit.SECONDS).join();
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .header("Idempotency-Key", UUID.randomUUID().toString()).body(leitura)
+                .post(rotaLeitura).then().statusCode(200).body("itens[0].quantidadeConferida", equalTo(2));
+        given().auth().oauth2(operador).contentType(ContentType.JSON)
+                .post("/api/recebimentos/{id}/coletor/concluir", nota).then().statusCode(200);
+        int contagem = given().auth().oauth2(operador).contentType(ContentType.JSON)
+                .body(Map.of("produtoId", produto, "quantidade", 3, "motivo", "Contagem de homologação"))
+                .post("/api/inventarios").then().statusCode(200).body("saldoAnterior", equalTo(2)).extract().path("id");
+        given().auth().oauth2(operador).post("/api/inventarios/{id}/aprovar", contagem).then().statusCode(403);
+        given().auth().oauth2(outraUnidade).post("/api/inventarios/{id}/aprovar", contagem).then().statusCode(404);
+        given().auth().oauth2(supervisor).post("/api/inventarios/{id}/aprovar", contagem).then().statusCode(200);
+        given().auth().oauth2(supervisor).get("/api/produtos/{id}", produto).then().statusCode(200)
+                .body("saldoFisico", equalTo(3));
+        given().auth().oauth2(supervisor).queryParam("documento", codigo)
+                .get("/api/movimentacoes").then().statusCode(200)
+                .body("tipo", hasItem("ENTRADA"))
+                .body("origemNumero", hasItem(codigo.toUpperCase(java.util.Locale.ROOT)));
+    }
+
     private String criarOperadorLocal(String token, String login, boolean delegar) {
         return given().auth().oauth2(token).contentType(ContentType.JSON)
                 .body(Map.of("nome", "Pessoa de teste", "login", login, "gerenciaUsuarios", delegar))

@@ -39,7 +39,7 @@ export function obterStatusColetor() {
 }
 
 export function conferirItem(id: number, ean13: string, variacao: 1 | -1) {
-  return post<RecebimentoResponse>(`${BASE}/${id}/coletor/conferir`, { ean13, variacao })
+  return postIdempotente<RecebimentoResponse>(`${BASE}/${id}/coletor/conferir`, { ean13, variacao })
 }
 
 export function concluirColetor(id: number) {
@@ -49,3 +49,4 @@ export function concluirColetor(id: number) {
 export function desfazerLeitura(id: number, produtoId: number) {
   return post<RecebimentoResponse>(`${BASE}/${id}/coletor/desfazer/${produtoId}`)
 }
+import { postIdempotente } from './client'

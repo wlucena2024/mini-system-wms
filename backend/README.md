@@ -42,7 +42,17 @@ No primeiro login MASTER após a atualização, cadastre a chave exibida em um a
 
 Defina `WMS_MFA_KEY` como uma chave aleatória de pelo menos 32 caracteres e mantenha-a estável nas implantações. Sem essa configuração, a aplicação deriva a chave de cifra de `WMS_JWT_SECRET`. Perder a chave de cifra impede a leitura dos segredos previamente registrados.
 
-### Build do backend
+### Homologação do MVP
+
+Aplique `db/014-integridade-estoque-inventario.sql` após as migrações anteriores. O banco rejeita a migração se encontrar saldo físico abaixo da reserva. Investigue e reconcilie os produtos envolvidos antes de aplicar novamente. Em um banco de desenvolvimento vazio, a criação inicial das tabelas pelo Hibernate é uma etapa explícita com `WMS_DB_GENERATION=update`. Reinicie com `WMS_DB_GENERATION=none` e execute as migrações versionadas antes de testar.
+
+Use a conta proprietária para migrar e a conta de execução para consultar e gravar. Conceda à conta de execução acesso às tabelas e sequências de que precisa, incluindo as que a migração 014 cria. Mantenha a conta de execução sem propriedade das tabelas, `SUPERUSER`, `BYPASSRLS` ou permissão para criar esquemas. Valide `GET /q/health/ready` antes de liberar tráfego.
+
+Gere o frontend com `npm run build`. Em produção, o build usa a mesma origem do navegador por padrão. Sirva `frontend/dist` com HTTPS e fallback de navegação para `index.html`, encaminhando `/api/` ao Quarkus. Em hospedagens separadas, defina `VITE_API_BASE_URL` no build e `WMS_CORS_ORIGINS` no backend. No proxy, limite tentativas de login e reautorização e restrinja o OpenAPI e as rotas de monitoramento. Configure `WMS_DB_PASSWORD`, `WMS_JWT_SECRET` e `WMS_MFA_KEY` no ambiente de produção. No primeiro acesso, configure o MFA do MASTER com as credenciais de provisionamento.
+
+Antes da migração, gere um backup em formato custom com `pg_dump -Fc` usando uma conta de backup que enxergue todas as unidades. Restaure com `pg_restore --exit-on-error` em outro banco. Compare quantidade de registros por unidade, confirme a presença das políticas e confira um saldo com o histórico de movimentações. Valide no celular o recebimento divergente, a repetição de uma requisição de leitura e a saída parcial, com dois operadores usando a mesma unidade.
+
+### Empacotamento
 
 The application can be packaged using:
 

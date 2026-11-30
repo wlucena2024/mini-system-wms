@@ -31,6 +31,14 @@ public class ProdutoRepository implements PanacheRepository<Produto> {
         return getEntityManager().find(Produto.class, id, LockModeType.PESSIMISTIC_WRITE);
     }
 
+    public void recarregarTravado(Produto produto) {
+        var saldos = getEntityManager().createQuery("""
+                select saldoFisico, saldoReservado from Produto where id = :id
+                """, Object[].class).setParameter("id", produto.id).getSingleResult();
+        produto.saldoFisico = (Integer) saldos[0];
+        produto.saldoReservado = (Integer) saldos[1];
+    }
+
     /**
      * Lista os produtos ativos cujo saldo disponível
      * ({@code saldoFisico - saldoReservado}) está no limite ou abaixo do

@@ -38,6 +38,7 @@ interface FiltroState {
   inicio: string
   fim: string
   origemTipo: string
+  documento: string
 }
 
 /** Formata a dataHora ISO em pt-BR, caindo no valor cru se não parsear. */
@@ -66,6 +67,7 @@ function origemLabel(mov: MovimentacaoResponse): string {
 
 export function MovimentacoesPage() {
   const [searchParams, setSearchParams] = useSearchParams()
+  const [pagina, setPagina] = useState(0)
 
   // Filtros inicializados a partir da querystring (ex.: ?produtoId=).
   const [filtro, setFiltro] = useState<FiltroState>(() => ({
@@ -75,6 +77,7 @@ export function MovimentacoesPage() {
     inicio: searchParams.get('inicio') ?? '',
     fim: searchParams.get('fim') ?? '',
     origemTipo: searchParams.get('origemTipo') ?? '',
+    documento: searchParams.get('documento') ?? '',
   }))
 
   const listarFiltro: ListarMovimentacoesFiltro = useMemo(() => {
@@ -86,8 +89,10 @@ export function MovimentacoesPage() {
       inicio: filtro.inicio.trim() ? filtro.inicio.trim() : undefined,
       fim: filtro.fim.trim() ? filtro.fim.trim() : undefined,
       origemTipo: filtro.origemTipo.trim() ? filtro.origemTipo.trim() : undefined,
+      documento: filtro.documento.trim(),
+      pagina,
     }
-  }, [filtro])
+  }, [filtro, pagina])
 
   const query = useMovimentacoes(listarFiltro)
 
@@ -100,6 +105,8 @@ export function MovimentacoesPage() {
     if (filtro.inicio.trim()) next.set('inicio', filtro.inicio.trim())
     if (filtro.fim.trim()) next.set('fim', filtro.fim.trim())
     if (filtro.origemTipo.trim()) next.set('origemTipo', filtro.origemTipo.trim())
+    if (filtro.documento.trim()) next.set('documento', filtro.documento.trim())
+    setPagina(0)
     setSearchParams(next)
   }
 
@@ -111,7 +118,9 @@ export function MovimentacoesPage() {
       inicio: '',
       fim: '',
       origemTipo: '',
+      documento: '',
     })
+    setPagina(0)
     setSearchParams(new URLSearchParams())
   }
 
@@ -210,6 +219,11 @@ export function MovimentacoesPage() {
             Limpar
           </Button>
         </div>
+        <div className="field">
+          <label className="field__label" htmlFor="mov-documento">Nota fiscal, pedido ou origem</label>
+          <input id="mov-documento" className="field__input" value={filtro.documento}
+            onChange={(e) => { setPagina(0); setFiltro((f) => ({ ...f, documento: e.target.value })) }} />
+        </div>
       </form>
 
       {/* ---------- Listagem ---------- */}
@@ -221,6 +235,12 @@ export function MovimentacoesPage() {
           onRetry={() => query.refetch()}
         />
       )}
+      <div className="filters__actions">
+        <Button type="button" variant="secondary" disabled={pagina === 0}
+          onClick={() => setPagina(pagina - 1)}>Anterior</Button>
+        <Button type="button" variant="secondary" disabled={query.data?.length !== 100}
+          onClick={() => setPagina(pagina + 1)}>Próxima</Button>
+      </div>
 
       {query.isSuccess && query.data.length === 0 && (
         <EmptyState

@@ -80,6 +80,16 @@ class MovimentacaoEstoqueServiceTest {
     }
 
     @Test
+    void baixaDiretaNaoConsomeSaldoReservado() {
+        Produto p = novoProduto(10, 8);
+        assertThrows(SaldoInsuficienteException.class, () -> service.registrarSaida(
+                p.id, 3, OrigemDocumento.PEDIDO, 1L, "P1", "Baixa direta"));
+        assertEquals(10, p.saldoFisico);
+        assertEquals(8, p.saldoReservado);
+        assertTrue(movRepo.persisted.isEmpty());
+    }
+
+    @Test
     void reservaDentroDoDisponivelAtualizaSaldoEGravaLedger() {
         Produto p = novoProduto(5, 0);
 
@@ -126,6 +136,10 @@ class MovimentacaoEstoqueServiceTest {
     // --- Fakes (sem Mockito) ---
 
     static class FakeProdutoRepository extends ProdutoRepository {
+        @Override
+        public void recarregarTravado(Produto produto) {
+            // Os produtos deste teste já estão em memória.
+        }
         private final java.util.Map<Long, Produto> data = new java.util.HashMap<>();
         final List<Long> lockOrder = new ArrayList<>();
 

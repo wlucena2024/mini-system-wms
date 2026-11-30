@@ -106,6 +106,7 @@ export interface RecebimentoItemResponse {
   unidadeSigla: string
   embalagens: ProdutoEmbalagemResponse[]
   quantidade: number
+  quantidadeRecebida?: number | null
   valorUnitario: number
   valorTotal: number
 }
@@ -114,6 +115,8 @@ export interface RecebimentoResponse {
   id: number
   fornecedor: string | null
   notaFiscal: string | null
+  motivoDivergencia?: string | null
+  divergenciaAprovadaPor?: string | null
   data: string
   status: StatusRecebimento
   valorTotal: number
@@ -140,6 +143,7 @@ export interface PedidoItemResponse {
   produtoId: number
   produtoCodigo: string
   quantidade: number
+  quantidadeSolicitada?: number | null
   valorUnitario: number
   valorTotal: number
 }

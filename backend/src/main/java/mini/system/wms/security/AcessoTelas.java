@@ -21,6 +21,7 @@ final class AcessoTelas {
             case "unidades" -> UNIDADES.permite(usuario);
             case "produtos" -> PRODUTOS.permite(usuario);
             case "estoque" -> leitura && ESTOQUE.permite(usuario);
+            case "inventarios" -> ESTOQUE.permite(usuario);
             case "movimentacoes" -> MOVIMENTACOES.permite(usuario);
             case "recebimentos" -> RECEBIMENTOS.permite(usuario);
             case "expedicoes" -> EXPEDICOES.permite(usuario);

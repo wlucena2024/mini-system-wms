@@ -33,6 +33,13 @@ public class RecebimentoItem {
     @Column(nullable = false)
     public int quantidade;
 
+    @Column(name = "quantidade_recebida")
+    public Integer quantidadeRecebida;
+
+    public int quantidadeEfetiva() {
+        return quantidadeRecebida == null ? quantidade : quantidadeRecebida;
+    }
+
     @Column(name = "quantidade_conferida", nullable = false, columnDefinition = "integer default 0")
     public int quantidadeConferida;
 

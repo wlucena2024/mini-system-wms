@@ -29,6 +29,9 @@ import mini.system.wms.service.ExpedicaoService;
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 public class ColetorSaidaResource {
+    @jakarta.inject.Inject
+    mini.system.wms.service.OperacaoIdempotente idempotencia;
+
     private final ColetorSaidaService coletor;
     private final ExpedicaoService expedicoes;
     private final EstrategiaService estrategias;
@@ -62,9 +65,11 @@ public class ColetorSaidaResource {
 
     @POST
     @Path("/{etapa}/{id}/ler")
-    public ColetorSaidaResponse ler(@PathParam("etapa") String etapa, @PathParam("id") Long id,
-            @NotNull @Valid Leitura leitura) {
-        return coletor.ler(etapaAtiva(etapa), id, leitura.codigo());
+    public Object ler(@PathParam("etapa") String etapa, @PathParam("id") Long id,
+            @NotNull @Valid Leitura leitura, @jakarta.ws.rs.HeaderParam("Idempotency-Key") java.util.UUID chave) {
+        var etapaValidada = etapaAtiva(etapa);
+        return idempotencia.executar(chave, List.of("saida", etapaValidada, id, leitura), () ->
+                coletor.ler(etapaValidada, id, leitura.codigo()));
     }
 
     @POST
@@ -93,5 +98,30 @@ public class ColetorSaidaResource {
             case "expedicao" -> EtapaSaida.EXPEDICAO;
             default -> throw new EntityNotFoundException("Etapa do coletor não encontrada.");
         };
+    }
+
+    @jakarta.inject.Inject
+    mini.system.wms.security.ArmazemAutenticado autenticado;
+
+    public record Falta(@jakarta.validation.constraints.NotBlank
+            @jakarta.validation.constraints.Size(max = 160) String motivo) {}
+    public record Decisao(@NotNull ColetorSaidaService.Decisao acao) {}
+
+    @POST
+    @Path("/separacao/{id}/divergencia")
+    public ColetorSaidaResponse apontar(@PathParam("id") Long id, @NotNull @Valid Falta falta) {
+        etapaAtiva("separacao");
+        return coletor.apontarDivergencia(id, falta.motivo(), autenticado.exigirUsuario().login);
+    }
+
+    @POST
+    @Path("/separacao/{id}/divergencia/decidir")
+    public void decidir(@PathParam("id") Long id, @NotNull @Valid Decisao decisao) {
+        etapaAtiva("separacao");
+        var usuario = autenticado.exigirUsuario();
+        if (usuario.perfil != mini.system.wms.entity.enums.PerfilUsuario.SUPERVISOR) {
+            throw new AcessoNegadoException("A divergência exige decisão de um supervisor da unidade.");
+        }
+        coletor.decidirDivergencia(id, decisao.acao(), usuario.login);
     }
 }

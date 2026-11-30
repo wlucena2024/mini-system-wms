@@ -11,6 +11,7 @@ export interface DocumentoColetorSaida {
 }
 
 export interface ConferenciaSaida {
+  divergenciaPendente?: string | null
   documento: DocumentoColetorSaida
   itens: {
     produtoId: number
@@ -38,7 +39,7 @@ export function obterConferenciaSaida(etapa: EtapaSaida, id: number) {
 }
 
 export function registrarLeituraSaida(etapa: EtapaSaida, id: number, codigo: string) {
-  return post<ConferenciaSaida>(`${BASE}/${etapa}/${id}/ler`, { codigo })
+  return postIdempotente<ConferenciaSaida>(`${BASE}/${etapa}/${id}/ler`, { codigo })
 }
 
 export function desfazerLeituraSaida(etapa: EtapaSaida, id: number, produtoId: number) {
@@ -48,3 +49,14 @@ export function desfazerLeituraSaida(etapa: EtapaSaida, id: number, produtoId: n
 export function concluirColetorSaida(etapa: EtapaSaida, id: number) {
   return post<void>(`${BASE}/${etapa}/${id}/concluir`)
 }
+
+export type DecisaoSeparacao = 'RETOMAR' | 'PARCIAL' | 'CANCELAR'
+
+export function apontarDivergenciaSaida(id: number, motivo: string) {
+  return post<ConferenciaSaida>(`${BASE}/separacao/${id}/divergencia`, { motivo })
+}
+
+export function decidirDivergenciaSaida(id: number, acao: DecisaoSeparacao) {
+  return post<void>(`${BASE}/separacao/${id}/divergencia/decidir`, { acao })
+}
+import { postIdempotente } from './client'

@@ -3,6 +3,7 @@ package mini.system.wms.repository;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -26,6 +27,11 @@ public class MovimentacaoEstoqueRepository implements PanacheRepository<Moviment
      */
     public List<MovimentacaoEstoque> buscar(TipoMovimentacao tipo, Long produtoId, UUID transacaoId,
             LocalDate inicio, LocalDate fim, OrigemDocumento origemTipo) {
+        return buscar(tipo, produtoId, transacaoId, inicio, fim, origemTipo, null, 0);
+    }
+
+    public List<MovimentacaoEstoque> buscar(TipoMovimentacao tipo, Long produtoId, UUID transacaoId,
+            LocalDate inicio, LocalDate fim, OrigemDocumento origemTipo, String documento, int pagina) {
         StringBuilder query = new StringBuilder("1 = 1");
         List<Object> params = new ArrayList<>();
         if (tipo != null) {
@@ -44,6 +50,17 @@ public class MovimentacaoEstoqueRepository implements PanacheRepository<Moviment
             query.append(" and origemTipo = ?").append(params.size() + 1);
             params.add(origemTipo);
         }
+        if (documento != null && !documento.isBlank()) {
+            int posicao = params.size() + 1;
+            query.append("""
+                     and (upper(m.origemNumero) = ?%1$d
+                     or cast(m.origemId as String) = ?%1$d
+                     or (m.origemTipo = 'RECEBIMENTO' and exists (
+                         select r.id from Recebimento r where r.id = m.origemId
+                             and upper(r.notaFiscal) = ?%1$d)))
+                    """.formatted(posicao));
+            params.add(documento.strip().toUpperCase(Locale.ROOT));
+        }
         if (inicio != null) {
             query.append(" and dataHora >= ?").append(params.size() + 1);
             params.add(inicio.atStartOfDay());
@@ -52,7 +69,8 @@ public class MovimentacaoEstoqueRepository implements PanacheRepository<Moviment
             query.append(" and dataHora < ?").append(params.size() + 1);
             params.add(fim.plusDays(1).atStartOfDay());
         }
-        return find(query + " order by dataHora desc", params.toArray()).list();
+        return find("from MovimentacaoEstoque m join fetch m.produto where " + query
+                + " order by m.dataHora desc, m.id desc", params.toArray()).page(pagina, 100).list();
     }
 
     /**

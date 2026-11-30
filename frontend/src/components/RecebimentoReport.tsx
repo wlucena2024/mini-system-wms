@@ -15,7 +15,7 @@ interface RecebimentoReportProps {
 export function RecebimentoReport({ recebimento, onClose }: RecebimentoReportProps) {
   const { usuario } = useAuth()
   const title = `Relatório do recebimento #${recebimento.id}`
-  const totalUnidades = recebimento.itens.reduce((total, item) => total + item.quantidade, 0)
+  const totalUnidades = recebimento.itens.reduce((total, item) => total + (item.quantidadeRecebida ?? item.quantidade), 0)
   const content = (
     <>
       <dl className="recebimento-report__details">
@@ -25,13 +25,18 @@ export function RecebimentoReport({ recebimento, onClose }: RecebimentoReportPro
         <div><dt>Data do recebimento</dt><dd>{formatarDataIso(recebimento.data)}</dd></div>
         <div><dt>Situação</dt><dd>Confirmado</dd></div>
       </dl>
+      {recebimento.motivoDivergencia && (
+        <p>{recebimento.motivoDivergencia} · Aprovada por {recebimento.divergenciaAprovadaPor}</p>
+      )}
       <div className="table-wrapper">
         <table className="table">
           <thead>
             <tr>
               <th scope="col">Código</th>
               <th scope="col">Produto</th>
-              <th scope="col" className="table__num">Quantidade</th>
+              <th scope="col" className="table__num">Previsto</th>
+              <th scope="col" className="table__num">Recebido</th>
+              <th scope="col" className="table__num">Diferença</th>
               <th scope="col" className="table__num">Valor unitário</th>
               <th scope="col" className="table__num">Subtotal</th>
             </tr>
@@ -42,6 +47,8 @@ export function RecebimentoReport({ recebimento, onClose }: RecebimentoReportPro
                 <td>{item.produtoCodigo}</td>
                 <td>{item.produtoNome}</td>
                 <td className="table__num">{item.quantidade} {item.unidadeSigla}</td>
+                <td className="table__num">{item.quantidadeRecebida ?? item.quantidade} {item.unidadeSigla}</td>
+                <td className="table__num">{(item.quantidadeRecebida ?? item.quantidade) - item.quantidade}</td>
                 <td className="table__num">{formatarMoeda(item.valorUnitario)}</td>
                 <td className="table__num">{formatarMoeda(item.valorTotal)}</td>
               </tr>
@@ -49,8 +56,9 @@ export function RecebimentoReport({ recebimento, onClose }: RecebimentoReportPro
           </tbody>
           <tfoot>
             <tr>
-              <th scope="row" colSpan={2}>Total</th>
+              <th scope="row" colSpan={3}>Total</th>
               <td className="table__num">{totalUnidades}</td>
+              <td />
               <td />
               <td className="table__num">{formatarMoeda(recebimento.valorTotal)}</td>
             </tr>

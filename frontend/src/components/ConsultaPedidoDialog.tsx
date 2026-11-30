@@ -33,7 +33,10 @@ export function ConsultaPedidoDialog({ pedido, onClose }: { pedido: PedidoRespon
             {pedido.itens.map((item) => (
               <tr key={item.id}>
                 <td>{item.produtoCodigo || '—'}</td>
-                <td className="table__num">{item.quantidade}</td>
+                <td className="table__num">
+                  {item.quantidade}
+                  {item.quantidadeSolicitada != null && <small> de {item.quantidadeSolicitada} solicitadas</small>}
+                </td>
                 <td className="table__num">{formatarMoeda(item.valorUnitario)}</td>
                 <td className="table__num">{formatarMoeda(item.valorTotal)}</td>
               </tr>

@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -48,8 +49,13 @@ public class MovimentacaoResource {
             @QueryParam("transacaoId") UUID transacaoId,
             @QueryParam("inicio") LocalDate inicio,
             @QueryParam("fim") LocalDate fim,
-            @QueryParam("origemTipo") OrigemDocumento origemTipo) {
-        return repository.buscar(tipo, produtoId, transacaoId, inicio, fim, origemTipo).stream()
+            @QueryParam("origemTipo") OrigemDocumento origemTipo,
+            @QueryParam("documento") String documento,
+            @QueryParam("pagina") @DefaultValue("0") int pagina) {
+        if (pagina < 0 || pagina > Integer.MAX_VALUE / 100) {
+            throw new mini.system.wms.exception.BusinessException("Página inválida.");
+        }
+        return repository.buscar(tipo, produtoId, transacaoId, inicio, fim, origemTipo, documento, pagina).stream()
                 .map(MovimentacaoResponse::from)
                 .toList();
     }

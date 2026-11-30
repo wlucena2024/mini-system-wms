@@ -4,12 +4,15 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
+  apontarDivergenciaSaida, decidirDivergenciaSaida,
   concluirColetorSaida, desfazerLeituraSaida, listarDocumentosSaida,
   obterConferenciaSaida, registrarLeituraSaida,
 } from '../api/coletorSaida'
-import type { ConferenciaSaida, EtapaSaida } from '../api/coletorSaida'
+import type { ConferenciaSaida, DecisaoSeparacao, EtapaSaida } from '../api/coletorSaida'
 import { ApiError } from '../api/client'
+import { useAuth } from '../auth/AuthContext'
 import { Button } from '../components/Button'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { EmptyState } from '../components/EmptyState'
 import { ErrorState } from '../components/ErrorState'
 import { FieldError } from '../components/FieldError'
@@ -105,6 +108,9 @@ interface ConferenciaProps {
 }
 
 function Conferencia({ etapa, id, onOcupado, onConcluir }: ConferenciaProps) {
+  const { usuario } = useAuth()
+  const [motivo, setMotivo] = useState('')
+  const [decisao, setDecisao] = useState<DecisaoSeparacao | null>(null)
   const queryClient = useQueryClient()
   const { showToast } = useToast()
   const [codigo, setCodigo] = useState('')
@@ -168,6 +174,15 @@ function Conferencia({ etapa, id, onOcupado, onConcluir }: ConferenciaProps) {
   const previsto = itens.reduce((total, item) => total + item.quantidade, 0)
   const conferido = itens.reduce((total, item) => total + item.quantidadeConferida, 0)
   const completo = itens.length > 0 && itens.every((item) => item.quantidadeConferida === item.quantidade)
+  const divergencia = query.data?.divergenciaPendente
+
+  function decidir(acao: DecisaoSeparacao) {
+    setDecisao(null)
+    void operar(async () => {
+      await decidirDivergenciaSaida(id, acao)
+      if (acao === 'RETOMAR') return obterConferenciaSaida(etapa, id)
+    }, 'Decisão registrada.')
+  }
 
   return (
     <>
@@ -185,7 +200,7 @@ function Conferencia({ etapa, id, onOcupado, onConcluir }: ConferenciaProps) {
                 onChange={(event) => setCodigo(event.target.value)} />
           </div>
           <div className="filters__actions">
-            <Button variant="primary" type="submit" disabled={pendente}>Registrar leitura</Button>
+            <Button variant="primary" type="submit" disabled={pendente || !!divergencia}>Registrar leitura</Button>
           </div>
         </form>
         <p id="coletor-saida-dica" className="field__hint">Use um leitor em modo teclado ou digite o código e pressione Enter.</p>
@@ -217,7 +232,7 @@ function Conferencia({ etapa, id, onOcupado, onConcluir }: ConferenciaProps) {
                 <td className="table__num">{item.quantidadeConferida} {item.unidadeSigla}</td>
                 <td className="table__actions">
                   {item.quantidadeConferida > 0 && (
-                    <button type="button" className="icon-btn" disabled={pendente}
+                    <button type="button" className="icon-btn" disabled={pendente || !!divergencia}
                         title="Desfazer última leitura" aria-label={'Desfazer leitura de ' + item.produtoNome}
                         onClick={() => { void operar(() => desfazerLeituraSaida(etapa, id, item.produtoId), 'Última leitura desfeita.') }}>
                       <Minus size={16} aria-hidden="true" />
@@ -233,11 +248,48 @@ function Conferencia({ etapa, id, onOcupado, onConcluir }: ConferenciaProps) {
         {itens.some((item) => !item.embalagens.length) && (
           <p className="field__hint">Cadastre os códigos de barras dos produtos para concluir a conferência.</p>
         )}
-        <Button variant="primary" disabled={pendente || !completo} iconLeft={<Check size={16} aria-hidden="true" />}
+        <Button variant="primary" disabled={pendente || !completo || !!divergencia} iconLeft={<Check size={16} aria-hidden="true" />}
             onClick={() => { void operar(() => concluirColetorSaida(etapa, id), TEXTO[etapa].concluida) }}>
           {TEXTO[etapa].concluir}
         </Button>
       </div>
+      {etapa === 'separacao' && (
+        <section className="panel" aria-label="Divergência de separação">
+          {divergencia ? (
+            <>
+              <p role="status">Aguardando decisão do supervisor. {divergencia}</p>
+              {usuario?.perfil === 'SUPERVISOR' && (
+                <div className="filters__actions">
+                  <Button type="button" variant="secondary" disabled={pendente}
+                    onClick={() => decidir('RETOMAR')}>Retomar separação</Button>
+                  <Button type="button" disabled={pendente || conferido === 0 || completo}
+                    onClick={() => setDecisao('PARCIAL')}>Aprovar saída parcial</Button>
+                  <Button type="button" variant="secondary" disabled={pendente}
+                    onClick={() => setDecisao('CANCELAR')}>Cancelar pedido</Button>
+                </div>
+              )}
+            </>
+          ) : (
+            <form className="form" onSubmit={(evento) => {
+              evento.preventDefault()
+              void operar(() => apontarDivergenciaSaida(id, motivo.trim()), 'Divergência registrada.')
+            }}>
+              <label className="field">
+                <span className="field__label">Motivo da divergência</span>
+                <input className="field__input" required maxLength={160} value={motivo}
+                  onChange={(evento) => setMotivo(evento.target.value)} />
+              </label>
+              <Button type="submit" variant="secondary" disabled={pendente || !motivo.trim()}>
+                Enviar ao supervisor
+              </Button>
+            </form>
+          )}
+          <ConfirmDialog open={decisao !== null} title="Decidir divergência"
+            message={decisao === 'CANCELAR' ? 'O pedido será cancelado e o saldo será recomposto.'
+              : 'O pedido seguirá com a quantidade conferida e o saldo da diferença será recomposto.'}
+            onCancel={() => setDecisao(null)} onConfirm={() => { if (decisao) decidir(decisao) }} />
+        </section>
+      )}
     </>
   )
 }

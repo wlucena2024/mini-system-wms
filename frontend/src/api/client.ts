@@ -2,7 +2,8 @@ import { notificarSessaoExpirada, obterToken } from '../auth/authStorage.ts'
 import type { ErrorResponse, Violation } from './types'
 
 const BASE_URL =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://localhost:8080'
+  (import.meta.env.VITE_API_BASE_URL as string | undefined)
+  || (import.meta.env.DEV ? 'http://localhost:8080' : window.location.origin)
 
 const API_PREFIX = '/api'
 
@@ -87,6 +88,38 @@ interface RequestOptions {
   params?: QueryParams
   body?: unknown
   tokenExplicito?: string
+  idempotente?: boolean
+}
+
+const operacoesSemResposta = new Map<string, { chave: string; expira: number }>()
+
+async function enviar<T>(url: string, init: RequestInit, idempotente: boolean, notificarSessao = true): Promise<T> {
+  if (!idempotente) return handle<T>(await fetch(url, init), notificarSessao)
+  const headers = new Headers(init.headers)
+  const operacao = JSON.stringify([headers.get('Authorization'), url, init.body])
+  const anterior = operacoesSemResposta.get(operacao)
+  const chave = anterior && anterior.expira > Date.now() ? anterior.chave : crypto.randomUUID()
+  headers.set('Idempotency-Key', chave)
+  try {
+    const resultado = await handle<T>(await fetch(url, { ...init, headers }), notificarSessao)
+    operacoesSemResposta.delete(operacao)
+    return resultado
+  } catch (erro) {
+    if (erro instanceof ApiError && erro.status < 500) {
+      operacoesSemResposta.delete(operacao)
+    } else {
+      lembrarEnvio(operacao, chave)
+    }
+    throw erro
+  }
+}
+
+function lembrarEnvio(operacao: string, chave: string) {
+  if (operacoesSemResposta.size >= 30) {
+    const primeira = operacoesSemResposta.keys().next().value
+    if (primeira !== undefined) operacoesSemResposta.delete(primeira)
+  }
+  operacoesSemResposta.set(operacao, { chave, expira: Date.now() + 10 * 60 * 1000 })
 }
 
 async function request<T>(
@@ -104,10 +137,10 @@ async function request<T>(
     headers['Content-Type'] = 'application/json'
     init.body = JSON.stringify(options.body)
   }
-  const response = await fetch(buildUrl(path, options.params), init)
   // Falha de login (401) e erro de credenciais, nao sessao expirada.
   const ehLogin = path === '/auth/login' || path === '/auth/admin/login'
-  return handle<T>(response, !ehLogin && options.tokenExplicito === undefined)
+  return enviar<T>(buildUrl(path, options.params), init, options.idempotente === true,
+    !ehLogin && options.tokenExplicito === undefined)
 }
 
 export function get<T>(path: string, params?: QueryParams): Promise<T> {
@@ -116,6 +149,10 @@ export function get<T>(path: string, params?: QueryParams): Promise<T> {
 
 export function post<T>(path: string, body?: unknown, params?: QueryParams): Promise<T> {
   return request<T>('POST', path, { body, params })
+}
+
+export function postIdempotente<T>(path: string, body: unknown): Promise<T> {
+  return request<T>('POST', path, { body, idempotente: true })
 }
 
 export function postComToken<T>(path: string, tokenExplicito: string, body?: unknown): Promise<T> {
@@ -147,10 +184,9 @@ export async function postCsv<T>(
   if (token) {
     headers.Authorization = `Bearer ${token}`
   }
-  const response = await fetch(buildUrl(path, params), {
+  return enviar<T>(buildUrl(path, params), {
     method: 'POST',
     headers,
     body: csvBody,
-  })
-  return handle<T>(response)
+  }, true)
 }

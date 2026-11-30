@@ -36,6 +36,12 @@ public class Recebimento {
     @Column(name = "nota_fiscal", length = 60)
     public String notaFiscal;
 
+    @Column(name = "motivo_divergencia", length = 160)
+    public String motivoDivergencia;
+
+    @Column(name = "divergencia_aprovada_por", length = 120)
+    public String divergenciaAprovadaPor;
+
     @Column(nullable = false)
     public LocalDate data;
 

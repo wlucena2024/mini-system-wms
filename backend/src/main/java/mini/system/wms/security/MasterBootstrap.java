@@ -50,6 +50,9 @@ public class MasterBootstrap {
                 return;
             }
             boolean gerada = senhaConfigurada.filter(s -> s.length() >= 8).isEmpty();
+            if (gerada && io.quarkus.runtime.LaunchMode.current() == io.quarkus.runtime.LaunchMode.NORMAL) {
+                throw new IllegalStateException("Defina WMS_MASTER_PASSWORD no primeiro start do ambiente.");
+            }
             String senha = gerada ? gerarSenha() : senhaConfigurada.get();
 
             Usuario master = new Usuario();

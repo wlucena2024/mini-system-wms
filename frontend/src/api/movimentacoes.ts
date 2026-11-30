@@ -10,6 +10,8 @@ export interface ListarMovimentacoesFiltro {
   inicio?: string
   fim?: string
   origemTipo?: string
+  documento?: string
+  pagina?: number
 }
 
 export function listarMovimentacoes(
@@ -22,5 +24,7 @@ export function listarMovimentacoes(
     inicio: filtro.inicio,
     fim: filtro.fim,
     origemTipo: filtro.origemTipo,
+    documento: filtro.documento,
+    pagina: filtro.pagina,
   })
 }
