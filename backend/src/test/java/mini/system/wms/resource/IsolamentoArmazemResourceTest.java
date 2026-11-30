@@ -183,7 +183,7 @@ class IsolamentoArmazemResourceTest {
                 .post("/api/produtos").then().statusCode(201).extract().path("id");
         int nota = given().auth().oauth2(operador).contentType(ContentType.JSON)
                 .body(Map.of("fornecedor", "Teste", "notaFiscal", codigo,
-                        "itens", List.of(Map.of("produtoId", produto, "quantidade", 2))))
+                        "itens", List.of(Map.of("produtoId", produto, "quantidade", 2, "custoUnitario", 10))))
                 .post("/api/recebimentos").then().statusCode(201).extract().path("id");
         String chave = UUID.randomUUID().toString();
         String rotaLeitura = "/api/recebimentos/" + nota + "/coletor/conferir";

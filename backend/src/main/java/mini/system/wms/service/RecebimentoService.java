@@ -1,6 +1,5 @@
 package mini.system.wms.service;
 
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
@@ -156,7 +155,7 @@ public class RecebimentoService {
         for (RecebimentoItem item : entity.itens) {
             if (item.quantidadeEfetiva() > 0) {
                 movimentacaoService.estornarRecebimento(item.produto.id, item.quantidadeEfetiva(),
-                        entity.id, entity.notaFiscal, autorizacao, transacaoId);
+                        entity.id, entity.notaFiscal, autorizacao, transacaoId, item.custoUnitario);
             }
             item.quantidadeRecebida = null;
             item.quantidadeConferida = 0;
@@ -205,9 +204,7 @@ public class RecebimentoService {
             item.produto = produto;
             item.quantidade = itemReq.quantidade();
             // Valor da nota; se não vier, usa o valor unitário atual do produto.
-            item.valorUnitario = (itemReq.valorUnitario() != null
-                    ? itemReq.valorUnitario()
-                    : produto.valorUnitario).setScale(2, RoundingMode.HALF_UP);
+            item.custoUnitario = itemReq.custoUnitario();
             entity.itens.add(item);
         }
     }
@@ -303,6 +300,10 @@ public class RecebimentoService {
             throw new ConflictException(
                     "Recebimento não pode ser confirmado no status " + entity.status);
         }
+        if (entity.notaFiscal != null && entity.itens.stream()
+                .anyMatch(item -> item.quantidadeEfetiva() > 0 && item.custoUnitario == null)) {
+            throw new BusinessException("Informe o custo unitário dos itens recebidos da nota fiscal.");
+        }
         UUID transacaoId = UUID.randomUUID();
         lockItens(entity);
         for (RecebimentoItem item : entity.itens) {
@@ -312,10 +313,8 @@ public class RecebimentoService {
                 observacao = "Previsto " + item.quantidade + ", recebido " + item.quantidadeEfetiva()
                         + " | " + entity.divergenciaAprovadaPor + " | " + entity.motivoDivergencia;
             }
-            movimentacaoService.registrarEntrada(item.produto.id, item.quantidadeEfetiva(),
-                    OrigemDocumento.RECEBIMENTO, entity.id, entity.notaFiscal, observacao, transacaoId);
-            // O valor da nota passa a ser o valor unitário vigente do produto.
-            item.produto.valorUnitario = item.valorUnitario;
+            movimentacaoService.registrarRecebimento(item.produto.id, item.quantidadeEfetiva(), item.custoUnitario,
+                    entity.id, entity.notaFiscal, observacao, transacaoId);
         }
         entity.status = StatusRecebimento.CONFIRMADO;
     }

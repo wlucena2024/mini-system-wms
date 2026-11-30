@@ -2,7 +2,7 @@ import { Printer } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import type { RecebimentoResponse } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
-import { formatarMoeda } from '../utils/moeda'
+import { formatarCustoUnitario, formatarMoeda } from '../utils/moeda'
 import { formatarDataIso } from '../utils/semana'
 import { Button } from './Button'
 import { Modal } from './Modal'
@@ -37,7 +37,7 @@ export function RecebimentoReport({ recebimento, onClose }: RecebimentoReportPro
               <th scope="col" className="table__num">Previsto</th>
               <th scope="col" className="table__num">Recebido</th>
               <th scope="col" className="table__num">Diferença</th>
-              <th scope="col" className="table__num">Valor unitário</th>
+              <th scope="col" className="table__num">Custo unitário da nota</th>
               <th scope="col" className="table__num">Subtotal</th>
             </tr>
           </thead>
@@ -49,7 +49,7 @@ export function RecebimentoReport({ recebimento, onClose }: RecebimentoReportPro
                 <td className="table__num">{item.quantidade} {item.unidadeSigla}</td>
                 <td className="table__num">{item.quantidadeRecebida ?? item.quantidade} {item.unidadeSigla}</td>
                 <td className="table__num">{(item.quantidadeRecebida ?? item.quantidade) - item.quantidade}</td>
-                <td className="table__num">{formatarMoeda(item.valorUnitario)}</td>
+                <td className="table__num">{formatarCustoUnitario(item.custoUnitario)}</td>
                 <td className="table__num">{formatarMoeda(item.valorTotal)}</td>
               </tr>
             ))}

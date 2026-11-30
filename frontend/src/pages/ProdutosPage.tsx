@@ -34,7 +34,7 @@ interface FormState {
   descricao: string
   unidadeMedidaId: string
   estoqueMinimo: string
-  valorUnitario: string
+  precoVenda: string
 }
 
 const EMPTY_FORM: FormState = {
@@ -45,7 +45,7 @@ const EMPTY_FORM: FormState = {
   descricao: '',
   unidadeMedidaId: '',
   estoqueMinimo: '',
-  valorUnitario: '',
+  precoVenda: '',
 }
 
 const FORMATO_GTIN = /^(?:[0-9]{8}|[0-9]{12,14})$/
@@ -159,7 +159,7 @@ export function ProdutosPage() {
       descricao: produto.descricao ?? '',
       unidadeMedidaId: String(produto.unidadeMedidaId),
       estoqueMinimo: produto.estoqueMinimo === null ? '' : String(produto.estoqueMinimo),
-      valorUnitario: produto.valorUnitario ? String(produto.valorUnitario) : '',
+      precoVenda: produto.precoVenda ? String(produto.precoVenda) : '',
     })
     setFieldErrors({})
     setModalOpen(true)
@@ -248,7 +248,7 @@ export function ProdutosPage() {
       unidadeMedidaId: Number(form.unidadeMedidaId),
       estoqueMinimo: estoqueMinimoTrim === '' ? null : Number(estoqueMinimoTrim),
       // Vazio = mantem o valor atual (o recebimento tambem atualiza este valor).
-      valorUnitario: paraNumero(form.valorUnitario),
+      precoVenda: paraNumero(form.precoVenda),
     }
 
     try {
@@ -374,7 +374,7 @@ export function ProdutosPage() {
                   <th className="table__num">Reservado</th>
                   <th className="table__num">Disponivel</th>
                   <th className="table__num">Min.</th>
-                  <th className="table__num">Valor unit.</th>
+                  <th className="table__num">Preço de venda</th>
                   <th>Situacao</th>
                   <th className="table__actions-col">Acoes</th>
                 </tr>
@@ -400,7 +400,7 @@ export function ProdutosPage() {
                           )}
                         </td>
                         <td className="table__num">{produto.estoqueMinimo ?? '-'}</td>
-                        <td className="table__num">{formatarMoeda(produto.valorUnitario)}</td>
+                        <td className="table__num">{formatarMoeda(produto.precoVenda)}</td>
                         <td>
                           <StatusBadge status={produto.ativo ? 'ATIVO' : 'INATIVO'} />
 
@@ -596,7 +596,7 @@ export function ProdutosPage() {
 
             <div className="field">
               <label className="field__label" htmlFor="produto-valor-unitario">
-                Valor unitário (R$)
+                Preço de venda (R$)
               </label>
               <input
                   id="produto-valor-unitario"
@@ -605,10 +605,10 @@ export function ProdutosPage() {
                   min={0}
                   step="0.01"
                   placeholder="0,00"
-                  value={form.valorUnitario}
-                  aria-invalid={Boolean(fieldErrors.valorUnitario)}
+                  value={form.precoVenda}
+                  aria-invalid={Boolean(fieldErrors.precoVenda)}
                   aria-describedby="produto-valor-unitario-hint produto-valor-unitario-error"
-                  onChange={(e) => setForm((f) => ({ ...f, valorUnitario: e.target.value }))}
+                  onChange={(e) => setForm((f) => ({ ...f, precoVenda: e.target.value }))}
               />
               <p className="field__hint" id="produto-valor-unitario-hint">
                 Atualizado automaticamente ao confirmar um recebimento com o valor da nota.
@@ -616,7 +616,7 @@ export function ProdutosPage() {
               </p>
               <FieldError
                   id="produto-valor-unitario-error"
-                  message={fieldErrors.valorUnitario}
+                  message={fieldErrors.precoVenda}
               />
             </div>
             </> : (

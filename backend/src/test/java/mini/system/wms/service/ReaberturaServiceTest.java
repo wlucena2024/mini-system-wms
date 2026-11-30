@@ -56,6 +56,7 @@ import mini.system.wms.security.SenhaService;
 class ReaberturaServiceTest {
     @Inject EntityManager em;
     @Inject RecebimentoService recebimentos;
+    @Inject mini.system.wms.repository.RecebimentoRepository recebimentoRepository;
     @Inject ExpedicaoService expedicoes;
     @Inject PedidoService pedidos;
     @Inject EstrategiaService estrategias;
@@ -305,6 +306,36 @@ class ReaberturaServiceTest {
         recebimentos.confirmar(id);
         renovarContexto();
         assertSaldos(produto.id, 5, 0);
+    }
+
+    @Test
+    @TestTransaction
+    void custoMedioDeCompraNaoAlteraPrecoDeVendaEEstornoReverteCusto() {
+        definirUnidade(novaUnidade());
+        Produto produto = novoProduto();
+        produtos.atualizar(produto.id, new CadastroProdutoRequest(
+                produto.codigo, produto.nome, null, produto.unidadeMedida.id, 0, new BigDecimal("19.90"), null, null));
+        estrategias.getRecebimento().autoConfirmar = false;
+        estrategias.getPedido().modoBaixa = ModoBaixa.RESERVA;
+        recebimentos.confirmar(recebimentos.criar(nota(produto.id, 10)).id);
+        var segunda = recebimentos.criar(new CadastroRecebimentoRequest("Fornecedor", null, List.of(
+                new CadastroRecebimentoRequest.ItemRequest(produto.id, 5, new BigDecimal("22.00"))), null));
+        recebimentos.confirmar(segunda.id);
+        renovarContexto();
+        Produto comprado = produtos.get(produto.id);
+        assertEquals(0, new BigDecimal("14.00").compareTo(comprado.custoMedioUnitario));
+        assertEquals(0, new BigDecimal("19.90").compareTo(comprado.precoVenda));
+        var hoje = java.time.LocalDate.now();
+        assertEquals(0, new BigDecimal("210.00").compareTo(recebimentoRepository.somarValorConfirmado(hoje, hoje)));
+        var pedido = pedidos.criar(new CadastroPedidoRequest(TipoPedido.FISICO, "Teste", null, null,
+                List.of(new CadastroPedidoRequest.ItemRequest(produto.id, 1))));
+        assertEquals(0, new BigDecimal("19.90").compareTo(pedido.itens.getFirst().valorUnitario));
+        recebimentos.reabrir(segunda.id, "Autorização do supervisor");
+        renovarContexto();
+        assertSaldos(produto.id, 10, 1);
+        assertEquals(0, BigDecimal.TEN.compareTo(produtos.get(produto.id).custoMedioUnitario));
+        assertEquals(0, new BigDecimal("19.90").compareTo(produtos.get(produto.id).precoVenda));
+        assertEquals(0, new BigDecimal("100.00").compareTo(recebimentoRepository.somarValorConfirmado(hoje, hoje)));
     }
 
     @Test

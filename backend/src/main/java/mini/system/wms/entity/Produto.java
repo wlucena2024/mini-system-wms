@@ -54,12 +54,13 @@ public class Produto {
     public int saldoReservado = 0;
 
     /**
-     * Valor unitário vigente do produto (R$). É atualizado a cada recebimento
-     * confirmado com o valor informado na nota fiscal e serve de preço para os
-     * pedidos criados a partir de então.
+     * Preço de venda cadastrado, copiado para o item do pedido ao criá-lo.
      */
     @Column(name = "valor_unitario", nullable = false, precision = 14, scale = 2)
-    public BigDecimal valorUnitario = BigDecimal.ZERO;
+    public BigDecimal precoVenda = BigDecimal.ZERO;
+
+    @Column(name = "custo_medio_unitario", precision = 22, scale = 8)
+    public BigDecimal custoMedioUnitario;
 
     @Column(nullable = false)
     public boolean ativo = true;

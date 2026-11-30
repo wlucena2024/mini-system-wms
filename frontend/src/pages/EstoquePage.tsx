@@ -9,7 +9,7 @@ import { ErrorState } from '../components/ErrorState'
 import { Spinner } from '../components/Spinner'
 import { useSaldosEstoque } from '../hooks/useConsultasOperacionais'
 import type { SaldoEstoque } from '../hooks/useConsultasOperacionais'
-import { formatarMoeda } from '../utils/moeda'
+import { formatarCustoUnitario, formatarMoeda } from '../utils/moeda'
 
 /** Estoque baixo quando o disponível não supera o mínimo configurado. */
 function isEstoqueBaixo(produto: SaldoEstoque): boolean {
@@ -21,6 +21,7 @@ export function EstoquePage() {
     const { usuario } = useAuth()
     const podeVerMovimentacoes = temPermissaoTela(usuario, 'MOVIMENTACOES')
     const query = useSaldosEstoque()
+    const semCusto = (query.data ?? []).filter((produto) => produto.valorEstoque == null).length
     const valorTotal = (query.data ?? []).reduce((soma, p) => soma + (p.valorEstoque ?? 0), 0)
 
     return (
@@ -46,9 +47,9 @@ export function EstoquePage() {
             {query.isSuccess && query.data.length > 0 && (
                 <div className="stat-grid stat-grid--mb">
                     <div className="stat-card stat-card--brand">
-                        <span className="stat-card__label">Valor total em estoque</span>
+                        <span className="stat-card__label">{semCusto ? 'Valor dos saldos com custo' : 'Valor total em estoque'}</span>
                         <span className="stat-card__value">{formatarMoeda(valorTotal)}</span>
-                        <span className="stat-card__hint">Saldo físico × valor unitário</span>
+                        <span className="stat-card__hint">{semCusto ? semCusto + ' produto(s) com saldo sem custo registrado' : 'Saldo físico × custo médio'}</span>
                     </div>
                 </div>
             )}
@@ -64,7 +65,7 @@ export function EstoquePage() {
                             <th className="table__num">Reservado</th>
                             <th className="table__num">Disponível</th>
                             <th className="table__num">Mínimo</th>
-                            <th className="table__num">Valor unit.</th>
+                            <th className="table__num">Custo médio unit.</th>
                             <th className="table__num">Valor em estoque</th>
                             <th>Situação</th>
                             {podeVerMovimentacoes && <th className="table__actions-col">Ações</th>}
@@ -81,8 +82,8 @@ export function EstoquePage() {
                                     <td className="table__num">{produto.saldoReservado}</td>
                                     <td className="table__num">{produto.saldoDisponivel}</td>
                                     <td className="table__num">{produto.estoqueMinimo ?? '-'}</td>
-                                    <td className="table__num">{formatarMoeda(produto.valorUnitario)}</td>
-                                    <td className="table__num">{formatarMoeda(produto.valorEstoque)}</td>
+                                    <td className="table__num">{formatarCustoUnitario(produto.custoMedioUnitario)}</td>
+                                    <td className="table__num">{produto.valorEstoque == null ? 'Sem custo' : formatarMoeda(produto.valorEstoque)}</td>
                                     <td>
                                         {baixo ? (
                                             <span className="badge badge--warning">Estoque baixo</span>

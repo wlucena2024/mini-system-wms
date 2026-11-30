@@ -1,5 +1,7 @@
 package mini.system.wms.service;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -86,9 +88,25 @@ public class MovimentacaoEstoqueService {
             OrigemDocumento origemTipo, Long origemId, String origemNumero, String observacao,
             UUID transacaoId) {
         Produto produto = lock(produtoId);
-        produto.saldoFisico = somarSaldo(produto.saldoFisico, quantidade);
-        return gravar(produto, TipoMovimentacao.ENTRADA, quantidade, origemTipo, origemId,
+        BigDecimal custo = origemTipo == OrigemDocumento.PEDIDO
+                ? custoDaSaida(produto, origemTipo, origemId) : produto.custoMedioUnitario;
+        return entrada(produto, quantidade, custo, origemTipo, origemId, origemNumero, observacao, transacaoId);
+    }
+
+    @Transactional
+    public void registrarRecebimento(Long produtoId, int quantidade, BigDecimal custoUnitario,
+            Long recebimentoId, String notaFiscal, String observacao, UUID transacaoId) {
+        entrada(lock(produtoId), quantidade, custoUnitario, OrigemDocumento.RECEBIMENTO, recebimentoId,
+                notaFiscal, observacao, transacaoId);
+    }
+
+    private MovimentacaoEstoque entrada(Produto produto, int quantidade, BigDecimal custo,
+            OrigemDocumento origemTipo, Long origemId, String origemNumero, String observacao, UUID transacaoId) {
+        acrescentar(produto, quantidade, custo);
+        MovimentacaoEstoque mov = gravar(produto, TipoMovimentacao.ENTRADA, quantidade, origemTipo, origemId,
                 origemNumero, observacao, transacaoId);
+        mov.custoUnitario = custo;
+        return mov;
     }
 
     /**
@@ -152,6 +170,7 @@ public class MovimentacaoEstoqueService {
         produto.saldoFisico -= quantidade;
         MovimentacaoEstoque mov = gravar(produto, TipoMovimentacao.SAIDA, quantidade,
                 origemTipo, origemId, origemNumero, observacao, transacaoId);
+        mov.custoUnitario = produto.custoMedioUnitario;
         int dispDepois = produto.saldoFisico - produto.saldoReservado;
         alertaService.avaliar(produto, dispAntes, dispDepois);
         return mov;
@@ -201,6 +220,12 @@ public class MovimentacaoEstoqueService {
     @Transactional
     public void estornarRecebimento(Long produtoId, int quantidade, Long recebimentoId,
             String notaFiscal, String observacao, UUID transacaoId) {
+        estornarRecebimento(produtoId, quantidade, recebimentoId, notaFiscal, observacao, transacaoId, null);
+    }
+
+    @Transactional
+    public void estornarRecebimento(Long produtoId, int quantidade, Long recebimentoId,
+            String notaFiscal, String observacao, UUID transacaoId, BigDecimal custoNota) {
         Produto produto = lock(produtoId);
         int disponivel = produto.saldoFisico - produto.saldoReservado;
         if (disponivel < quantidade) {
@@ -208,20 +233,79 @@ public class MovimentacaoEstoqueService {
                     "Não há saldo disponível para estornar o produto " + produto.codigo
                             + " (disponível " + disponivel + ", necessário " + quantidade + ").");
         }
+        BigDecimal custoEstorno = produto.custoMedioUnitario;
+        int saldoAnterior = produto.saldoFisico;
         produto.saldoFisico -= quantidade;
-        gravar(produto, TipoMovimentacao.ESTORNO_RECEBIMENTO, quantidade, OrigemDocumento.RECEBIMENTO,
+        if (custoNota != null && custoEstorno != null && produto.saldoFisico > 0
+                && podeReverterCustoDaNota(produtoId, recebimentoId)) {
+            BigDecimal restante = valor(custoEstorno, saldoAnterior).subtract(valor(custoNota, quantidade));
+            if (restante.signum() >= 0) {
+                produto.custoMedioUnitario = restante.divide(BigDecimal.valueOf(produto.saldoFisico), 8, RoundingMode.HALF_UP);
+                custoEstorno = custoNota;
+            }
+        }
+        MovimentacaoEstoque mov = gravar(produto, TipoMovimentacao.ESTORNO_RECEBIMENTO, quantidade, OrigemDocumento.RECEBIMENTO,
                 recebimentoId, notaFiscal, observacao, transacaoId);
+        mov.custoUnitario = custoEstorno;
         alertaService.avaliar(produto, disponivel, disponivel - quantidade);
     }
 
     @Transactional
     public void estornarExpedicao(Long produtoId, int quantidade, Long expedicaoId,
             String pedidoNumero, String observacao, UUID transacaoId) {
+        estornarExpedicao(produtoId, quantidade, expedicaoId, null, pedidoNumero, observacao, transacaoId);
+    }
+
+    @Transactional
+    public void estornarExpedicao(Long produtoId, int quantidade, Long expedicaoId, Long pedidoId,
+            String pedidoNumero, String observacao, UUID transacaoId) {
         Produto produto = lock(produtoId);
-        produto.saldoFisico = somarSaldo(produto.saldoFisico, quantidade);
+        var saida = ultimaSaida(produto.id, OrigemDocumento.EXPEDICAO, expedicaoId);
+        BigDecimal custo = saida != null ? saida.custoUnitario
+                : pedidoId == null ? produto.custoMedioUnitario : custoDaSaida(produto, OrigemDocumento.PEDIDO, pedidoId);
+        acrescentar(produto, quantidade, custo);
         produto.saldoReservado = somarSaldo(produto.saldoReservado, quantidade);
-        gravar(produto, TipoMovimentacao.ESTORNO_EXPEDICAO, quantidade, OrigemDocumento.EXPEDICAO,
+        MovimentacaoEstoque mov = gravar(produto, TipoMovimentacao.ESTORNO_EXPEDICAO, quantidade, OrigemDocumento.EXPEDICAO,
                 expedicaoId, pedidoNumero, observacao, transacaoId);
+        mov.custoUnitario = custo;
+    }
+
+    private boolean podeReverterCustoDaNota(Long produtoId, Long recebimentoId) {
+        var entrada = movimentacaoRepository.find("""
+                produto.id = ?1 and origemTipo = 'RECEBIMENTO' and origemId = ?2 and tipo = 'ENTRADA'
+                order by id desc
+                """, produtoId, recebimentoId).firstResult();
+        return entrada != null && entrada.custoUnitario != null
+                && movimentacaoRepository.find("produto.id = ?1 and id > ?2 and tipo = 'SAIDA'",
+                        produtoId, entrada.id).firstResult() == null;
+    }
+
+    private BigDecimal custoDaSaida(Produto produto, OrigemDocumento origem, Long origemId) {
+        var saida = ultimaSaida(produto.id, origem, origemId);
+        return saida == null ? produto.custoMedioUnitario : saida.custoUnitario;
+    }
+
+    private MovimentacaoEstoque ultimaSaida(Long produtoId, OrigemDocumento origem, Long origemId) {
+        return movimentacaoRepository.find("""
+                produto.id = ?1 and origemTipo = ?2 and origemId = ?3 and tipo = 'SAIDA' order by id desc
+                """, produtoId, origem, origemId).firstResult();
+    }
+
+    private static void acrescentar(Produto produto, int quantidade, BigDecimal custo) {
+        int saldoAnterior = produto.saldoFisico;
+        produto.saldoFisico = somarSaldo(saldoAnterior, quantidade);
+        if (saldoAnterior == 0) {
+            produto.custoMedioUnitario = custo;
+        } else if (produto.custoMedioUnitario == null || custo == null) {
+            produto.custoMedioUnitario = null;
+        } else {
+            produto.custoMedioUnitario = valor(produto.custoMedioUnitario, saldoAnterior)
+                    .add(valor(custo, quantidade)).divide(BigDecimal.valueOf(produto.saldoFisico), 8, RoundingMode.HALF_UP);
+        }
+    }
+
+    private static BigDecimal valor(BigDecimal custo, int quantidade) {
+        return custo.multiply(BigDecimal.valueOf(quantidade));
     }
 
     private static int somarSaldo(int saldo, int quantidade) {

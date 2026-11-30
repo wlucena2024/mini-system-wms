@@ -41,7 +41,7 @@ import { formatarMoeda, paraNumero } from '../utils/moeda'
 interface ItemForm {
   produtoId: string
   quantidade: string
-  valorUnitario: string
+  custoUnitario: string
 }
 
 interface FormState {
@@ -51,7 +51,7 @@ interface FormState {
   itens: ItemForm[]
 }
 
-const EMPTY_ITEM: ItemForm = { produtoId: '', quantidade: '', valorUnitario: '' }
+const EMPTY_ITEM: ItemForm = { produtoId: '', quantidade: '', custoUnitario: '' }
 
 const EMPTY_FORM: FormState = {
   fornecedor: '',
@@ -111,7 +111,7 @@ export function RecebimentosPage() {
 
   // Total da nota em edicao (quantidade x valor unitario de cada item).
   const totalForm = form.itens.reduce(
-      (soma, item) => soma + (Number(item.quantidade) || 0) * (paraNumero(item.valorUnitario) ?? 0),
+      (soma, item) => soma + (Number(item.quantidade) || 0) * (paraNumero(item.custoUnitario) ?? 0),
       0,
   )
 
@@ -132,7 +132,7 @@ export function RecebimentosPage() {
       itens: recebimento.itens.map((item) => ({
         produtoId: String(item.produtoId),
         quantidade: String(item.quantidade),
-        valorUnitario: String(item.valorUnitario).replace('.', ','),
+        custoUnitario: String(item.custoUnitario ?? '').replace('.', ','),
       })),
     })
     setFieldErrors({})
@@ -188,7 +188,7 @@ export function RecebimentosPage() {
     }
 
     const itensPreenchidos = form.itens.filter((item) =>
-      item.produtoId !== '' || item.quantidade.trim() !== '' || item.valorUnitario.trim() !== '')
+      item.produtoId !== '' || item.quantidade.trim() !== '' || item.custoUnitario.trim() !== '')
     if (itensPreenchidos.length === 0 || itensPreenchidos.some((item) => item.produtoId === '')) {
       setItensError('Selecione o produto de cada item preenchido.')
       return
@@ -198,15 +198,15 @@ export function RecebimentosPage() {
         .map((item) => ({
           produtoId: Number(item.produtoId),
           quantidade: Number(item.quantidade),
-          valorUnitario: paraNumero(item.valorUnitario),
+          custoUnitario: paraNumero(item.custoUnitario),
         }))
 
     if (itensValidos.some((item) => !Number.isInteger(item.quantidade) || item.quantidade <= 0)) {
       setItensError('Informe uma quantidade inteira e maior que zero para cada item.')
       return
     }
-    if (itensValidos.some((item) => item.valorUnitario === null || item.valorUnitario < 0)) {
-      setItensError('Informe o valor unitario (R$) de cada item da nota.')
+    if (itensValidos.some((item) => item.custoUnitario === null || item.custoUnitario < 0)) {
+      setItensError('Informe o custo unitário (R$) de cada item da nota.')
       return
     }
 
@@ -217,7 +217,7 @@ export function RecebimentosPage() {
       itens: itensValidos.map((item) => ({
         produtoId: item.produtoId,
         quantidade: item.quantidade,
-        valorUnitario: item.valorUnitario ?? 0,
+        custoUnitario: item.custoUnitario ?? 0,
       })),
     }
 
@@ -487,11 +487,11 @@ export function RecebimentosPage() {
 
             <fieldset className="items-fieldset">
               <legend className="field__label">Itens *</legend>
-              <p className="field__hint">Informe a quantidade e o valor unitário na unidade-base do produto.</p>
+              <p className="field__hint">Informe a quantidade e o custo da nota na unidade base do produto. Para uma caixa, divida o valor da caixa pela quantidade de unidades.</p>
               <div className="item-columns" aria-hidden="true">
                 <span>Produto</span>
                 <span>Quantidade</span>
-                <span>Valor unitário</span>
+                <span>Custo unitário da nota</span>
               </div>
               {form.itens.map((item, index) => (
                   <div className="item-row" key={index}>
@@ -525,11 +525,11 @@ export function RecebimentosPage() {
                         className="field__input item-row__valor"
                         type="number"
                         min={0}
-                        step="0.01"
-                        aria-label={`Valor unitario do item ${index + 1}`}
+                        step="0.000001"
+                        aria-label={`Custo unitário do item ${index + 1}`}
                         placeholder="R$ unit."
-                        value={item.valorUnitario}
-                        onChange={(e) => updateItem(index, { valorUnitario: e.target.value })}
+                        value={item.custoUnitario}
+                        onChange={(e) => updateItem(index, { custoUnitario: e.target.value })}
                     />
                     <button
                         type="button"
@@ -567,7 +567,7 @@ export function RecebimentosPage() {
             message={
               pending
                   ? pending.kind === 'confirmar'
-                      ? `Confirmar o recebimento #${pending.recebimento.id}? O saldo fisico sera elevado e o valor unitario dos produtos sera atualizado com o valor da nota.`
+                      ? `Confirmar o recebimento #${pending.recebimento.id}? O recebimento atualizará o saldo físico e o custo médio do estoque.`
                       : `Cancelar o recebimento #${pending.recebimento.id}? Se ja confirmado, o estoque sera revertido.`
                   : ''
             }

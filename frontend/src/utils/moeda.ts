@@ -5,6 +5,16 @@ export function formatarMoeda(valor: number | null | undefined): string {
     )
 }
 
+const moedaUnitario = new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+    maximumFractionDigits: 6,
+})
+
+export function formatarCustoUnitario(valor: number | null | undefined): string {
+    return valor == null ? 'Sem custo' : moedaUnitario.format(valor)
+}
+
 /** Formato compacto para eixos de gráfico (1,2 mil). */
 export function formatarMoedaCompacta(valor: number): string {
     return new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }).format(

@@ -52,10 +52,9 @@ export interface ProdutoResponse {
   saldoFisico: number
   saldoReservado: number
   saldoDisponivel: number
-  /** Valor unitario vigente (R$), atualizado pelo ultimo recebimento confirmado. */
-  valorUnitario: number
-  /** Saldo fisico x valor unitario (R$). */
-  valorEstoque: number
+  precoVenda: number
+  custoMedioUnitario: number | null
+  valorEstoque: number | null
   ativo: boolean
 }
 
@@ -74,7 +73,7 @@ export interface CadastroProdutoRequest {
   unidadeMedidaId: number
   estoqueMinimo?: number | null
   /** Opcional: ausente/null mantem o valor atual. */
-  valorUnitario?: number | null
+  precoVenda?: number | null
 }
 
 export interface ComposicaoPalete {
@@ -107,7 +106,7 @@ export interface RecebimentoItemResponse {
   embalagens: ProdutoEmbalagemResponse[]
   quantidade: number
   quantidadeRecebida?: number | null
-  valorUnitario: number
+  custoUnitario: number | null
   valorTotal: number
 }
 
@@ -126,8 +125,8 @@ export interface RecebimentoResponse {
 export interface CadastroRecebimentoItemRequest {
   produtoId: number
   quantidade: number
-  /** Valor unitario da nota fiscal (R$). */
-  valorUnitario?: number
+  /** Custo da nota fiscal por unidade base (R$). */
+  custoUnitario?: number
 }
 
 export interface CadastroRecebimentoRequest {

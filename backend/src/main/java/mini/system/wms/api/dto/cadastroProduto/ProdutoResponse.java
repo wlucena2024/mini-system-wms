@@ -21,14 +21,17 @@ public record ProdutoResponse(
         int saldoFisico,
         int saldoReservado,
         int saldoDisponivel,
-        BigDecimal valorUnitario,
+        BigDecimal precoVenda,
+        BigDecimal custoMedioUnitario,
         BigDecimal valorEstoque,
         boolean ativo,
         String ean13,
         List<ProdutoEmbalagemResponse> embalagens) {
 
     public static ProdutoResponse from(Produto entity) {
-        BigDecimal valor = entity.valorUnitario != null ? entity.valorUnitario : BigDecimal.ZERO;
+        BigDecimal valorEstoque = entity.saldoFisico == 0 ? BigDecimal.ZERO : entity.custoMedioUnitario == null
+                ? null : entity.custoMedioUnitario.multiply(BigDecimal.valueOf(entity.saldoFisico))
+                        .setScale(2, java.math.RoundingMode.HALF_UP);
         Long unidadeId = entity.unidadeMedida != null ? entity.unidadeMedida.id : null;
         String unidadeSigla = entity.unidadeMedida != null ? entity.unidadeMedida.sigla : null;
         return new ProdutoResponse(
@@ -42,10 +45,14 @@ public record ProdutoResponse(
                 entity.saldoFisico,
                 entity.saldoReservado,
                 entity.saldoFisico - entity.saldoReservado,
-                valor,
-                valor.multiply(BigDecimal.valueOf(entity.saldoFisico)),
+                entity.precoVenda,
+                entity.custoMedioUnitario,
+                valorEstoque,
                 entity.ativo,
                 entity.ean13Base(),
                 entity.embalagens.stream().map(ProdutoEmbalagemResponse::from).toList());
     }
+
+    @com.fasterxml.jackson.annotation.JsonProperty("valorUnitario")
+    public BigDecimal valorUnitario() { return precoVenda; }
 }

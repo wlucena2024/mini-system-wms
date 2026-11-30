@@ -80,7 +80,7 @@ public class ProdutoService {
         entity.descricao = request.descricao();
         entity.unidadeMedida = unidade;
         entity.estoqueMinimo = resolverEstoqueMinimo(request.estoqueMinimo());
-        entity.valorUnitario = resolverValor(request.valorUnitario(), BigDecimal.ZERO);
+        entity.precoVenda = resolverValor(request.precoVenda(), BigDecimal.ZERO);
         entity.saldoFisico = 0;
         entity.saldoReservado = 0;
         entity.ativo = true;
@@ -116,7 +116,7 @@ public class ProdutoService {
         entity.descricao = request.descricao();
         entity.unidadeMedida = unidade;
         entity.estoqueMinimo = resolverEstoqueMinimo(request.estoqueMinimo());
-        entity.valorUnitario = resolverValor(request.valorUnitario(), entity.valorUnitario);
+        entity.precoVenda = resolverValor(request.precoVenda(), entity.precoVenda);
         salvarEmbalagens(entity, request, baseAnterior, eanAnterior);
         // Saldos nunca são alterados via CRUD (AC-3).
         return entity;

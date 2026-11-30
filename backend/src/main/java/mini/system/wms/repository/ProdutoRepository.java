@@ -33,10 +33,11 @@ public class ProdutoRepository implements PanacheRepository<Produto> {
 
     public void recarregarTravado(Produto produto) {
         var saldos = getEntityManager().createQuery("""
-                select saldoFisico, saldoReservado from Produto where id = :id
+                select saldoFisico, saldoReservado, custoMedioUnitario from Produto where id = :id
                 """, Object[].class).setParameter("id", produto.id).getSingleResult();
         produto.saldoFisico = (Integer) saldos[0];
         produto.saldoReservado = (Integer) saldos[1];
+        produto.custoMedioUnitario = (java.math.BigDecimal) saldos[2];
     }
 
     /**

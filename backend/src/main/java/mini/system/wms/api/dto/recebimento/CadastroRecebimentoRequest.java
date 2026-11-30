@@ -22,12 +22,12 @@ public record CadastroRecebimentoRequest(
         @Size(max = 60) String notaFiscal) {
 
     /**
-     * Item do recebimento: produto, quantidade e valor unitário da nota. Se o
-     * valor não for informado, usa o valor unitário atual do produto.
+     * A quantidade e o custo da nota são expressos na unidade base do produto.
      */
     public record ItemRequest(
             @NotNull Long produtoId,
             @Positive int quantidade,
-            @PositiveOrZero @Digits(integer = 12, fraction = 2) BigDecimal valorUnitario) {
+            @com.fasterxml.jackson.annotation.JsonAlias("valorUnitario")
+            @PositiveOrZero @Digits(integer = 12, fraction = 6) BigDecimal custoUnitario) {
     }
 }

@@ -19,11 +19,16 @@ import mini.system.wms.service.ProdutoService;
 @Produces(MediaType.APPLICATION_JSON)
 public class EstoqueResource {
     public record Saldo(Long id, String codigo, String nome, int estoqueMinimo, int saldoFisico,
-            int saldoReservado, int saldoDisponivel, BigDecimal valorUnitario, BigDecimal valorEstoque) {
+            int saldoReservado, int saldoDisponivel, BigDecimal precoVenda, BigDecimal custoMedioUnitario,
+            BigDecimal valorEstoque) {
         static Saldo from(ProdutoResponse produto) {
             return new Saldo(produto.id(), produto.codigo(), produto.nome(), produto.estoqueMinimo(), produto.saldoFisico(),
-                    produto.saldoReservado(), produto.saldoDisponivel(), produto.valorUnitario(), produto.valorEstoque());
+                    produto.saldoReservado(), produto.saldoDisponivel(), produto.precoVenda(),
+                    produto.custoMedioUnitario(), produto.valorEstoque());
         }
+
+        @com.fasterxml.jackson.annotation.JsonProperty("valorUnitario")
+        public BigDecimal valorUnitario() { return precoVenda; }
     }
 
     private final ProdutoService produtos;

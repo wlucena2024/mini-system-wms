@@ -30,18 +30,21 @@ public record RecebimentoResponse(
             String produtoNome,
             int quantidade,
             Integer quantidadeRecebida,
-            BigDecimal valorUnitario,
+            BigDecimal custoUnitario,
             BigDecimal valorTotal,
             String ean13,
             int quantidadeConferida,
             String unidadeSigla,
             List<ProdutoEmbalagemResponse> embalagens) {
+        @com.fasterxml.jackson.annotation.JsonProperty("valorUnitario")
+        public BigDecimal valorUnitario() { return custoUnitario; }
     }
 
     public static RecebimentoResponse from(Recebimento entity) {
         List<ItemResponse> itens = entity.itens.stream()
                 .map(item -> {
-                    BigDecimal valor = item.valorUnitario != null ? item.valorUnitario : BigDecimal.ZERO;
+                    BigDecimal subtotal = item.custoUnitario == null ? BigDecimal.ZERO
+                            : item.custoUnitario.multiply(BigDecimal.valueOf(item.quantidadeEfetiva()));
                     return new ItemResponse(
                             item.id,
                             item.produto != null ? item.produto.id : null,
@@ -49,8 +52,8 @@ public record RecebimentoResponse(
                             item.produto != null ? item.produto.nome : null,
                             item.quantidade,
                             item.quantidadeRecebida,
-                            valor,
-                            valor.multiply(BigDecimal.valueOf(item.quantidadeEfetiva())),
+                            item.custoUnitario,
+                            subtotal.setScale(2, java.math.RoundingMode.HALF_UP),
                             item.produto != null ? item.produto.ean13Base() : null,
                             item.quantidadeConferida,
                             item.produto != null ? item.produto.unidadeMedida.sigla : null,

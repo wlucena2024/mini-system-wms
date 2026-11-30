@@ -172,7 +172,7 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
   // Valor estimado de cada item (valor unitario atual do produto x quantidade).
   function valorDoItem(item: ItemForm): number {
     const produto = produtosAtivos.find((p) => String(p.id) === item.produtoId)
-    return (produto?.valorUnitario ?? 0) * (Number(item.quantidade) || 0)
+    return (produto?.precoVenda ?? 0) * (Number(item.quantidade) || 0)
   }
   const totalForm = form.itens.reduce((soma, item) => soma + valorDoItem(item), 0)
 
@@ -734,7 +734,7 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
                 Total do pedido: <strong>{formatarMoeda(totalForm)}</strong>
               </p>
               <p className="field__hint">
-                O valor unitario vem do cadastro do produto (ultimo valor de recebimento).
+                O pedido usa o preço de venda do cadastro do produto.
               </p>
             </fieldset>
           </form>

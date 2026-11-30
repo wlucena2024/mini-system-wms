@@ -49,6 +49,9 @@ public class MovimentacaoEstoque {
     @Column(nullable = false)
     public int quantidade;
 
+    @Column(name = "custo_unitario", precision = 22, scale = 8)
+    public java.math.BigDecimal custoUnitario;
+
     @Column(nullable = false)
     public LocalDateTime dataHora;
 

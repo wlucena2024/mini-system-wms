@@ -44,6 +44,6 @@ public class RecebimentoItem {
     public int quantidadeConferida;
 
     /** Valor unitário (R$) do item conforme a nota fiscal. */
-    @Column(name = "valor_unitario", nullable = false, precision = 14, scale = 2)
-    public BigDecimal valorUnitario = BigDecimal.ZERO;
+    @Column(name = "valor_unitario", precision = 18, scale = 6)
+    public BigDecimal custoUnitario;
 }

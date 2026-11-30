@@ -21,7 +21,7 @@ public class RecebimentoRepository implements PanacheRepository<Recebimento> {
     public BigDecimal somarValorConfirmado(LocalDate inicio, LocalDate fim) {
         Object resultado = getEntityManager()
                 .createQuery(
-                        "select sum(coalesce(i.quantidadeRecebida, i.quantidade) * i.valorUnitario) "
+                        "select sum(round(coalesce(i.quantidadeRecebida, i.quantidade) * i.custoUnitario, 2)) "
                                 + "from Recebimento r join r.itens i "
                                 + "where r.status = mini.system.wms.entity.enums.StatusRecebimento.CONFIRMADO "
                                 + "and r.data between :inicio and :fim",

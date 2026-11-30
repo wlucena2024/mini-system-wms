@@ -171,7 +171,7 @@ public class ExpedicaoService {
         for (PedidoItem item : pedido.itens) {
             if (item.quantidade == 0) continue;
             movimentacaoService.estornarExpedicao(item.produto.id, item.quantidade,
-                    entity.id, pedido.numero, autorizacao, transacaoId);
+                    entity.id, pedido.id, pedido.numero, autorizacao, transacaoId);
         }
         pedido.status = StatusPedido.RESERVADO;
         entity.status = StatusExpedicao.PENDENTE;

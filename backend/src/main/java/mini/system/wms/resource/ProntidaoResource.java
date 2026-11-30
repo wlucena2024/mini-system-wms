@@ -33,6 +33,8 @@ public class ProntidaoResource {
                     select count(*) = 4 from pg_class c join pg_namespace n on n.oid = c.relnamespace
                     where n.nspname = 'public' and c.relrowsecurity and c.relforcerowsecurity
                       and c.relname in ('produto', 'inventario', 'operacao_idempotente', 'divergencia_separacao')
+                      and exists (select 1 from information_schema.columns where table_schema = 'public'
+                          and table_name = 'produto' and column_name = 'custo_medio_unitario')
                     """)) {
                 return resposta(resultado.next() && resultado.getBoolean(1));
             }

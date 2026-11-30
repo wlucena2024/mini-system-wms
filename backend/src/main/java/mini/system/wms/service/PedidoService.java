@@ -136,7 +136,7 @@ public class PedidoService {
             item.produto = produto;
             item.quantidade = itemReq.quantidade();
             // Snapshot do valor unitário vigente do produto.
-            item.valorUnitario = produto.valorUnitario;
+            item.valorUnitario = produto.precoVenda;
             entity.itens.add(item);
         }
         repository.persist(entity);

@@ -20,7 +20,10 @@ import mini.system.wms.service.UnidadeMedidaService;
 @Path("/api/catalogo")
 @Produces(MediaType.APPLICATION_JSON)
 public class CatalogoOperacionalResource {
-    public record ProdutoPedido(Long id, String codigo, String nome, BigDecimal valorUnitario) {}
+    public record ProdutoPedido(Long id, String codigo, String nome, BigDecimal precoVenda) {
+        @com.fasterxml.jackson.annotation.JsonProperty("valorUnitario")
+        public BigDecimal valorUnitario() { return precoVenda; }
+    }
     public record ProdutoRecebimento(Long id, String codigo, String nome) {}
     public record UnidadeProduto(Long id, String sigla, String descricao) {}
     public record PedidoExpedicao(Long id, String numero, String cliente) {}
@@ -38,7 +41,7 @@ public class CatalogoOperacionalResource {
     @GET
     @Path("/produtos-pedido")
     public List<ProdutoPedido> produtosPedido() {
-        return produtos.listar(true).stream().map(p -> new ProdutoPedido(p.id, p.codigo, p.nome, p.valorUnitario)).toList();
+        return produtos.listar(true).stream().map(p -> new ProdutoPedido(p.id, p.codigo, p.nome, p.precoVenda)).toList();
     }
 
     @GET

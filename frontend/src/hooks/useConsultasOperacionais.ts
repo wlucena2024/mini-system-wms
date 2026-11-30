@@ -3,9 +3,9 @@ import { get } from '../api/client'
 import type { PedidoResponse, ProdutoResponse, UnidadeResponse } from '../api/types'
 
 type ProdutoOpcao = Pick<ProdutoResponse, 'id' | 'codigo' | 'nome'>
-type ProdutoPedido = ProdutoOpcao & Pick<ProdutoResponse, 'valorUnitario'>
+type ProdutoPedido = ProdutoOpcao & Pick<ProdutoResponse, 'precoVenda'>
 export type SaldoEstoque = Pick<ProdutoResponse, 'id' | 'codigo' | 'nome' | 'estoqueMinimo'
-  | 'saldoFisico' | 'saldoReservado' | 'saldoDisponivel' | 'valorUnitario' | 'valorEstoque'>
+  | 'saldoFisico' | 'saldoReservado' | 'saldoDisponivel' | 'custoMedioUnitario' | 'valorEstoque'>
 
 export function useSaldosEstoque() {
   return useQuery({ queryKey: ['produtos', 'estoque'], queryFn: () => get<SaldoEstoque[]>('/estoque') })

@@ -52,6 +52,12 @@ Gere o frontend com `npm run build`. Em produção, o build usa a mesma origem d
 
 Antes da migração, gere um backup em formato custom com `pg_dump -Fc` usando uma conta de backup que enxergue todas as unidades. Restaure com `pg_restore --exit-on-error` em outro banco. Compare quantidade de registros por unidade, confirme a presença das políticas e confira um saldo com o histórico de movimentações. Valide no celular o recebimento divergente, a repetição de uma requisição de leitura e a saída parcial, com dois operadores usando a mesma unidade.
 
+### Preço de venda e custo de estoque
+
+Após a migração 014, aplique `db/015-preco-venda-e-custo.sql`. O preço de venda existente continua no cadastro e os valores dos documentos antigos são preservados. Para saldos legados com notas confirmadas, a média ponderada das notas fornece a estimativa inicial. Um saldo sem histórico de custo permanece sem avaliação. Custos novos são informados por unidade base e atualizam a média ponderada pelo saldo físico na confirmação.
+
+Ao reabrir uma nota com custo já rastreado, a entrada é revertida pelo custo da nota quando ainda não houve saída física posterior e a subtração preserva o saldo de custo. Se houve consumo ou o custo histórico não foi registrado na movimentação, o estorno retira a quantidade pelo custo médio disponível naquele momento. Os custos dos movimentos novos são gravados junto com o histórico.
+
 ### Empacotamento
 
 The application can be packaged using:
