@@ -39,25 +39,34 @@ public class ColetorSaidaService {
     private final PedidoService pedidoService;
     private final MovimentacaoEstoqueService estoque;
     private final CheckoutService checkout;
+    private final EstrategiaService estrategias;
 
     public ColetorSaidaService(PedidoRepository pedidos, ExpedicaoRepository expedicoes, LeituraSaidaRepository leituras,
-            PedidoService pedidoService, MovimentacaoEstoqueService estoque, CheckoutService checkout) {
+            PedidoService pedidoService, MovimentacaoEstoqueService estoque, CheckoutService checkout,
+            EstrategiaService estrategias) {
         this.pedidos = pedidos;
         this.expedicoes = expedicoes;
         this.leituras = leituras;
         this.pedidoService = pedidoService;
         this.estoque = estoque;
         this.checkout = checkout;
+        this.estrategias = estrategias;
     }
 
     public List<Documento> listar(EtapaSaida etapa) {
         if (etapa == EtapaSaida.SEPARACAO) {
             return pedidos.list("separadoEm is null and status in ?1 order by id desc", PEDIDOS_ABERTOS)
-                    .stream().map(pedido -> documento(pedido, null)).toList();
+                    .stream().filter(this::usarColetor).map(pedido -> documento(pedido, null)).toList();
         }
         return expedicoes.list("status = ?1 and pedido.separadoEm is not null and pedido.status in ?2 order by id desc",
                 StatusExpedicao.PENDENTE, PEDIDOS_ABERTOS).stream()
+                .filter(expedicao -> usarColetor(expedicao.pedido))
                 .map(expedicao -> documento(expedicao.pedido, expedicao)).toList();
+    }
+
+    private boolean usarColetor(Pedido pedido) {
+        return estrategias.fluxoSaidaDoPedido(pedido) != mini.system.wms.entity.enums.FluxoSaida.BALCAO
+                || checkout.obrigatorio(pedido);
     }
 
     public ColetorSaidaResponse detalhes(EtapaSaida etapa, Long id) {
@@ -222,6 +231,7 @@ public class ColetorSaidaService {
         if (!PEDIDOS_ABERTOS.contains(pedido.status)) {
             throw new ConflictException("O pedido não está disponível para conferência.");
         }
+        if (!usarColetor(pedido)) throw new ConflictException("Este pedido usa o fluxo de balcão.");
     }
 
     private ColetorSaidaResponse montarResposta(EtapaSaida etapa, Alvo alvo) {
@@ -243,7 +253,8 @@ public class ColetorSaidaService {
 
     private Documento documento(Pedido pedido, Expedicao expedicao) {
         return new Documento(expedicao == null ? pedido.id : expedicao.id, pedido.numero, pedido.cliente,
-                expedicao == null ? null : expedicao.transportadora);
+                expedicao == null ? null : expedicao.transportadora, checkout.obrigatorio(pedido)
+                        ? mini.system.wms.entity.enums.FluxoSaida.CHECKOUT_VOLUMES : estrategias.fluxoSaidaDoPedido(pedido));
     }
 
     private Map<Long, Previsto> previstos(Pedido pedido) {

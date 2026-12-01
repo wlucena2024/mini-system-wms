@@ -1,3 +1,4 @@
+import { useAuth } from '../auth/AuthContext'
 import { TablePanel } from '../components/TablePanel'
 import { PageHeader } from '../components/PageHeader'
 import { ChartColumn, ChevronDown, ClipboardList, Eye, Plus, Trash2, Upload } from 'lucide-react'
@@ -50,6 +51,7 @@ interface ItemForm {
 }
 
 interface FormState {
+  canalOperacional?: CadastroPedidoRequest["canalOperacional"]
   tipo: TipoPedido
   cliente: string
   plataforma: string
@@ -78,6 +80,7 @@ const EMPTY_FILTRO: FiltroState = { tipo: '', inicio: '', fim: '' }
 
 // ---------- Importacao CSV ----------
 interface CsvFormState {
+  canalOperacional?: CadastroPedidoRequest["canalOperacional"]
   tipo: TipoPedido
   cliente: string
   plataforma: string
@@ -154,6 +157,7 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
 
   // Modal de criacao
   const [modalOpen, setModalOpen] = useState(false)
+  const { usuario } = useAuth()
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [itensError, setItensError] = useState<string | null>(null)
@@ -248,6 +252,7 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
     const isVirtual = form.tipo === 'VIRTUAL'
     const body: CadastroPedidoRequest = {
       tipo: form.tipo,
+      canalOperacional: form.canalOperacional,
       cliente: form.cliente.trim() ? form.cliente.trim() : undefined,
       plataforma:
           isVirtual && form.plataforma.trim() ? form.plataforma.trim() : undefined,
@@ -299,6 +304,7 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
         csvBody: conteudo,
         params: {
           tipo: csvForm.tipo,
+          canalOperacional: csvForm.canalOperacional,
           cliente: csvForm.cliente.trim() ? csvForm.cliente.trim() : undefined,
           plataforma:
               isVirtual && csvForm.plataforma.trim()
@@ -607,6 +613,7 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
                 <option value="VIRTUAL">Virtual</option>
               </select>
               <FieldError id="pedido-tipo-error" message={fieldErrors.tipo} />
+              {usuario?.armazemTipo === "LOJA" && <CanalLoja valor={form.canalOperacional} onChange={(canalOperacional) => setForm((atual) => ({ ...atual, canalOperacional }))} />}
             </div>
 
             <div className="field">
@@ -781,6 +788,7 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
                 <option value="VIRTUAL">Virtual</option>
               </select>
               <FieldError id="csv-tipo-error" message={csvFieldErrors.tipo} />
+              {usuario?.armazemTipo === "LOJA" && <CanalLoja valor={csvForm.canalOperacional} onChange={(canalOperacional) => setCsvForm((atual) => ({ ...atual, canalOperacional }))} />}
             </div>
 
             <div className="field">
@@ -885,4 +893,19 @@ function STATUS_LABEL(pedido: PedidoResponse): string {
     CANCELADO: 'Cancelado',
   }
   return labels[pedido.status] ?? pedido.status
+}
+
+function CanalLoja({ valor, onChange }: {
+  valor: CadastroPedidoRequest["canalOperacional"]
+  onChange: (valor: CadastroPedidoRequest["canalOperacional"]) => void
+}) {
+  return <label className="field">
+    <span className="field__label">Canal de saída</span>
+    <select className="field__input" value={valor ?? ""}
+      onChange={(evento) => onChange((evento.target.value || undefined) as CadastroPedidoRequest["canalOperacional"])}>
+      <option value="">Padrão da unidade</option>
+      <option value="BALCAO">Balcão com retirada imediata</option>
+      <option value="ENTREGA">Entrega com reserva</option>
+    </select>
+  </label>
 }

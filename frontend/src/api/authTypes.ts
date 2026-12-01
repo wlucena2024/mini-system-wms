@@ -5,7 +5,7 @@ export type TipoArmazem = 'ARMAZEM' | 'LOJA'
 export type TipoDocumento = 'CPF' | 'CNPJ'
 export type StatusArmazem = 'ATIVO' | 'INATIVO' | 'SUSPENSO'
 export type PermissaoTela = 'DASHBOARD' | 'ALERTAS' | 'UNIDADES' | 'PRODUTOS' | 'PEDIDOS' | 'RESERVAS'
-  | 'RECEBIMENTOS' | 'EXPEDICOES' | 'ESTOQUE' | 'MOVIMENTACOES' | 'ESTRATEGIAS'
+  | 'RECEBIMENTOS' | 'EXPEDICOES' | 'ESTOQUE' | 'MOVIMENTACOES' | 'ESTRATEGIAS' | 'ESTRATEGIAS_EDITAR' | 'INTEGRACOES'
 
 export interface UsuarioLogado {
   id: number

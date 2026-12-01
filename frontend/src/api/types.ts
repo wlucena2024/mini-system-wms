@@ -112,6 +112,7 @@ export interface RecebimentoItemResponse {
 }
 
 export interface RecebimentoResponse {
+  conferenciaObrigatoria?: boolean | null
   id: number
   fornecedor: string | null
   notaFiscal: string | null
@@ -158,6 +159,8 @@ export interface PedidoResponse {
   data: string
   status: StatusPedido
   statusOperacional: StatusOperacionalPedido
+  canalOperacional?: 'BALCAO' | 'ENTREGA' | null
+  confirmadoIntegracaoEm?: string | null
   modoBaixa: ModoBaixa
   valorTotal: number
   itens: PedidoItemResponse[]
@@ -169,6 +172,7 @@ export interface CadastroPedidoItemRequest {
 }
 
 export interface CadastroPedidoRequest {
+  canalOperacional?: 'BALCAO' | 'ENTREGA'
   tipo: TipoPedido
   cliente?: string
   plataforma?: string
@@ -200,6 +204,7 @@ export interface ImportarCsvResult {
 
 // ---------- Expedições ----------
 export interface ExpedicaoResponse {
+  fluxoSaida?: FluxoSaida | null
   id: number
   pedidoId: number
   pedidoNumero: string
@@ -209,6 +214,13 @@ export interface ExpedicaoResponse {
   observacao: string | null
   pedidoSeparado: boolean
   checkoutConcluido: boolean
+  faturamento?: FaturamentoRequest & { registradoEm: string } | null
+}
+
+export interface FaturamentoRequest {
+  numero: string
+  serie: string
+  chaveAcesso: string
 }
 
 export interface CadastroExpedicaoRequest {
@@ -233,7 +245,7 @@ export interface EstrategiaPedidoDto {
   numeroInicialVirtual: number
   incremento: number
   numeracaoAutomaticaAtiva: boolean
-  diasSemanaDashboard: number
+  diasSemanaDashboard?: number
 }
 
 export interface EstrategiaRecebimentoDto {
@@ -241,7 +253,10 @@ export interface EstrategiaRecebimentoDto {
   coletorAtivo: boolean
 }
 
+export type FluxoSaida = 'BALCAO' | 'CONFERENCIA_ITEM' | 'CHECKOUT_VOLUMES'
+
 export interface EstrategiaExpedicaoDto {
+  fluxoSaida?: FluxoSaida
   observacoes: string
   coletoresAtivos: boolean
   checkoutAtivo: boolean

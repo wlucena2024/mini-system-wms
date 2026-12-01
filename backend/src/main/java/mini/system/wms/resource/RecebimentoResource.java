@@ -29,7 +29,6 @@ import mini.system.wms.service.AuthService;
 import mini.system.wms.api.dto.recebimento.CadastroRecebimentoRequest;
 import mini.system.wms.api.dto.recebimento.RecebimentoResponse;
 import mini.system.wms.service.RecebimentoService;
-import mini.system.wms.service.EstrategiaService;
 import mini.system.wms.exception.AcessoNegadoException;
 import mini.system.wms.exception.BusinessException;
 
@@ -52,14 +51,12 @@ public class RecebimentoResource {
 
     private final AuthService authService;
     private final ArmazemAutenticado armazemAutenticado;
-    private final EstrategiaService estrategias;
 
     public RecebimentoResource(RecebimentoService service, AuthService authService,
-            ArmazemAutenticado armazemAutenticado, EstrategiaService estrategias) {
+            ArmazemAutenticado armazemAutenticado) {
         this.service = service;
         this.authService = authService;
         this.armazemAutenticado = armazemAutenticado;
-        this.estrategias = estrategias;
     }
 
     public record ColetorStatus(boolean ativo) {}
@@ -71,7 +68,7 @@ public class RecebimentoResource {
     @GET
     @Path("/coletor")
     public ColetorStatus coletor() {
-        return new ColetorStatus(estrategias.coletorRecebimentoAtivo());
+        return new ColetorStatus(service.coletorDisponivel());
     }
 
     @POST
@@ -99,7 +96,7 @@ public class RecebimentoResource {
     }
 
     private void exigirColetorAtivo() {
-        if (!estrategias.coletorRecebimentoAtivo()) {
+        if (!service.coletorDisponivel()) {
             throw new AcessoNegadoException("Ative o coletor de recebimento nas estratégias da unidade.");
         }
     }
@@ -116,7 +113,7 @@ public class RecebimentoResource {
     }
 
     @POST
-    @Operation(summary = "Cria um recebimento (auto-confirma se a estratégia estiver ativa)")
+    @Operation(summary = "Cria um recebimento em rascunho")
     public Response criar(@Valid CadastroRecebimentoRequest request) {
         RecebimentoResponse response = RecebimentoResponse.from(service.criar(request));
         return Response.created(URI.create("/api/recebimentos/" + response.id())).entity(response).build();

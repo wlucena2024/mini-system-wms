@@ -43,6 +43,7 @@ export function cancelarPedido(id: number, somenteReserva = false): Promise<Pedi
 }
 
 export interface ImportarCsvParams {
+  canalOperacional?: CadastroPedidoRequest["canalOperacional"]
   tipo: TipoPedido
   cliente?: string
   plataforma?: string
@@ -56,6 +57,7 @@ export function importarPedidosCsv(
     tipo: params.tipo,
     cliente: params.cliente,
     plataforma: params.plataforma,
+    canalOperacional: params.canalOperacional,
   })
 }
 

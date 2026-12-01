@@ -60,11 +60,22 @@ public class Pedido {
     @Column(nullable = false)
     public ModoBaixa modoBaixa;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "fluxo_saida")
+    public mini.system.wms.entity.enums.FluxoSaida fluxoSaida;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "canal_operacional")
+    public mini.system.wms.entity.enums.CanalPedido canalOperacional;
+
     @Column(name = "separado_em")
     public LocalDateTime separadoEm;
 
     @Column(name = "checkout_em")
     public LocalDateTime checkoutEm;
+
+    @Column(name = "confirmado_integracao_em")
+    public java.time.Instant confirmadoIntegracaoEm;
 
     @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true)
     public List<PedidoItem> itens = new ArrayList<>();

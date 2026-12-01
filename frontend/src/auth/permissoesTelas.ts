@@ -13,9 +13,15 @@ export const TELAS = [
   { permissao: 'ESTOQUE', rota: '/estoque', nome: 'Estoque' },
   { permissao: 'MOVIMENTACOES', rota: '/movimentacoes', nome: 'Movimentações' },
   { permissao: 'ESTRATEGIAS', rota: '/estrategias', nome: 'Estratégias' },
+  { permissao: 'INTEGRACOES', rota: '/configuracoes/integracoes/logs', nome: 'Logs de integração' },
 ] as const satisfies ReadonlyArray<{ permissao: PermissaoTela; rota: string; nome: string }>
 
 export const ROTA_GESTAO_USUARIOS = '/configuracoes/usuarios'
+export const ROTA_INTEGRACOES = '/configuracoes/integracoes'
+export const PERMISSOES_OPERACIONAIS = [
+  ...TELAS,
+  { permissao: 'ESTRATEGIAS_EDITAR', nome: 'Alterar estratégias' },
+] as const
 export const ROTA_PORTAL_COLETOR = '/coletor'
 export const ROTA_LOGIN_COLETOR = '/coletor/entrar'
 export const ROTA_COLETOR_RECEBIMENTO = '/coletor/recebimento'
@@ -26,13 +32,17 @@ export const ROTAS_COLETORES_SAIDA = {
 } as const
 
 export function temPermissaoTela(usuario: UsuarioLogado | null, permissao: PermissaoTela): boolean {
-  return usuario?.perfil === 'SUPERVISOR' || (usuario?.perfil === 'OPERADOR' && (usuario.permissoesTelas?.includes(permissao) ?? true))
+  return usuario?.perfil === 'SUPERVISOR' || (usuario?.perfil === 'OPERADOR'
+    && (usuario.permissoesTelas?.includes(permissao) ?? !['ESTRATEGIAS_EDITAR', 'INTEGRACOES'].includes(permissao)))
 }
 
 export function identificarTela(rota: string) {
   const normalizada = rota.split('?')[0].replace(/\/+$/, '') || '/'
   if (normalizada === '/estoque/inventario') {
     return { permissao: 'ESTOQUE', rota: normalizada, nome: 'Inventário' } as const
+  }
+  if (normalizada === ROTA_INTEGRACOES) {
+    return { permissao: 'INTEGRACOES', rota: normalizada, nome: 'Configurações de integração' } as const
   }
   if (normalizada === ROTA_COLETOR_RECEBIMENTO) {
     return { permissao: 'RECEBIMENTOS', rota: ROTA_COLETOR_RECEBIMENTO, nome: 'Coletor de recebimento' } as const
@@ -52,6 +62,7 @@ export function identificarTela(rota: string) {
 export function podeAcessarRota(usuario: UsuarioLogado | null, rota: string): boolean {
   const normalizada = rota.replace(/\/+$/, '') || '/'
   if (normalizada === ROTA_GESTAO_USUARIOS) return podeGerenciarUsuarios(usuario)
+  if (normalizada === ROTA_INTEGRACOES) return usuario?.perfil === 'SUPERVISOR'
   const tela = identificarTela(normalizada)
   return tela !== undefined && temPermissaoTela(usuario, tela.permissao)
 }

@@ -61,7 +61,8 @@ function Coletor() {
   const [leitura, setLeitura] = useState('')
   const ocupado = useRef(false)
   const input = useRef<HTMLInputElement>(null)
-  const notas = (query.data ?? []).filter((item) => item.status === 'RASCUNHO' && item.notaFiscal)
+  const notas = (query.data ?? []).filter((item) => item.status === 'RASCUNHO'
+    && item.notaFiscal && item.conferenciaObrigatoria !== false)
   const nota = notas.find((item) => String(item.id) === params.get('nota'))
   const notaId = nota?.id
   const produtos = nota ? agruparProdutos(nota) : []

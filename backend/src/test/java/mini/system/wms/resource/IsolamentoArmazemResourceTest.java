@@ -94,6 +94,18 @@ class IsolamentoArmazemResourceTest {
                     .put(estrategia).then().statusCode(200).body("checkoutAtivo", equalTo(true));
             given().auth().oauth2(loja).get(status).then().statusCode(200)
                     .body("ativo", equalTo(true)).body("checkoutDisponivel", equalTo(true));
+            given().auth().oauth2(loja).get("/api/estrategias/historico").then().statusCode(200)
+                    .body("[0].atual.fluxoSaida", equalTo("CHECKOUT_VOLUMES"));
+            given().auth().oauth2(armazem).get("/api/estrategias/historico").then().statusCode(200)
+                    .body("size()", equalTo(0));
+            String login = "consulta-estrategia-" + UUID.randomUUID();
+            String temporaria = given().auth().oauth2(loja).contentType(ContentType.JSON)
+                    .body(Map.of("nome", "Operador", "login", login, "permissoesTelas", List.of("ESTRATEGIAS")))
+                    .post("/api/usuarios").then().statusCode(201).extract().path("senhaTemporaria");
+            String consulta = completarTrocaSenha(login, temporaria, senhas.gerarTemporaria() + "!");
+            given().auth().oauth2(consulta).get(estrategia).then().statusCode(200);
+            given().auth().oauth2(consulta).contentType(ContentType.JSON).body(Map.of("fluxoSaida", "BALCAO"))
+                    .put(estrategia).then().statusCode(403);
         } finally {
             given().auth().oauth2(loja).contentType(ContentType.JSON).body(Map.of("checkoutAtivo", false))
                     .put(estrategia).then().statusCode(200);

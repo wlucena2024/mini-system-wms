@@ -1,11 +1,13 @@
 import { TablePanel } from '../components/TablePanel'
 import { PageHeader } from '../components/PageHeader'
-import { Truck, Pencil, Plus, RotateCcw, ScanBarcode } from 'lucide-react'
+import { Truck, FileText, Pencil, Plus, RotateCcw, ScanBarcode } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { reabrirExpedicao } from '../api/expedicoes'
 import { ROTAS_COLETORES_SAIDA } from '../auth/permissoesTelas'
+import { useAuth } from '../auth/AuthContext'
+import { FaturamentoExpedicaoDialog } from '../components/FaturamentoExpedicaoDialog'
 import { ReabrirDocumentoDialog } from '../components/ReabrirDocumentoDialog'
 import type { FormEvent } from 'react'
 import { ApiError, post } from '../api/client'
@@ -61,10 +63,16 @@ function violationsToMap(violations: Violation[]): Record<string, string> {
 }
 
 export function ExpedicoesPage() {
+  const { usuario } = useAuth()
+  const armazem = usuario?.armazemTipo === 'ARMAZEM'
   const { showToast } = useToast()
   const navigate = useNavigate()
   const estadoColetores = useStatusColetoresSaida()
   const coletoresAtivos = estadoColetores.data?.ativo
+  const usarColetor = (expedicao: ExpedicaoResponse) =>
+    expedicao.fluxoSaida ? expedicao.fluxoSaida !== 'BALCAO' : coletoresAtivos
+  const usarCheckout = (expedicao: ExpedicaoResponse) =>
+    expedicao.fluxoSaida ? expedicao.fluxoSaida === 'CHECKOUT_VOLUMES' : estadoColetores.data?.checkoutAtivo
   const query = useExpedicoes()
   const pedidosQuery = usePedidosParaExpedicao()
   const criar = useCriarExpedicao()
@@ -75,6 +83,7 @@ export function ExpedicoesPage() {
 
   const [editing, setEditing] = useState<ExpedicaoResponse | null>(null)
   const [reopening, setReopening] = useState<ExpedicaoResponse | null>(null)
+  const [faturamento, setFaturamento] = useState<ExpedicaoResponse | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
@@ -217,6 +226,7 @@ export function ExpedicoesPage() {
                 <th>Data</th>
                 <th>Transportadora</th>
                 <th>Status</th>
+                {armazem && <th>NF-e</th>}
                 {coletoresAtivos && <th>Separação</th>}
                 <th className="table__actions-col">Ações</th>
               </tr>
@@ -231,6 +241,14 @@ export function ExpedicoesPage() {
                   <td>
                     <StatusBadge status={expedicao.status} />
                   </td>
+                  {armazem && <td>
+                    {(expedicao.faturamento || expedicao.status === 'PENDENTE') ? (
+                      <Button variant="ghost" size="sm" iconLeft={<FileText size={16} aria-hidden="true" />}
+                        onClick={() => setFaturamento(expedicao)}>
+                        {expedicao.faturamento ? 'NF-e ' + expedicao.faturamento.numero : 'Registrar NF-e'}
+                      </Button>
+                    ) : '—'}
+                  </td>}
                   {coletoresAtivos && (
                     <td>{expedicao.pedidoSeparado ? 'Concluída' : expedicao.status === 'PENDENTE' ? 'Pendente' : '—'}</td>
                   )}
@@ -254,15 +272,15 @@ export function ExpedicoesPage() {
                             onClick={() => openEdit(expedicao)}>
                           Editar
                         </Button>
-                        {coletoresAtivos ? (
+                        {usarColetor(expedicao) ? (
                           <Button variant="secondary" size="sm" iconLeft={<ScanBarcode size={16} aria-hidden="true" />}
                               onClick={() => navigate(expedicao.pedidoSeparado
-                                ? estadoColetores.data?.checkoutAtivo && !expedicao.checkoutConcluido
+                                ? usarCheckout(expedicao) && !expedicao.checkoutConcluido
                                   ? ROTAS_COLETORES_SAIDA.checkout + '?documento=' + expedicao.pedidoId
                                   : ROTAS_COLETORES_SAIDA.expedicao + '?documento=' + expedicao.id
                                 : ROTAS_COLETORES_SAIDA.separacao + '?documento=' + expedicao.pedidoId)}>
                             {expedicao.pedidoSeparado
-                              ? estadoColetores.data?.checkoutAtivo && !expedicao.checkoutConcluido ? 'Fazer checkout' : 'Conferir expedição'
+                              ? usarCheckout(expedicao) && !expedicao.checkoutConcluido ? 'Fazer checkout' : 'Conferir expedição'
                               : 'Separar pedido'}
                           </Button>
                         ) : estadoColetores.isSuccess && (
@@ -287,6 +305,7 @@ export function ExpedicoesPage() {
         </TablePanel>
       )}
 
+      {faturamento && <FaturamentoExpedicaoDialog expedicao={faturamento} onClose={() => setFaturamento(null)} />}
       {reopening && (
         <ReabrirDocumentoDialog
           title={'Reabrir expedição #' + reopening.id}

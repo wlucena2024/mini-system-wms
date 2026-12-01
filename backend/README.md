@@ -66,6 +66,52 @@ No coletor, conclua a separação, abra **Checkout**, crie um volume para cada e
 
 Depois da migração 016, aplique `db/017-checkout-caixas-e-expedicao.sql`. No modo automático, leia o GTIN da embalagem cadastrada para criar um volume por caixa fechada. A leitura da unidade base entra no volume de unidades soltas selecionado. Use **Transferir caixa do volume atual** para corrigir uma caixa já contabilizada junto com unidades soltas. A conclusão do checkout cria uma expedição pendente se o pedido ainda não tiver uma vinculada.
 
+### Estratégias por unidade
+
+A migração `db/018-fluxos-e-historico-de-estrategias.sql` registra o fluxo dos documentos existentes. Novos pedidos guardam o modo de saída e novos recebimentos guardam a exigência de conferência. A permissão **Estratégias** permite consultar e **Alterar estratégias** libera alterações em conjunto com a permissão de consulta. Conceda à conta de execução leitura e inserção na nova tabela de histórico e uso da sua sequência.
+
+### Integrações com ERP e intermediadores
+
+Aplique `db/019-integracoes.sql`. A conta de execução precisa de `SELECT`, `INSERT` e `UPDATE` em `integracao_chave`, `integracao_destino` e `integracao_entrega`, de `SELECT` e `INSERT` em `integracao_log` e de `USAGE` nas novas sequências. Em produção, configure `WMS_INTEGRACAO_KEY` com pelo menos 32 caracteres e mantenha a mesma chave entre instâncias e reinícios. Em ambiente local, a aplicação pode usar `WMS_JWT_SECRET` como origem para a chave de criptografia. `WMS_INTEGRACAO_ENVIOS=false` pausa o despacho da fila.
+
+Em **Configurações › Integrações**, o supervisor titular cadastra destinos de saída e gera credenciais de entrada da própria unidade. Um operador pode consultar os registros quando tiver a permissão **Logs de integração**.
+
+#### API de entrada
+
+Use o prefixo `/api/integracao/v1` e envie `Authorization: Bearer <token>`. Gere uma UUID por operação e envie em `Idempotency-Key` nas requisições `POST`. Em caso de dúvida sobre a resposta, repita com a mesma chave, rota e corpo. Uma chave já usada com outro corpo ou rota retorna `409`. Alguns `POST` de confirmação aceitam um corpo vazio.
+
+| Método e rota após o prefixo | Operação | Escopo |
+| --- | --- | --- |
+| `POST /pedidos` | Cria pedido seguindo a estratégia de estoque da unidade | `PEDIDOS` |
+| `GET /pedidos/{id}` | Consulta pedido e confirmação recebida da integração | `PEDIDOS` |
+| `POST /pedidos/{id}/confirmar` | Registra o aceite do pedido existente | `PEDIDOS` |
+| `POST /recebimentos` | Cria recebimento em rascunho | `RECEBIMENTOS` |
+| `GET /recebimentos/{id}` | Consulta itens e status da entrada | `RECEBIMENTOS` |
+| `POST /recebimentos/{id}/confirmar` | Confirma a entrada conforme as regras do coletor | `RECEBIMENTOS` |
+| `GET /estoque` | Consulta saldos por `codigoProduto` ou por `pagina` | `ESTOQUE_LEITURA` |
+| `GET /movimentacoes` | Consulta o histórico com filtros de produto, tipo, período, transação e documento | `ESTOQUE_LEITURA` |
+| `GET /inventarios` | Lista contagens por `pagina` | `ESTOQUE_LEITURA` |
+| `POST /inventarios` | Registra uma contagem pendente | `ESTOQUE_AJUSTE` |
+| `POST /inventarios/{id}/aprovar` | Aprova uma contagem, respeitando as reservas | `ESTOQUE_AJUSTE` |
+| `POST /ajustes-estoque` | Registra e aprova a contagem em uma transação | `ESTOQUE_AJUSTE` |
+| `POST /expedicoes` | Cria uma expedição pendente para um `pedidoId` | `EXPEDICAO` |
+| `GET /pedidos/{id}/expedicao` | Localiza a expedição a partir do ID do pedido | `EXPEDICAO` |
+| `GET /expedicoes/{id}` | Consulta status e faturamento | `EXPEDICAO` |
+| `POST /expedicoes/{id}/faturamento` | Vincula uma NF-e de saída à expedição pendente do armazém | `FATURAMENTO` |
+| `POST /expedicoes/{id}/confirmar` | Expede respeitando separação, checkout e leituras da unidade | `EXPEDICAO` |
+
+Em pedidos e recebimentos, os itens aceitam `codigoProduto` ou `produtoId` e a `quantidade` na unidade base. Pedidos levam `tipo` (`FISICO` ou `VIRTUAL`) e podem incluir `numeroExterno`, `plataforma`, `cliente` e `canalOperacional` (`BALCAO` ou `ENTREGA`). Recebimentos podem incluir `fornecedor`, `data`, `notaFiscal` e `custoUnitario` por item. Contagens usam `codigoProduto` ou `produtoId`, `quantidade` total contada e `motivo`.
+
+O faturamento recebe `numero`, `serie` e `chaveAcesso` de 44 dígitos. O ERP ou sistema fiscal faz a emissão e autorização da NF-e. O PonteWMS registra a nota vinculada à expedição.
+
+#### Envios e logs
+
+Selecione os eventos, o método (`POST`, `PUT` ou `PATCH`), o `Content-Type` e a autenticação (`Basic`, `Bearer` ou nenhuma). O destino precisa ter domínio público e HTTPS na porta 443. Use JSON, tipos `application/*+json` ou `application/x-www-form-urlencoded`. Em formulário, o JSON vai no campo `payload`.
+
+O envelope JSON contém `id`, `evento`, `ocorridoEm` e `dados`. O destino pode deduplicar usando `id` ou o cabeçalho `Idempotency-Key`. A fila tenta novamente após falhas de rede, HTTP 408, 429 e 5xx, com até quatro tentativas no total. Cada tentativa feita é registrada. Alterar ou desativar um destino invalida as entregas pendentes da configuração anterior.
+
+A tela de logs mostra método, evento, direção, sistema, horário, resposta HTTP e duração, com detalhes do payload e da resposta. Credenciais reconhecidas são ocultadas e conteúdos grandes são limitados.
+
 ### Empacotamento
 
 The application can be packaged using:

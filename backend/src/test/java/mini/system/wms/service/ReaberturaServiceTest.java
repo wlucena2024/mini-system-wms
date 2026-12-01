@@ -68,6 +68,7 @@ class ReaberturaServiceTest {
     @Inject CheckoutService checkout;
     @Inject MovimentacaoEstoqueService estoque;
     @Inject OperacaoIdempotente operacaoIdempotente;
+    @Inject mini.system.wms.integracao.IntegracaoEventos integracoes;
 
     @ParameterizedTest
     @EnumSource(ModoBaixa.class)
@@ -163,6 +164,38 @@ class ReaberturaServiceTest {
         assertEquals(3, reaberto.volumes().size());
         assertEquals(0, reaberto.volumes().stream().filter(v -> v.lidoEm() != null).count());
         assertThrows(ConflictException.class, () -> expedicoes.expedir(expedicao.id));
+    }
+
+    @Test
+    @TestTransaction
+    void mudancaDeEstrategiaPreservaConferenciaEFluxoRegistrados() {
+        definirUnidade(novaUnidade());
+        var un = unidades.criar(new CadastroUnidadeRequest("UN", "Unidade", true));
+        String ean = "0123456789012";
+        var produto = produtos.criar(new CadastroProdutoRequest("ESTR", "Produto", null,
+                un.id, 0, null, ean, null));
+        estrategias.getRecebimento().coletorAtivo = true;
+        var comNota = recebimentos.criar(nota(produto.id, 3, "NF-ESTR"));
+        var semNota = recebimentos.criar(nota(produto.id, 1));
+        estrategias.getRecebimento().coletorAtivo = false;
+        for (int i = 0; i < 3; i++) recebimentos.conferir(comNota.id, ean, 1);
+        recebimentos.concluirColetor(comNota.id);
+        recebimentos.confirmarDivergencia(semNota.id, java.util.Map.of(semNota.itens.getFirst().id, 1),
+                "Entrada sem nota conferida", "supervisor");
+        assertSaldos(produto.id, 4, 0);
+
+        estrategias.getExpedicao().checkoutAtivo = true;
+        var entrega = pedidos.criar(new CadastroPedidoRequest(TipoPedido.FISICO, "Entrega", null, null,
+                List.of(new CadastroPedidoRequest.ItemRequest(produto.id, 1)),
+                mini.system.wms.entity.enums.CanalPedido.ENTREGA));
+        estrategias.getExpedicao().checkoutAtivo = false;
+        assertEquals(ModoBaixa.RESERVA, entrega.modoBaixa);
+        assertEquals(true, checkout.obrigatorio(entrega));
+        var balcao = pedidos.criar(new CadastroPedidoRequest(TipoPedido.FISICO, "Balcão", null, null,
+                List.of(new CadastroPedidoRequest.ItemRequest(produto.id, 1)),
+                mini.system.wms.entity.enums.CanalPedido.BALCAO));
+        assertEquals(ModoBaixa.BAIXA_DIRETA, balcao.modoBaixa);
+        assertEquals(false, checkout.obrigatorio(balcao));
     }
 
     @Test
@@ -275,6 +308,7 @@ class ReaberturaServiceTest {
     @TestTransaction
     void embalagemSomaNasLinhasDaNotaEDesfazFatorOriginal() {
         definirUnidade(novaUnidade());
+        estrategias.getRecebimento().coletorAtivo = true;
         var un = unidades.criar(new CadastroUnidadeRequest("UN", "Unidade", true));
         var cx = unidades.criar(new CadastroUnidadeRequest("CX", "Caixa", true));
         var pp = unidades.criar(new CadastroUnidadeRequest("PP", "Palete", true));
@@ -318,6 +352,7 @@ class ReaberturaServiceTest {
     @TestTransaction
     void mesmaUnidadeCaixaUsaFatoresDiferentesPorProduto() {
         definirUnidade(novaUnidade());
+        estrategias.getRecebimento().coletorAtivo = true;
         var un = unidades.criar(new CadastroUnidadeRequest("UN", "Unidade", true));
         var cx = unidades.criar(new CadastroUnidadeRequest("CX", "Caixa", true));
         String eanA = "0123456789012";
@@ -342,6 +377,7 @@ class ReaberturaServiceTest {
     @TestTransaction
     void coletorLeGtin14ECodigoInternoDe15Digitos() {
         definirUnidade(novaUnidade());
+        estrategias.getRecebimento().coletorAtivo = true;
         var un = unidades.criar(new CadastroUnidadeRequest("UN", "Unidade", true));
         var cx = unidades.criar(new CadastroUnidadeRequest("CX", "Caixa", true));
         var pp = unidades.criar(new CadastroUnidadeRequest("PP", "Palete", true));
@@ -493,7 +529,7 @@ class ReaberturaServiceTest {
                 return supervisor;
             }
         };
-        var inventario = new mini.system.wms.resource.InventarioResource(em, estoque, autenticado);
+        var inventario = new mini.system.wms.resource.InventarioResource(em, estoque, autenticado, integracoes);
         var contagem = inventario.contar(new mini.system.wms.resource.InventarioResource.Contagem(produto.id, 7, "Contagem física"));
         assertEquals(0, contagem.saldoAnterior());
         inventario.aprovar(contagem.id());

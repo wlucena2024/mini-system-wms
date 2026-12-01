@@ -26,6 +26,9 @@ import mini.system.wms.entity.enums.StatusRecebimento;
 @Table(name = "recebimento")
 public class Recebimento {
 
+    @Column(name = "conferencia_obrigatoria")
+    public Boolean conferenciaObrigatoria;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     public Long id;

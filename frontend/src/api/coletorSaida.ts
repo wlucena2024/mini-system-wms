@@ -1,10 +1,11 @@
 import { get, post, postIdempotente } from './client'
 import type { Checkout } from './checkout'
-import type { ProdutoEmbalagemResponse } from './types'
+import type { FluxoSaida, ProdutoEmbalagemResponse } from './types'
 
 export type EtapaSaida = 'separacao' | 'expedicao'
 
 export interface DocumentoColetorSaida {
+  fluxoSaida?: FluxoSaida | null
   id: number
   pedidoNumero: string
   cliente: string | null

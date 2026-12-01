@@ -8,7 +8,7 @@ import { podeGerenciarUsuarios } from '../api/authTypes'
 import type { PermissaoTela, SenhaTemporariaResponse, StatusArmazem, UsuarioUnidade } from '../api/authTypes'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
-import { TELAS, temPermissaoTela } from '../auth/permissoesTelas'
+import { PERMISSOES_OPERACIONAIS, temPermissaoTela } from '../auth/permissoesTelas'
 import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
 import { ErrorState } from '../components/ErrorState'
@@ -67,6 +67,19 @@ function UsuariosDaUnidade({ id }: { id?: number }) {
     if (enviando) return
     setResultado(null)
     setAcao(null)
+  }
+
+  function alterarPermissao(permissao: PermissaoTela, marcada: boolean) {
+    setTelas((atuais) => {
+      if (!marcada) {
+        return atuais.filter((tela) => tela !== permissao
+          && (permissao !== 'ESTRATEGIAS' || tela !== 'ESTRATEGIAS_EDITAR'))
+      }
+      if (permissao === 'ESTRATEGIAS_EDITAR') {
+        return [...new Set<PermissaoTela>([...atuais, 'ESTRATEGIAS', permissao])]
+      }
+      return [...atuais, permissao]
+    })
   }
 
   async function confirmar(evento?: FormEvent) {
@@ -139,7 +152,7 @@ function UsuariosDaUnidade({ id }: { id?: number }) {
                 <td data-label="Perfil">
                   {usuario.perfil === 'SUPERVISOR' ? 'Supervisor titular' : usuario.gerenciaUsuarios ? 'Supervisor delegado' : 'Operador'}
                   <span className="cell-sub">{usuario.perfil === 'SUPERVISOR' ? 'Todas as telas operacionais'
-                    : `${usuario.permissoesTelas?.length ?? 0} de ${TELAS.length} telas liberadas`}</span>
+                    : `${usuario.permissoesTelas?.length ?? 0} de ${PERMISSOES_OPERACIONAIS.length} permissões`}</span>
                 </td>
                 <td data-label="Situação">
                   <span className={`badge ${usuario.ativo ? 'badge--success' : usuario.motivoSuspensao ? 'badge--warning' : 'badge--neutral'}`}>
@@ -196,20 +209,19 @@ function UsuariosDaUnidade({ id }: { id?: number }) {
             </label>}
             {podeDelegar ? (
               <fieldset className="admin-screen-permissions">
-                <legend>Telas liberadas</legend>
+                <legend>Permissões operacionais</legend>
+                <p className="field__hint">Ao liberar Alterar estratégias, o acesso à tela Estratégias também é liberado.</p>
                 <div className="admin-screen-permissions__grid">
-                  {TELAS.map(({ permissao, nome: rotulo }) => (
+                  {PERMISSOES_OPERACIONAIS.map(({ permissao, nome: rotulo }) => (
                     <label className="admin-screen-permissions__option" key={permissao}>
-                      <input type="checkbox" checked={telas.includes(permissao)} onChange={(e) => {
-                        const marcou = e.target.checked
-                        setTelas((atuais) => marcou ? [...atuais, permissao] : atuais.filter((tela) => tela !== permissao))
-                      }} />
+                      <input type="checkbox" checked={telas.includes(permissao)}
+                        onChange={(e) => alterarPermissao(permissao, e.target.checked)} />
                       <span>{rotulo}</span>
                     </label>
                   ))}
                 </div>
               </fieldset>
-            ) : acao?.tipo === 'criar' && <p>O supervisor titular poderá liberar as telas para esta conta.</p>}
+            ) : <p>O supervisor titular define as permissões operacionais desta conta.</p>}
             {acao?.tipo === 'criar' && <p>O operador receberá uma senha temporária e precisará trocá-la no primeiro acesso.</p>}
           </form>
         ) : suspensaoAberta ? (

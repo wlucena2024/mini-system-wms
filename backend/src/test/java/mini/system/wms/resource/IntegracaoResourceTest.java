@@ -1,0 +1,191 @@
+package mini.system.wms.resource;
+
+import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+
+import io.quarkus.narayana.jta.QuarkusTransaction;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.TestProfile;
+import io.restassured.http.ContentType;
+import io.restassured.specification.RequestSpecification;
+import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+
+import mini.system.wms.entity.Armazem;
+import mini.system.wms.entity.Usuario;
+import mini.system.wms.entity.enums.PerfilUsuario;
+import mini.system.wms.entity.enums.TipoArmazem;
+import mini.system.wms.entity.enums.TipoDocumento;
+import mini.system.wms.security.JwtService;
+
+@QuarkusTest
+@TestProfile(IsolamentoArmazemResourceTest.Autenticado.class)
+@EnabledIfEnvironmentVariable(named = "WMS_TESTE_MVP_DESCARTAVEL", matches = "true")
+class IntegracaoResourceTest {
+    private static final String API = "/api/integracao/v1";
+    private static final String CONFIG = "/api/integracoes";
+    private static final List<String> TODOS = List.of(
+            "PEDIDOS", "RECEBIMENTOS", "FATURAMENTO", "ESTOQUE_LEITURA", "ESTOQUE_AJUSTE", "EXPEDICAO");
+
+    record Unidade(long id, String token) {}
+
+    @Inject EntityManager em;
+    @Inject JwtService jwt;
+
+    @Test
+    void recebeOperacoesDaLojaSemDuplicarMovimentosEIsolaOsLogs() {
+        var loja = unidade(TipoArmazem.LOJA);
+        var outra = unidade(TipoArmazem.LOJA);
+        var credencial = chave(loja, TODOS);
+        String token = credencial.getString("token");
+        String chaveId = credencial.getString("credencial.id");
+        String tokenOutra = chave(outra, List.of("PEDIDOS", "ESTOQUE_LEITURA")).getString("token");
+        String sku = produto(loja);
+        String senhaSaida = "senha-sintetica-ERP";
+
+        given().auth().oauth2(loja.token()).contentType(ContentType.JSON).body(Map.of(
+                "nome", "ERP de teste", "url", "https://example.com/webhook", "metodo", "POST",
+                "contentType", "application/json", "autenticacao", "BASIC", "usuario", "wms",
+                "segredo", senhaSaida, "eventos", List.of("PEDIDO_CRIADO", "EXPEDICAO_CONFIRMADA"), "ativo", true))
+                .post(CONFIG + "/destinos").then().statusCode(201).body("segredoConfigurado", equalTo(true))
+                .body("$", not(hasKey("segredo")));
+        given().auth().oauth2(loja.token()).get(CONFIG + "/destinos").then().statusCode(200)
+                .body("[0].url", equalTo("https://example.com/webhook")).body("[0]", not(hasKey("segredo")));
+
+        api(token, Map.of("codigoProduto", sku, "quantidade", 6, "motivo", "Inventário externo"))
+                .post(API + "/ajustes-estoque").then().statusCode(201).body("quantidadeContada", equalTo(6))
+                .body("aprovadoEm", notNullValue());
+        Map<String, Object> pedido = Map.of("tipo", "FISICO", "numeroExterno", "ERP-42", "canalOperacional", "BALCAO",
+                "itens", List.of(Map.of("codigoProduto", sku, "quantidade", 2)));
+        String idempotencia = UUID.randomUUID().toString();
+        int pedidoId = api(token, pedido, idempotencia).post(API + "/pedidos").then().statusCode(201)
+                .body("status", equalTo("BAIXADO")).extract().path("id");
+        api(token, pedido, idempotencia).post(API + "/pedidos").then().statusCode(201).body("id", equalTo(pedidoId));
+        api(token, Map.of("tipo", "FISICO"), idempotencia).post(API + "/pedidos").then().statusCode(409);
+        api(token, Map.of()).post(API + "/pedidos/{id}/confirmar", pedidoId).then().statusCode(200)
+                .body("confirmadoIntegracaoEm", notNullValue());
+        given().auth().oauth2(tokenOutra).get(API + "/pedidos/{id}", pedidoId).then().statusCode(404);
+        given().auth().oauth2(loja.token()).get(API + "/pedidos/{id}", pedidoId).then().statusCode(401);
+        given().auth().oauth2(token).get("/api/pedidos/{id}", pedidoId).then().statusCode(401);
+        given().auth().oauth2(tokenOutra).get(API + "/movimentacoes").then().statusCode(200).body("size()", equalTo(0));
+        api(tokenOutra, Map.of()).post(API + "/ajustes-estoque").then().statusCode(403);
+
+        int recebimento = api(token, Map.of("fornecedor", "Fornecedor QA", "notaFiscal", "0001",
+                "itens", List.of(Map.of("codigoProduto", sku, "quantidade", 2, "custoUnitario", 12.50))))
+                .post(API + "/recebimentos").then().statusCode(201).body("status", equalTo("RASCUNHO")).extract().path("id");
+        api(token, Map.of()).post(API + "/recebimentos/{id}/confirmar", recebimento).then().statusCode(200)
+                .body("status", equalTo("CONFIRMADO"));
+        int expedicao = api(token, Map.of("pedidoId", pedidoId)).post(API + "/expedicoes")
+                .then().statusCode(201).extract().path("id");
+        given().auth().oauth2(token).get(API + "/pedidos/{id}/expedicao", pedidoId)
+                .then().statusCode(200).body("id", equalTo(expedicao));
+        api(token, Map.of()).post(API + "/expedicoes/{id}/confirmar", expedicao)
+                .then().statusCode(200).body("status", equalTo("EXPEDIDO"));
+        given().auth().oauth2(token).queryParam("codigoProduto", sku).get(API + "/estoque")
+                .then().statusCode(200).body("[0].saldoFisico", equalTo(6));
+        given().auth().oauth2(token).get(API + "/inventarios").then().statusCode(200)
+                .body("[0].quantidadeContada", equalTo(6));
+
+        api(token, Map.of("token", "segredo-enviado-no-payload")).post(API + "/pedidos").then().statusCode(422);
+        int log = given().auth().oauth2(loja.token()).queryParam("direcao", "ENTRADA").get(CONFIG + "/logs")
+                .then().statusCode(200).body("[0].status", equalTo(422)).extract().path("[0].id");
+        given().auth().oauth2(loja.token()).get(CONFIG + "/logs/{id}", log).then().statusCode(200)
+                .body("payload", allOf(containsString("[oculto]"), not(containsString("segredo-enviado-no-payload"))))
+                .body("resposta", containsString("422"));
+        given().auth().oauth2(outra.token()).get(CONFIG + "/logs/{id}", log).then().statusCode(404);
+        assertEquals(2L, entregas(loja.id()));
+        assertEquals(0L, entregas(outra.id()));
+
+        given().auth().oauth2(loja.token()).post(CONFIG + "/credenciais/{id}/revogar", chaveId).then().statusCode(204);
+        given().auth().oauth2(token).get(API + "/estoque").then().statusCode(401);
+    }
+
+    @Test
+    void registraFaturamentoNoArmazemESegueAsConferenciasObrigatorias() {
+        var armazem = unidade(TipoArmazem.ARMAZEM);
+        String token = chave(armazem, TODOS).getString("token");
+        String sku = produto(armazem);
+        api(token, Map.of("codigoProduto", sku, "quantidade", 8, "motivo", "Contagem QA"))
+                .post(API + "/ajustes-estoque").then().statusCode(201);
+        var itens = List.of(Map.of("codigoProduto", sku, "quantidade", 1, "custoUnitario", 10));
+        int recebimento = api(token, Map.of("fornecedor", "Fornecedor QA", "notaFiscal", "0002", "itens", itens))
+                .post(API + "/recebimentos").then().statusCode(201).body("conferenciaObrigatoria", equalTo(true)).extract().path("id");
+        api(token, Map.of()).post(API + "/recebimentos/{id}/confirmar", recebimento).then().statusCode(409);
+        int pedido = api(token, Map.of("tipo", "VIRTUAL", "itens", itens))
+                .post(API + "/pedidos").then().statusCode(201).body("status", equalTo("RESERVADO")).extract().path("id");
+        int expedicao = api(token, Map.of("pedidoId", pedido)).post(API + "/expedicoes")
+                .then().statusCode(201).extract().path("id");
+        String chave = "35260112345678000155550010000000111000000110";
+        var nota = Map.of("numero", "11", "serie", "1", "chaveAcesso", chave);
+        api(token, nota).post(API + "/expedicoes/{id}/faturamento", expedicao)
+                .then().statusCode(200).body("faturamento.chaveAcesso", equalTo(chave));
+        given().auth().oauth2(armazem.token()).get("/api/expedicoes/{id}", expedicao).then().statusCode(200)
+                .body("faturamento.numero", equalTo("11"));
+        api(token, Map.of()).post(API + "/expedicoes/{id}/confirmar", expedicao).then().statusCode(409);
+    }
+
+    private Unidade unidade(TipoArmazem tipo) {
+        return QuarkusTransaction.requiringNew().call(() -> {
+            var unidade = new Armazem();
+            unidade.tipo = tipo;
+            unidade.tipoDocumento = TipoDocumento.CPF;
+            unidade.documento = "%011d".formatted(ThreadLocalRandom.current().nextLong(100_000_000_000L));
+            unidade.nome = "Integrações QA";
+            unidade.cep = "00000000";
+            unidade.logradouro = unidade.bairro = unidade.cidade = "QA";
+            unidade.numero = "1";
+            unidade.uf = "SP";
+            unidade.criadoEm = LocalDateTime.now();
+            em.persist(unidade);
+            var supervisor = new Usuario();
+            supervisor.armazem = unidade;
+            supervisor.nome = "Supervisor QA";
+            supervisor.login = "qa-integracao-" + UUID.randomUUID();
+            supervisor.perfil = PerfilUsuario.SUPERVISOR;
+            supervisor.senhaHash = "fixture-descartavel";
+            supervisor.criadoEm = LocalDateTime.now();
+            em.persist(supervisor);
+            return new Unidade(unidade.id, jwt.emitir(supervisor).token());
+        });
+    }
+
+    private static io.restassured.path.json.JsonPath chave(Unidade unidade, List<String> escopos) {
+        return given().auth().oauth2(unidade.token()).contentType(ContentType.JSON)
+                .body(Map.of("nome", "ERP QA", "escopos", escopos)).post(CONFIG + "/credenciais").then().statusCode(201)
+                .extract().jsonPath();
+    }
+
+    private static String produto(Unidade unidade) {
+        int medida = given().auth().oauth2(unidade.token()).contentType(ContentType.JSON)
+                .body(Map.of("sigla", "UN", "descricao", "Unidade"))
+                .post("/api/unidades").then().statusCode(201).extract().path("id");
+        return given().auth().oauth2(unidade.token()).contentType(ContentType.JSON)
+                .body(Map.of("codigo", "PROD-QA", "nome", "Produto QA", "unidadeMedidaId", medida))
+                .post("/api/produtos").then().statusCode(201).extract().path("codigo");
+    }
+
+    private static RequestSpecification api(String token, Map<String, ?> dados) {
+        return api(token, dados, UUID.randomUUID().toString());
+    }
+
+    private static RequestSpecification api(String token, Map<String, ?> dados, String chave) {
+        return given().auth().oauth2(token).contentType(ContentType.JSON).header("Idempotency-Key", chave).body(dados);
+    }
+
+    private long entregas(long unidade) {
+        return QuarkusTransaction.requiringNew().call(() -> {
+            em.createNativeQuery("select public.wms_definir_unidade(?1)").setParameter(1, unidade).getSingleResult();
+            return ((Number) em.createNativeQuery("select count(*) from public.integracao_entrega where estado = 'PENDENTE'")
+                    .getSingleResult()).longValue();
+        });
+    }
+}

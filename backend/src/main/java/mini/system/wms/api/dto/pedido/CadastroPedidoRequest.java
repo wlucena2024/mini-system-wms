@@ -18,7 +18,13 @@ public record CadastroPedidoRequest(
         String cliente,
         String plataforma,
         String numeroExterno,
-        @NotEmpty @Valid List<ItemRequest> itens) {
+        @NotEmpty @Valid List<ItemRequest> itens,
+        mini.system.wms.entity.enums.CanalPedido canalOperacional) {
+
+    public CadastroPedidoRequest(TipoPedido tipo, String cliente, String plataforma, String numeroExterno,
+            List<ItemRequest> itens) {
+        this(tipo, cliente, plataforma, numeroExterno, itens, null);
+    }
 
     /**
      * Item do pedido: produto e quantidade.

@@ -3,11 +3,13 @@ import {
   BellRing,
   Boxes,
   ChevronDown,
+  ClipboardList,
   LayoutDashboard,
   LogOut,
   Package,
   PanelLeftClose,
   PanelLeftOpen,
+  Plug,
   PackageCheck,
   Ruler,
   ScanBarcode,
@@ -24,7 +26,7 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { podeGerenciarUsuarios } from '../api/authTypes'
 import { useAuth } from '../auth/AuthContext'
-import { podeAcessarRota, ROTA_COLETOR_RECEBIMENTO, ROTAS_COLETORES_SAIDA, temPermissaoTela } from '../auth/permissoesTelas'
+import { podeAcessarRota, ROTA_COLETOR_RECEBIMENTO, ROTA_INTEGRACOES, ROTAS_COLETORES_SAIDA, temPermissaoTela } from '../auth/permissoesTelas'
 import { useAlertas } from '../hooks/useAlertas'
 import { useStatusColetor } from '../hooks/useRecebimentos'
 import { useStatusColetoresSaida } from '../hooks/useExpedicoes'
@@ -68,6 +70,10 @@ const GRUPOS: { id: string; label: string; icon: LucideIcon; secoes: { titulo?: 
   ] }] },
   { id: 'configuracoes', label: 'Configurações', icon: Settings, secoes: [
     { titulo: 'Setup técnico', items: [{ to: '/estrategias', label: 'Estratégias', icon: SlidersHorizontal }] },
+    { titulo: 'Integrações', items: [
+      { to: ROTA_INTEGRACOES, label: 'Configurações de integração', icon: Plug, end: true },
+      { to: ROTA_INTEGRACOES + '/logs', label: 'Logs de integração', icon: ClipboardList },
+    ] },
     { titulo: 'Segurança', items: [{ to: '/configuracoes/usuarios', label: 'Usuários', icon: Users }] },
   ] },
 ]

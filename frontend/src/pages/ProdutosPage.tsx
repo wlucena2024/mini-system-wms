@@ -592,6 +592,9 @@ export function ProdutosPage() {
                   id="produto-estoque-minimo-error"
                   message={fieldErrors.estoqueMinimo}
               />
+              <p className="field__hint">{form.estoqueMinimo === ''
+                ? 'Ao salvar em branco, será aplicado o mínimo padrão da unidade.'
+                : 'Mínimo informado para este produto: ' + form.estoqueMinimo}</p>
             </div>
 
             <div className="field">

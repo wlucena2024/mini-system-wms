@@ -43,4 +43,16 @@ public class Expedicao {
 
     @Column
     public String observacao;
+
+    @Column(name = "nfe_numero", length = 9)
+    public String nfeNumero;
+
+    @Column(name = "nfe_serie", length = 3)
+    public String nfeSerie;
+
+    @Column(name = "nfe_chave", length = 44)
+    public String nfeChave;
+
+    @Column(name = "faturado_em")
+    public java.time.Instant faturadoEm;
 }

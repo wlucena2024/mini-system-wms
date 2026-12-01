@@ -53,7 +53,7 @@ public class ColetorSaidaResource {
     @Path("/status")
     public Status status() {
         boolean disponivel = checkout.disponivel();
-        return new Status(disponivel || estrategias.coletoresSaidaAtivos(), estrategias.checkoutAtivo(), disponivel);
+        return new Status(disponivel || estrategias.coletoresSaidaDisponiveis(), estrategias.checkoutAtivo(), disponivel);
     }
 
     @GET
@@ -95,7 +95,7 @@ public class ColetorSaidaResource {
     }
 
     private EtapaSaida etapaAtiva(String etapa) {
-        if (!estrategias.coletoresSaidaAtivos() && !checkout.disponivel()) {
+        if (!estrategias.coletoresSaidaDisponiveis() && !checkout.disponivel()) {
             throw new AcessoNegadoException("Ative os coletores de saída nas estratégias da unidade.");
         }
         return switch (etapa) {

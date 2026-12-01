@@ -37,12 +37,15 @@ public class CheckoutService {
 
     public boolean disponivel() {
         return estrategias.checkoutAtivo() || !em.createQuery("""
-                select v.id from VolumeCheckout v where v.pedido.status in :status
+                select p.id from Pedido p where p.status in :status
+                    and (p.fluxoSaida = 'CHECKOUT_VOLUMES'
+                        or exists (select v.id from VolumeCheckout v where v.pedido = p))
                 """, Long.class).setParameter("status", ABERTOS).setMaxResults(1).getResultList().isEmpty();
     }
 
     public boolean obrigatorio(Pedido pedido) {
-        return estrategias.checkoutAtivo() || pedido.checkoutEm != null || !em.createQuery("""
+        return estrategias.fluxoSaidaDoPedido(pedido) == mini.system.wms.entity.enums.FluxoSaida.CHECKOUT_VOLUMES
+                || pedido.checkoutEm != null || !em.createQuery("""
                 select v.id from VolumeCheckout v where v.pedido.id = :id
                 """, Long.class).setParameter("id", pedido.id).setMaxResults(1).getResultList().isEmpty();
     }
@@ -50,7 +53,8 @@ public class CheckoutService {
     public List<Documento> listar() {
         return em.createQuery("""
                 select p from Pedido p where p.separadoEm is not null and p.status in :status
-                    and (:ativo = true or exists (select v.id from VolumeCheckout v where v.pedido = p))
+                    and (p.fluxoSaida = 'CHECKOUT_VOLUMES' or (p.fluxoSaida is null and :ativo = true)
+                        or exists (select v.id from VolumeCheckout v where v.pedido = p))
                 order by p.id desc
                 """, Pedido.class).setParameter("status", ABERTOS)
                 .setParameter("ativo", estrategias.checkoutAtivo()).getResultList().stream()

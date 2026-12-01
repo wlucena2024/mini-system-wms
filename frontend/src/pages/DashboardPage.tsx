@@ -10,6 +10,7 @@ import { Spinner } from '../components/Spinner'
 import { ValorBarChart } from '../components/ValorBarChart'
 import { useDashboard } from '../hooks/useDashboard'
 import { usePeriodoDashboard } from '../hooks/useConsultasOperacionais'
+import { useAuth } from '../auth/AuthContext'
 import { formatarMoeda } from '../utils/moeda'
 import {
   descreverJanela,
@@ -20,7 +21,10 @@ import {
 
 export function DashboardPage() {
   const estrategiaQuery = usePeriodoDashboard()
-  const diasSemana = normalizarDias(estrategiaQuery.data?.diasSemanaDashboard)
+  const { usuario } = useAuth()
+  const chavePreferencia = 'pontewms:janela-dashboard:' + usuario?.armazemId + ':' + usuario?.id
+  const [preferencia, setPreferencia] = useState(() => localStorage.getItem(chavePreferencia) ?? '')
+  const diasSemana = normalizarDias(preferencia ? Number(preferencia) : estrategiaQuery.data?.diasSemanaDashboard)
   const semanaPadrao = periodoDaSemana(diasSemana)
 
   const [inicio, setInicio] = useState('')
@@ -66,6 +70,16 @@ export function DashboardPage() {
     setFim(semanaPadrao.fim)
   }
 
+  function alterarPreferencia(valor: string) {
+    setPreferencia(valor)
+    editadoManualmente.current = false
+    if (valor) localStorage.setItem(chavePreferencia, valor)
+    else localStorage.removeItem(chavePreferencia)
+    const periodo = periodoDaSemana(normalizarDias(valor ? Number(valor) : estrategiaQuery.data?.diasSemanaDashboard))
+    setInicio(periodo.inicio)
+    setFim(periodo.fim)
+  }
+
   return (
       <section className="page">
         <PageHeader title="Dashboard" icon={LayoutDashboard} description="Pedidos e movimentação financeira no período selecionado." highlight />
@@ -75,6 +89,16 @@ export function DashboardPage() {
           <h2 className="panel__title"><CalendarRange size={18} aria-hidden="true" /> Período</h2>
 
           <div className="filters">
+            <label className="field">
+              <span className="field__label">Minha janela padrão</span>
+              <select className="field__input" value={preferencia}
+                onChange={(evento) => alterarPreferencia(evento.target.value)}>
+                <option value="">Padrão da unidade</option>
+                {[1, 2, 3, 4, 5, 6, 7].map((dias) => (
+                  <option key={dias} value={dias}>{descreverJanela(dias)}</option>
+                ))}
+              </select>
+            </label>
             <div className="field">
               <label className="field__label" htmlFor="dash-inicio">
                 Início
@@ -118,7 +142,7 @@ export function DashboardPage() {
           />
 
           <p className="window-hint">
-            Janela da estratégia: {descreverJanela(diasSemana)} ({diasSemana}{' '}
+            Janela padrão {descreverJanela(diasSemana)} ({diasSemana}{' '}
             {diasSemana === 1 ? 'dia' : 'dias'}) — nesta semana, de{' '}
             {formatarDataIso(semanaPadrao.inicio)} a {formatarDataIso(semanaPadrao.fim)}.
           </p>

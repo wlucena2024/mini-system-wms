@@ -1,6 +1,6 @@
 import { get, post, put } from './client'
 import type { LoginRequest } from './authTypes'
-import type { CadastroExpedicaoRequest, EdicaoExpedicaoRequest, ExpedicaoResponse } from './types'
+import type { CadastroExpedicaoRequest, EdicaoExpedicaoRequest, ExpedicaoResponse, FaturamentoRequest } from './types'
 
 const BASE = '/expedicoes'
 
@@ -20,6 +20,10 @@ export function criarExpedicao(
 
 export function expedir(id: number): Promise<ExpedicaoResponse> {
   return post<ExpedicaoResponse>(`${BASE}/${id}/expedir`)
+}
+
+export function faturarExpedicao(id: number, nota: FaturamentoRequest) {
+  return post<ExpedicaoResponse>(BASE + '/' + id + '/faturamento', nota)
 }
 
 export function cancelarExpedicao(id: number): Promise<ExpedicaoResponse> {

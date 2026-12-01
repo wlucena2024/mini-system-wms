@@ -351,12 +351,12 @@ export function RecebimentosPage() {
                         )}
                         {recebimento.status === 'RASCUNHO' && usuario?.perfil === 'SUPERVISOR' && (
                           <Button type="button" variant="secondary" onClick={() => setDivergencia(recebimento)}>
-                            Divergência
+                            Exceção ou divergência
                           </Button>
                         )}
                         {recebimento.status === 'RASCUNHO' && (
                             <>
-                              {coletorAtivo && recebimento.notaFiscal && (
+                              {coletorAtivo && recebimento.notaFiscal && recebimento.conferenciaObrigatoria !== false && (
                                 <Button variant="secondary" size="sm" iconLeft={<ScanBarcode size={16} aria-hidden="true" />}
                                     onClick={() => navigate(ROTA_COLETOR_RECEBIMENTO + '?nota=' + recebimento.id)}>
                                   Conferir
@@ -366,15 +366,12 @@ export function RecebimentosPage() {
                                   onClick={() => openEdit(recebimento)}>
                                 Editar
                               </Button>
-                              <Button
-                                  variant="secondary"
-                                  size="sm"
-                                  onClick={() =>
-                                      setPending({ kind: 'confirmar', recebimento })
-                                  }
-                              >
-                                Confirmar
-                              </Button>
+                              {recebimento.conferenciaObrigatoria !== true && (
+                                <Button variant="secondary" size="sm"
+                                  onClick={() => setPending({ kind: 'confirmar', recebimento })}>
+                                  Confirmar
+                                </Button>
+                              )}
                               <Button
                                   variant="danger"
                                   size="sm"

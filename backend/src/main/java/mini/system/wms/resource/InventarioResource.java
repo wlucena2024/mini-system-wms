@@ -20,6 +20,8 @@ import mini.system.wms.entity.enums.PerfilUsuario;
 import mini.system.wms.exception.AcessoNegadoException;
 import mini.system.wms.exception.ConflictException;
 import mini.system.wms.exception.EntityNotFoundException;
+import mini.system.wms.integracao.IntegracaoEventos;
+import mini.system.wms.integracao.IntegracaoTipos.Evento;
 import mini.system.wms.security.ArmazemAutenticado;
 import mini.system.wms.security.OperacaoArmazem;
 import mini.system.wms.service.MovimentacaoEstoqueService;
@@ -47,11 +49,14 @@ public class InventarioResource {
     private final EntityManager em;
     private final MovimentacaoEstoqueService estoque;
     private final ArmazemAutenticado autenticado;
+    private final IntegracaoEventos integracoes;
 
-    public InventarioResource(EntityManager em, MovimentacaoEstoqueService estoque, ArmazemAutenticado autenticado) {
+    public InventarioResource(EntityManager em, MovimentacaoEstoqueService estoque, ArmazemAutenticado autenticado,
+            IntegracaoEventos integracoes) {
         this.em = em;
         this.estoque = estoque;
         this.autenticado = autenticado;
+        this.integracoes = integracoes;
     }
 
     @GET
@@ -80,14 +85,19 @@ public class InventarioResource {
         contagem.contadoPor = usuario.login;
         contagem.contadoEm = LocalDateTime.now();
         em.persist(contagem);
-        return Registro.de(contagem);
+        Registro registro = Registro.de(contagem);
+        integracoes.emitir(Evento.INVENTARIO_CONTADO, registro);
+        return registro;
     }
 
     @POST
     @Path("/{id}/aprovar")
     @Consumes(MediaType.WILDCARD)
     public Registro aprovar(@PathParam("id") Long id) {
-        String login = supervisor();
+        return aprovarComo(id, supervisor());
+    }
+
+    Registro aprovarComo(Long id, String login) {
         Inventario contagem = bloquear(id);
         if (contagem.aprovadoEm != null) return Registro.de(contagem);
         if (contagem.canceladoEm != null) throw new ConflictException("A contagem foi cancelada.");
@@ -114,7 +124,9 @@ public class InventarioResource {
         }
         contagem.aprovadoPor = login;
         contagem.aprovadoEm = LocalDateTime.now();
-        return Registro.de(contagem);
+        Registro registro = Registro.de(contagem);
+        integracoes.emitir(Evento.ESTOQUE_AJUSTADO, registro);
+        return registro;
     }
 
     @POST

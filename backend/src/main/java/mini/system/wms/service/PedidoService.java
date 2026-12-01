@@ -9,12 +9,14 @@ import java.util.List;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 
 import mini.system.wms.api.dto.pedido.CadastroPedidoRequest;
 import mini.system.wms.api.dto.pedido.ImportarCsvResult;
 import mini.system.wms.api.dto.pedido.ImportarCsvResult.ErroLinha;
+import mini.system.wms.api.dto.pedido.PedidoResponse;
 import mini.system.wms.api.dto.pedido.RelatorioPedidoResponse;
 import mini.system.wms.entity.EstrategiaPedido;
 import mini.system.wms.entity.Pedido;
@@ -28,6 +30,8 @@ import mini.system.wms.exception.BusinessException;
 import mini.system.wms.exception.ConflictException;
 import mini.system.wms.exception.CsvImportException;
 import mini.system.wms.exception.EntityNotFoundException;
+import mini.system.wms.integracao.IntegracaoEventos;
+import mini.system.wms.integracao.IntegracaoTipos.Evento;
 import mini.system.wms.repository.PedidoRepository;
 import mini.system.wms.repository.PedidoRepository.TipoBalanco;
 import mini.system.wms.repository.ProdutoRepository;
@@ -51,6 +55,7 @@ public class PedidoService {
     private final MovimentacaoEstoqueService movimentacaoService;
     private final EstrategiaService estrategiaService;
     private final PedidoNumeroGenerator numeroGenerator;
+    @Inject IntegracaoEventos integracoes;
 
     public PedidoService(PedidoRepository repository,
                          ProdutoRepository produtoRepository,
@@ -120,7 +125,9 @@ public class PedidoService {
         entity.plataforma = tipo == TipoPedido.VIRTUAL ? request.plataforma() : null;
         entity.numeroExterno = tipo == TipoPedido.VIRTUAL ? request.numeroExterno() : null;
         entity.data = LocalDate.now();
-        entity.modoBaixa = estrategia.modoBaixa;
+        entity.canalOperacional = request.canalOperacional();
+        entity.modoBaixa = estrategiaService.modoBaixa(estrategia.modoBaixa, request.canalOperacional());
+        entity.fluxoSaida = estrategiaService.fluxoSaida(request.canalOperacional());
         // Define o status ANTES do persist: a coluna status é NOT NULL, e o
         // persist dispara o INSERT imediatamente. O status definitivo (RESERVADO
         // ou BAIXADO) depende do modo de baixa e é confirmado logo abaixo.
@@ -157,7 +164,20 @@ public class PedidoService {
             }
             entity.status = StatusPedido.BAIXADO;
         }
+        integracoes.emitir(Evento.PEDIDO_CRIADO, PedidoResponse.from(entity));
         return entity;
+    }
+
+    @Transactional
+    public Pedido confirmarIntegracao(Long id) {
+        Pedido pedido = repository.findById(id, LockModeType.PESSIMISTIC_WRITE);
+        if (pedido == null) throw new EntityNotFoundException("Pedido não encontrado: " + id);
+        if (pedido.status == StatusPedido.CANCELADO) throw new ConflictException("O pedido está cancelado.");
+        if (pedido.confirmadoIntegracaoEm == null) {
+            pedido.confirmadoIntegracaoEm = java.time.Instant.now();
+            integracoes.emitir(Evento.PEDIDO_CONFIRMADO, PedidoResponse.from(pedido));
+        }
+        return pedido;
     }
 
     /**
@@ -175,6 +195,12 @@ public class PedidoService {
      */
     @Transactional
     public ImportarCsvResult importarCsv(String csvBody, TipoPedido tipo, String cliente, String plataforma) {
+        return importarCsv(csvBody, tipo, cliente, plataforma, null);
+    }
+
+    @Transactional
+    public ImportarCsvResult importarCsv(String csvBody, TipoPedido tipo, String cliente, String plataforma,
+            mini.system.wms.entity.enums.CanalPedido canal) {
         if (tipo == null) {
             throw new BusinessException("O tipo do pedido é obrigatório (FISICO ou VIRTUAL).");
         }
@@ -236,7 +262,7 @@ public class PedidoService {
 
         String plataformaEfetiva = tipo == TipoPedido.VIRTUAL ? plataforma : null;
         CadastroPedidoRequest request = new CadastroPedidoRequest(
-                tipo, cliente, plataformaEfetiva, null, itens);
+                tipo, cliente, plataformaEfetiva, null, itens, canal);
         Pedido pedido = criar(request);
         return new ImportarCsvResult(true, pedido.id, pedido.numero, itens.size(), List.of());
     }

@@ -1,15 +1,15 @@
-import { PageHeader } from '../components/PageHeader'
-import { SlidersHorizontal } from 'lucide-react'
+import { ArrowDownToLine, ArrowRight, Boxes, ChevronDown, ClipboardList, History, LockKeyhole, Save, ScanBarcode, SlidersHorizontal, Truck, Warehouse } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query'
-import { ApiError } from '../api/client'
+import { useQuery } from '@tanstack/react-query'
+import { temPermissaoTela } from '../auth/permissoesTelas'
+import { ApiError, get } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import type {
   EstrategiaEstoqueDto,
-  EstrategiaExpedicaoDto,
   EstrategiaPedidoDto,
-  EstrategiaRecebimentoDto,
   ModoBaixa,
   Violation,
 } from '../api/types'
@@ -28,7 +28,27 @@ import {
   useSalvarEstrategiaRecebimento,
 } from '../hooks/useEstrategias'
 import { useToast } from '../hooks/useToast'
-import { descreverJanela, normalizarDias } from '../utils/semana'
+import './EstrategiasPage.css'
+
+const SECOES = {
+  estoque: { title: 'Estoque', icon: Boxes, description: 'Limites e alertas de estoque baixo.' },
+  pedidos: { title: 'Pedidos', icon: ClipboardList, description: 'Movimentação do estoque e numeração das séries.' },
+  recebimento: { title: 'Recebimento', icon: ArrowDownToLine, description: 'Conferência de mercadorias na entrada.' },
+  expedicao: { title: 'Expedição', icon: Truck, description: 'Etapas de saída dos pedidos.' },
+  historico: { title: 'Histórico', icon: History, description: 'Alterações registradas para esta unidade.' },
+} satisfies Record<string, { title: string; icon: LucideIcon; description: string }>
+
+type Secao = keyof typeof SECOES
+
+function TituloSecao({ secao }: { secao: Secao }) {
+  const { title, description, icon: Icon } = SECOES[secao]
+  return (
+    <header className="estrategias-card__header">
+      <span className="estrategias-icon"><Icon size={20} aria-hidden="true" /></span>
+      <div><h2>{title}</h2><p>{description}</p></div>
+    </header>
+  )
+}
 
 function violationsToMap(violations: Violation[]): Record<string, string> {
   const map: Record<string, string> = {}
@@ -46,37 +66,34 @@ function violationsToMap(violations: Violation[]): Record<string, string> {
  * proprio estado/validacao via os hooks de query/mutation passados.
  */
 function AreaCard<T>(props: {
-  title: string
+  secao: Exclude<Secao, 'historico'>
   query: UseQueryResult<T>
   formId: string
   saving: boolean
+  fixa?: boolean
   onSubmit: (event: FormEvent) => void
   children: ReactNode
 }) {
-  const { title, query, formId, saving, onSubmit, children } = props
+  const { secao, query, formId, saving, fixa, onSubmit, children } = props
+  const { usuario } = useAuth()
+  const podeEditar = temPermissaoTela(usuario, 'ESTRATEGIAS_EDITAR')
   return (
-      <section className="panel" aria-label={title}>
-        <h2 className="panel__title">{title}</h2>
-
-        {query.isLoading && <Spinner label="Carregando estrategia..." />}
-
-        {query.isError && (
-            <ErrorState
-                message="Nao foi possivel carregar a estrategia."
-                onRetry={() => query.refetch()}
-            />
-        )}
-
-        {query.isSuccess && (
-            <form id={formId} className="form" onSubmit={onSubmit} noValidate>
-              {children}
-              <div className="page__actions">
-                <Button type="submit" variant="primary" loading={saving}>
-                  {saving ? 'Salvando...' : 'Salvar'}
+      <section className="estrategias-card" aria-label={SECOES[secao].title}>
+        <TituloSecao secao={secao} />
+        <div className="estrategias-card__body">
+          {query.isLoading && <Spinner label="Carregando estratégia..." />}
+          {query.isError && <ErrorState message="Não foi possível carregar a estratégia." onRetry={() => query.refetch()} />}
+          {query.isSuccess && (fixa ? <div className="form">{children}</div> : (
+            <form id={formId} className="estrategias-form" onSubmit={onSubmit} noValidate>
+              <fieldset className="estrategias-campos" disabled={!podeEditar || saving}>{children}</fieldset>
+              {podeEditar && <div className="estrategias-card__actions">
+                <Button type="submit" variant="primary" loading={saving} iconLeft={<Save size={16} aria-hidden="true" />}>
+                  {saving ? 'Salvando…' : 'Salvar alterações'}
                 </Button>
-              </div>
+              </div>}
             </form>
-        )}
+          ))}
+        </div>
       </section>
   )
 }
@@ -91,7 +108,7 @@ function useSalvarArea<T>(
     setFieldErrors({})
     try {
       await mutation.mutateAsync(body)
-      showToast('Estrategia salva.', 'success')
+      showToast('Estratégia salva.', 'success')
       return true
     } catch (err) {
       if (err instanceof ApiError) {
@@ -102,7 +119,7 @@ function useSalvarArea<T>(
         showToast(err.message, 'error')
         return false
       }
-      showToast('Nao foi possivel salvar a estrategia.', 'error')
+      showToast('Não foi possível salvar a estratégia.', 'error')
       return false
     }
   }
@@ -145,7 +162,7 @@ function EstoqueArea() {
 
   return (
       <AreaCard
-          title="Estoque"
+          secao="estoque"
           query={query}
           formId="estrategia-estoque-form"
           saving={mutation.isPending}
@@ -153,7 +170,7 @@ function EstoqueArea() {
       >
         <div className="field">
           <label className="field__label" htmlFor="estoque-minimo-padrao">
-            Estoque minimo padrao *
+            Estoque mínimo padrão
           </label>
           <input
               id="estoque-minimo-padrao"
@@ -163,7 +180,7 @@ function EstoqueArea() {
               value={estoqueMinimoPadrao}
               aria-invalid={Boolean(fieldErrors.estoqueMinimoPadrao)}
               aria-describedby={
-                fieldErrors.estoqueMinimoPadrao ? 'estoque-minimo-padrao-error' : undefined
+                fieldErrors.estoqueMinimoPadrao ? 'estoque-minimo-ajuda estoque-minimo-padrao-error' : 'estoque-minimo-ajuda'
               }
               onChange={(e) => setEstoqueMinimoPadrao(e.target.value)}
           />
@@ -171,19 +188,20 @@ function EstoqueArea() {
               id="estoque-minimo-padrao-error"
               message={fieldErrors.estoqueMinimoPadrao}
           />
+          <p className="field__hint" id="estoque-minimo-ajuda">Usado quando o produto é salvo com o campo de mínimo em branco.</p>
         </div>
 
-        <div className="field field--checkbox">
+        <label className="estrategias-switch">
+          <span><strong>Alertas de estoque baixo</strong><small>Avisa quando o saldo disponível atinge o mínimo do produto ou fica abaixo dele.</small></span>
           <input
-              id="alerta-baixo-estoque"
               type="checkbox"
+              role="switch"
+              aria-label="Alertas de estoque baixo"
               checked={alertaBaixoEstoqueAtivo}
               onChange={(e) => setAlertaBaixoEstoqueAtivo(e.target.checked)}
           />
-          <label className="field__label" htmlFor="alerta-baixo-estoque">
-            Alerta de baixo estoque ativo
-          </label>
-        </div>
+          <span className="estrategias-switch__track" aria-hidden="true" />
+        </label>
         <FieldError message={fieldErrors.alertaBaixoEstoqueAtivo} />
       </AreaCard>
   )
@@ -198,6 +216,8 @@ const MODO_BAIXA_OPTIONS: { value: ModoBaixa; label: string }[] = [
 ]
 
 function PedidoArea() {
+  const { usuario } = useAuth()
+  const armazem = usuario?.armazemTipo === 'ARMAZEM'
   const query = useEstrategiaPedido()
   const mutation = useSalvarEstrategiaPedido()
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
@@ -209,8 +229,6 @@ function PedidoArea() {
   const [numeroInicialFisico, setNumeroInicialFisico] = useState('')
   const [numeroInicialVirtual, setNumeroInicialVirtual] = useState('')
   const [incremento, setIncremento] = useState('')
-  const [numeracaoAutomaticaAtiva, setNumeracaoAutomaticaAtiva] = useState(true)
-  const [diasSemanaDashboard, setDiasSemanaDashboard] = useState('7')
 
   useEffect(() => {
     if (query.data) {
@@ -220,8 +238,6 @@ function PedidoArea() {
       setNumeroInicialFisico(String(query.data.numeroInicialFisico))
       setNumeroInicialVirtual(String(query.data.numeroInicialVirtual))
       setIncremento(String(query.data.incremento))
-      setNumeracaoAutomaticaAtiva(query.data.numeracaoAutomaticaAtiva)
-      setDiasSemanaDashboard(String(query.data.diasSemanaDashboard ?? 7))
     }
   }, [query.data])
 
@@ -232,7 +248,6 @@ function PedidoArea() {
     const inicialFisico = Number(numeroInicialFisico)
     const inicialVirtual = Number(numeroInicialVirtual)
     const incr = Number(incremento)
-    const dias = Number(diasSemanaDashboard)
 
     if (numeroInicialFisico.trim() === '' || Number.isNaN(inicialFisico) || inicialFisico <= 0) {
       errors.numeroInicialFisico = 'Informe um valor maior que zero.'
@@ -243,41 +258,34 @@ function PedidoArea() {
     if (incremento.trim() === '' || Number.isNaN(incr) || incr <= 0) {
       errors.incremento = 'Informe um valor maior que zero.'
     }
-    if (
-        diasSemanaDashboard.trim() === '' ||
-        !Number.isInteger(dias) ||
-        dias < 1 ||
-        dias > 7
-    ) {
-      errors.diasSemanaDashboard = 'Informe um número inteiro entre 1 e 7.'
-    }
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors)
       return
     }
 
     const body: EstrategiaPedidoDto = {
-      modoBaixa,
+      modoBaixa: armazem ? 'RESERVA' : modoBaixa,
       prefixoFisico: prefixoFisico.trim(),
       prefixoVirtual: prefixoVirtual.trim(),
       numeroInicialFisico: inicialFisico,
       numeroInicialVirtual: inicialVirtual,
       incremento: incr,
-      numeracaoAutomaticaAtiva,
-      diasSemanaDashboard: dias,
+      numeracaoAutomaticaAtiva: true,
     }
     await salvar(body)
   }
 
   return (
       <AreaCard
-          title="Pedido"
+          secao="pedidos"
           query={query}
           formId="estrategia-pedido-form"
           saving={mutation.isPending}
           onSubmit={handleSubmit}
       >
-        <div className="field">
+        {armazem ? (
+          <RegraFixa title="Reserva obrigatória" description="O estoque fica reservado até a expedição." />
+        ) : <div className="field">
           <label className="field__label" htmlFor="pedido-modo-baixa">
             Modo de baixa
           </label>
@@ -296,11 +304,13 @@ function PedidoArea() {
             ))}
           </select>
           <FieldError id="pedido-modo-baixa-error" message={fieldErrors.modoBaixa} />
-        </div>
+        </div>}
 
+        <div className="estrategias-series">
+          <h3>Numeração automática</h3>
         <div className="field">
           <label className="field__label" htmlFor="pedido-prefixo-fisico">
-            Prefixo fisico
+            Prefixo físico
           </label>
           <input
               id="pedido-prefixo-fisico"
@@ -339,7 +349,7 @@ function PedidoArea() {
 
         <div className="field">
           <label className="field__label" htmlFor="pedido-numero-inicial-fisico">
-            Numero inicial fisico *
+            Número inicial físico
           </label>
           <input
               id="pedido-numero-inicial-fisico"
@@ -363,7 +373,7 @@ function PedidoArea() {
 
         <div className="field">
           <label className="field__label" htmlFor="pedido-numero-inicial-virtual">
-            Numero inicial virtual *
+            Número inicial virtual
           </label>
           <input
               id="pedido-numero-inicial-virtual"
@@ -387,7 +397,7 @@ function PedidoArea() {
 
         <div className="field">
           <label className="field__label" htmlFor="pedido-incremento">
-            Incremento *
+            Incremento
           </label>
           <input
               id="pedido-incremento"
@@ -402,46 +412,32 @@ function PedidoArea() {
           <FieldError id="pedido-incremento-error" message={fieldErrors.incremento} />
         </div>
 
-        <div className="field">
-          <label className="field__label" htmlFor="pedido-dias-semana-dashboard">
-            Dias da semana do Dashboard *
-          </label>
-          <input
-              id="pedido-dias-semana-dashboard"
-              className="field__input"
-              type="number"
-              min={1}
-              max={7}
-              step={1}
-              value={diasSemanaDashboard}
-              aria-invalid={Boolean(fieldErrors.diasSemanaDashboard)}
-              aria-describedby="pedido-dias-semana-dashboard-hint pedido-dias-semana-dashboard-error"
-              onChange={(e) => setDiasSemanaDashboard(e.target.value)}
-          />
-          <p className="field__hint" id="pedido-dias-semana-dashboard-hint">
-            Janela exibida por padrão no Dashboard:{' '}
-            {descreverJanela(normalizarDias(Number(diasSemanaDashboard)))}. Use 7 para segunda a
-            domingo, 5 para segunda a sexta.
-          </p>
-          <FieldError
-              id="pedido-dias-semana-dashboard-error"
-              message={fieldErrors.diasSemanaDashboard}
-          />
         </div>
-
-        <div className="field field--checkbox">
-          <input
-              id="pedido-numeracao-automatica"
-              type="checkbox"
-              checked={numeracaoAutomaticaAtiva}
-              onChange={(e) => setNumeracaoAutomaticaAtiva(e.target.checked)}
-          />
-          <label className="field__label" htmlFor="pedido-numeracao-automatica">
-            Numeracao automatica ativa
-          </label>
-        </div>
-        <FieldError message={fieldErrors.numeracaoAutomaticaAtiva} />
       </AreaCard>
+  )
+}
+
+function RegraFixa({ title, description }: { title: string; description: string }) {
+  return (
+    <div className="estrategias-regra">
+      <LockKeyhole size={19} aria-hidden="true" />
+      <div><strong>{title}</strong><p>{description}</p></div>
+    </div>
+  )
+}
+
+function OpcaoFluxo({ name, label, description, checked, onChange }: {
+  name: string
+  label: string
+  description: string
+  checked: boolean
+  onChange: () => void
+}) {
+  return (
+    <label className="estrategias-opcao">
+      <input type="radio" name={name} checked={checked} onChange={onChange} />
+      <span><strong>{label}</strong><small>{description}</small></span>
+    </label>
   )
 }
 
@@ -450,151 +446,185 @@ function PedidoArea() {
 // ============================================================
 function RecebimentoArea() {
   const { usuario } = useAuth()
-  const ehArmazem = usuario?.armazemTipo === 'ARMAZEM'
+  const armazem = usuario?.armazemTipo === 'ARMAZEM'
   const query = useEstrategiaRecebimento()
   const mutation = useSalvarEstrategiaRecebimento()
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
-  const salvar = useSalvarArea(mutation, setFieldErrors)
+  const [, erros] = useState<Record<string, string>>({})
+  const salvar = useSalvarArea(mutation, erros)
+  const [coletor, setColetor] = useState(false)
+  useEffect(() => { if (query.data) setColetor(!!query.data.coletorAtivo) }, [query.data])
+  return <AreaCard secao="recebimento" query={query} formId="estrategia-recebimento-form" saving={mutation.isPending}
+    fixa={armazem} onSubmit={(evento) => { evento.preventDefault(); void salvar({ autoConfirmar: false, coletorAtivo: coletor }) }}>
+    {armazem ? <RegraFixa title="Coletor obrigatório" description="A nota fiscal é conferida no coletor antes da entrada no estoque." />
+      : <div className="estrategias-opcoes" role="radiogroup" aria-label="Modo de conferência">
+        <OpcaoFluxo name="modo-recebimento" label="Conferência manual" description="Confirme diretamente no recebimento."
+          checked={!coletor} onChange={() => setColetor(false)} />
+        <OpcaoFluxo name="modo-recebimento" label="Conferência pelo coletor" description="Leia os itens da nota antes de confirmar a entrada."
+          checked={coletor} onChange={() => setColetor(true)} />
+      </div>}
+    {(armazem || coletor) && <p className="field__hint">Entradas sem nota exigem aprovação do supervisor.</p>}
+  </AreaCard>
+}
 
-  const [autoConfirmar, setAutoConfirmar] = useState(false)
-  const [coletorAtivo, setColetorAtivo] = useState(false)
+const FLUXOS = {
+  BALCAO: { label: 'Balcão', description: 'Saída sem conferência pelo coletor.', etapas: ['Expedição'] },
+  CONFERENCIA_ITEM: { label: 'Conferência por item', description: 'Confira os produtos separados antes da saída.', etapas: ['Separação', 'Conferência dos produtos', 'Expedição'] },
+  CHECKOUT_VOLUMES: { label: 'Checkout por volumes', description: 'Agrupe os itens em volumes e confira as etiquetas.', etapas: ['Separação', 'Checkout por volumes', 'Leitura das etiquetas', 'Expedição'] },
+}
 
-  useEffect(() => {
-    if (query.data) {
-      setAutoConfirmar(query.data.autoConfirmar)
-      setColetorAtivo(query.data.coletorAtivo)
-    }
-  }, [query.data])
-
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault()
-    const body: EstrategiaRecebimentoDto = { autoConfirmar, coletorAtivo: ehArmazem || coletorAtivo }
-    await salvar(body)
-  }
-
+function EtapasFluxo({ fluxo }: { fluxo: keyof typeof FLUXOS }) {
   return (
-      <AreaCard
-          title="Recebimento"
-          query={query}
-          formId="estrategia-recebimento-form"
-          saving={mutation.isPending}
-          onSubmit={handleSubmit}
-      >
-        <div className="field field--checkbox">
-          <input
-              id="recebimento-auto-confirmar"
-              type="checkbox"
-              checked={autoConfirmar}
-              onChange={(e) => setAutoConfirmar(e.target.checked)}
-          />
-          <label className="field__label" htmlFor="recebimento-auto-confirmar">
-            Auto-confirmar recebimentos
-          </label>
-        </div>
-        <FieldError message={fieldErrors.autoConfirmar} />
-        <div className="field field--checkbox">
-          <input id="recebimento-coletor-ativo" type="checkbox" checked={ehArmazem || coletorAtivo}
-              disabled={ehArmazem} onChange={(e) => setColetorAtivo(e.target.checked)}
-              aria-describedby="recebimento-coletor-hint" />
-          <label className="field__label" htmlFor="recebimento-coletor-ativo">Coletor virtual de recebimento</label>
-        </div>
-        <p id="recebimento-coletor-hint" className="field__hint">
-          {ehArmazem
-            ? 'O coletor fica sempre disponível no armazém.'
-            : 'Ative para usar o coletor em Entrada e conferir os produtos por nota fiscal.'}
-          {' '}Com o coletor ativo, as notas fiscais são salvas em rascunho para conferência.
-        </p>
-      </AreaCard>
+    <ol className="estrategias-fluxo" aria-label="Etapas da expedição">
+      {FLUXOS[fluxo].etapas.map((etapa, indice) => <li key={etapa}>
+        {indice > 0 && <ArrowRight size={14} aria-hidden="true" />}
+        <span>{etapa}</span>
+      </li>)}
+    </ol>
   )
 }
 
-// ============================================================
-// EXPEDICAO
-// ============================================================
 function ExpedicaoArea() {
   const { usuario } = useAuth()
-  const ehArmazem = usuario?.armazemTipo === 'ARMAZEM'
+  const armazem = usuario?.armazemTipo === 'ARMAZEM'
   const query = useEstrategiaExpedicao()
   const mutation = useSalvarEstrategiaExpedicao()
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
-  const salvar = useSalvarArea(mutation, setFieldErrors)
+  const [, erros] = useState<Record<string, string>>({})
+  const salvar = useSalvarArea(mutation, erros)
+  const [selecionado, setSelecionado] = useState<keyof typeof FLUXOS>('BALCAO')
+  useEffect(() => { if (query.data?.fluxoSaida) setSelecionado(query.data.fluxoSaida) }, [query.data])
+  const fluxo = armazem ? 'CHECKOUT_VOLUMES' : selecionado
+  return <AreaCard secao="expedicao" query={query} formId="estrategia-expedicao-form" saving={mutation.isPending} fixa={armazem}
+    onSubmit={(evento) => { evento.preventDefault(); void salvar({ observacoes: query.data?.observacoes ?? '',
+      fluxoSaida: fluxo, coletoresAtivos: fluxo !== 'BALCAO', checkoutAtivo: fluxo === 'CHECKOUT_VOLUMES' }) }}>
+    {armazem ? <RegraFixa title="Checkout por volumes obrigatório" description="As etiquetas dos volumes precisam ser lidas antes da expedição." />
+      : <div className="estrategias-opcoes" role="radiogroup" aria-label="Fluxo padrão da unidade">
+        {(Object.keys(FLUXOS) as (keyof typeof FLUXOS)[])
+          .map((id) => (
+            <OpcaoFluxo key={id} name="fluxo-expedicao" label={FLUXOS[id].label} description={FLUXOS[id].description}
+              checked={fluxo === id} onChange={() => setSelecionado(id)} />
+          ))}
+      </div>}
+    <EtapasFluxo fluxo={fluxo} />
+  </AreaCard>
+}
 
-  const [observacoes, setObservacoes] = useState('')
-  const [coletoresAtivos, setColetoresAtivos] = useState(false)
-  const [checkoutAtivo, setCheckoutAtivo] = useState(false)
+interface Alteracao { id: number; area: string; ator: string; quando: string; anterior: Record<string, unknown>; atual: Record<string, unknown> }
 
-  useEffect(() => {
-    if (query.data) {
-      setObservacoes(query.data.observacoes ?? '')
-      setColetoresAtivos(query.data.coletoresAtivos)
-      setCheckoutAtivo(query.data.checkoutAtivo)
-    }
-  }, [query.data])
+const AREAS_HISTORICO: Record<string, string> = {
+  ESTOQUE: 'Estoque', PEDIDO: 'Pedidos', RECEBIMENTO: 'Recebimento', EXPEDICAO: 'Expedição',
+}
 
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault()
-    const body: EstrategiaExpedicaoDto = { observacoes, coletoresAtivos: ehArmazem || coletoresAtivos,
-      checkoutAtivo: ehArmazem || checkoutAtivo }
-    await salvar(body)
-  }
+const CAMPOS_HISTORICO: Record<string, string> = {
+  alertaBaixoEstoqueAtivo: 'Alertas de estoque baixo', estoqueMinimoPadrao: 'Estoque mínimo padrão',
+  modoBaixa: 'Movimentação de estoque', fluxoSaida: 'Fluxo de saída', coletorAtivo: 'Coletor de recebimento',
+  coletoresAtivos: 'Coletores de saída', checkoutAtivo: 'Checkout', autoConfirmar: 'Confirmação automática',
+  prefixoFisico: 'Prefixo físico', prefixoVirtual: 'Prefixo virtual', incremento: 'Incremento',
+  numeroInicialFisico: 'Número inicial físico', numeroInicialVirtual: 'Número inicial virtual',
+  numeracaoAutomaticaAtiva: 'Numeração automática', diasSemanaDashboard: 'Dias da janela do dashboard',
+  observacoes: 'Observações',
+}
 
-  return (
-      <AreaCard
-          title="Expedição"
-          query={query}
-          formId="estrategia-expedicao-form"
-          saving={mutation.isPending}
-          onSubmit={handleSubmit}
-      >
-        <div className="field">
-          <label className="field__label" htmlFor="expedicao-observacoes">
-            Observacoes
-          </label>
-          <textarea
-              id="expedicao-observacoes"
-              className="field__input"
-              rows={4}
-              value={observacoes}
-              aria-invalid={Boolean(fieldErrors.observacoes)}
-              aria-describedby={
-                fieldErrors.observacoes ? 'expedicao-observacoes-error' : undefined
-              }
-              onChange={(e) => setObservacoes(e.target.value)}
-          />
-          <FieldError id="expedicao-observacoes-error" message={fieldErrors.observacoes} />
-        </div>
-        <div className="field field--checkbox">
-          <input id="expedicao-coletores-ativos" type="checkbox" checked={ehArmazem || coletoresAtivos}
-              disabled={ehArmazem} onChange={(event) => setColetoresAtivos(event.target.checked)}
-              aria-describedby="expedicao-coletores-dica" />
-          <label className="field__label" htmlFor="expedicao-coletores-ativos">Coletores de separação e expedição</label>
-        </div>
-        <p id="expedicao-coletores-dica" className="field__hint">
-          {ehArmazem ? 'No armazém, os dois coletores ficam sempre ativos.'
-            : 'Ative para conferir por código de barras antes da expedição.'}
-        </p>
-        <div className="field field--checkbox">
-          <input id="expedicao-checkout" type="checkbox" checked={ehArmazem || checkoutAtivo}
-            disabled={ehArmazem} onChange={(evento) => setCheckoutAtivo(evento.target.checked)}
-            aria-describedby="expedicao-checkout-dica" />
-          <label className="field__label" htmlFor="expedicao-checkout">Checkout e conferência por volumes</label>
-        </div>
-        <p id="expedicao-checkout-dica" className="field__hint">
-          {ehArmazem ? 'Obrigatório no armazém.' : 'Ao ativar, o pedido passa pela separação, pelo checkout e pela leitura dos volumes na expedição.'}
-        </p>
-      </AreaCard>
-  )
+const VALORES_HISTORICO: Record<string, string> = {
+  BALCAO: 'Balcão', CONFERENCIA_ITEM: 'Conferência por item', CHECKOUT_VOLUMES: 'Checkout por volumes',
+  RESERVA: 'Reserva', BAIXA_DIRETA: 'Baixa direta', true: 'Ativo', false: 'Inativo',
+}
+
+function formatarValorHistorico(valor: unknown) {
+  const texto = String(valor ?? '')
+  return VALORES_HISTORICO[texto] ?? (texto || '—')
+}
+
+function HistoricoEstrategias() {
+  const historico = useQuery({ queryKey: ['estrategias', 'historico'], queryFn: () => get<Alteracao[]>('/estrategias/historico') })
+  return <section className="estrategias-card" aria-label="Histórico">
+    <TituloSecao secao="historico" />
+    <div className="estrategias-card__body">
+      {historico.isLoading && <Spinner label="Carregando histórico..." />}
+      {historico.isError && <ErrorState message={historico.error.message} onRetry={() => historico.refetch()} />}
+      {historico.data?.length === 0 && <div className="estrategias-historico-vazio">
+        <History size={24} aria-hidden="true" />
+        <p>Nenhuma alteração registrada.</p>
+      </div>}
+      {historico.data?.map((evento) => <details className="estrategias-evento" key={evento.id}>
+        <summary>
+          <span><strong>{AREAS_HISTORICO[evento.area] ?? evento.area}</strong><small>{evento.ator}</small></span>
+          <time dateTime={evento.quando}>{new Date(evento.quando).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</time>
+          <ChevronDown size={16} aria-hidden="true" />
+        </summary>
+        <ul>{Object.entries(evento.atual).filter(([campo, valor]) => evento.anterior[campo] !== valor).map(([campo, valor]) =>
+          <li key={campo}>
+            <span>{CAMPOS_HISTORICO[campo] ?? campo}</span>
+            <span>{formatarValorHistorico(evento.anterior[campo])}<ArrowRight size={14} aria-label="mudou para" /><strong>{formatarValorHistorico(valor)}</strong></span>
+          </li>)}</ul>
+      </details>)}
+    </div>
+  </section>
+}
+
+function ResumoOperacao({ armazem }: { armazem: boolean }) {
+  const pedido = useEstrategiaPedido()
+  const recebimento = useEstrategiaRecebimento()
+  const expedicao = useEstrategiaExpedicao()
+  const fluxo = expedicao.data?.fluxoSaida
+  const regras = [
+    { icon: ClipboardList, label: 'Estoque no pedido', value: armazem ? 'Reserva obrigatória' : MODO_BAIXA_OPTIONS.find((modo) => modo.value === pedido.data?.modoBaixa)?.label },
+    { icon: ScanBarcode, label: 'Recebimento', value: armazem ? 'Coletor obrigatório' : recebimento.data && (recebimento.data.coletorAtivo ? 'Pelo coletor' : 'Conferência manual') },
+    { icon: Truck, label: 'Expedição', value: armazem ? 'Checkout por volumes' : fluxo && FLUXOS[fluxo].label },
+  ]
+  return <dl className="estrategias-resumo" aria-label="Regras operacionais vigentes">
+    {regras.map(({ icon: Icon, label, value }) => <div key={label}>
+      <dt><Icon size={19} aria-hidden="true" />{label}</dt>
+      <dd>{value ?? '—'}</dd>
+    </div>)}
+  </dl>
 }
 
 export function EstrategiasPage() {
+  const { usuario } = useAuth()
+  const armazem = usuario?.armazemTipo === 'ARMAZEM'
+  const podeEditar = temPermissaoTela(usuario, 'ESTRATEGIAS_EDITAR')
+  const [secao, setSecao] = useState<Secao>('estoque')
+  const areas = { estoque: EstoqueArea, pedidos: PedidoArea, recebimento: RecebimentoArea, expedicao: ExpedicaoArea, historico: HistoricoEstrategias }
   return (
-      <section className="page">
-        <PageHeader title="Estratégias" icon={SlidersHorizontal} />
+      <section className="page estrategias-page">
+        <header className="estrategias-hero">
+          <div className="estrategias-hero__titulo">
+            <span className="estrategias-hero__icone"><SlidersHorizontal size={26} aria-hidden="true" /></span>
+            <div>
+              <h1>Estratégias</h1>
+              <p>Regras de estoque, pedidos e fluxos da unidade.</p>
+            </div>
+          </div>
+          <div className="estrategias-hero__unidade">
+            <Warehouse size={19} aria-hidden="true" />
+            <div><span>{armazem ? 'Armazém' : 'Loja'}</span><strong>{usuario?.armazemNome || 'Minha unidade'}</strong></div>
+          </div>
+        </header>
 
-        <EstoqueArea />
-        <PedidoArea />
-        <RecebimentoArea />
-        <ExpedicaoArea />
+        <ResumoOperacao armazem={armazem} />
+        <div className="estrategias-workspace">
+          <nav className="estrategias-nav" aria-label="Seções de estratégias">
+            {(Object.keys(SECOES) as Secao[]).map((id) => {
+              const { title, icon: Icon } = SECOES[id]
+              return <button key={id} type="button" aria-pressed={secao === id}
+                aria-controls={'estrategias-' + id} onClick={() => setSecao(id)}>
+                <Icon size={18} aria-hidden="true" /><span>{title}</span>
+              </button>
+            })}
+          </nav>
+          <div className="estrategias-conteudo">
+            {!podeEditar && <p className="estrategias-aviso">
+              <LockKeyhole size={16} aria-hidden="true" />
+              <span>Modo de consulta. O supervisor titular pode liberar <strong>Alterar estratégias</strong> em Segurança › Usuários.</span>
+            </p>}
+            {(Object.keys(areas) as Secao[]).map((id) => {
+              const Area = areas[id]
+              return <div key={id} id={'estrategias-' + id} hidden={secao !== id}><Area /></div>
+            })}
+            {(secao === 'recebimento' || secao === 'expedicao') && !armazem &&
+              <p className="estrategias-nota">Alterações de fluxo valem para documentos novos.</p>}
+          </div>
+        </div>
       </section>
   )
 }

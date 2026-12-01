@@ -11,6 +11,7 @@ export function RecebimentoDivergenciaDialog({ nota, onClose }: {
   onClose: () => void
 }) {
   const cache = useQueryClient()
+  const excecaoSemNota = nota.conferenciaObrigatoria === true && !nota.notaFiscal
   const [motivo, setMotivo] = useState('')
   const [quantidades, setQuantidades] = useState<Record<number, string>>(() =>
     Object.fromEntries(nota.itens.map((item) => [item.id, String(item.quantidadeConferida)])))
@@ -30,13 +31,15 @@ export function RecebimentoDivergenciaDialog({ nota, onClose }: {
   }
 
   return (
-    <Modal open title="Confirmar recebimento com divergência" size="wide" onClose={onClose}
+    <Modal open title={excecaoSemNota ? 'Autorizar recebimento sem nota fiscal' : 'Confirmar recebimento com divergência'} size="wide" onClose={onClose}
       footer={<>
         <Button type="button" variant="secondary" onClick={onClose}>Voltar</Button>
         <Button type="submit" form="divergencia-recebimento" loading={salvar.isPending}>Confirmar estoque</Button>
       </>}>
       <form id="divergencia-recebimento" className="form" onSubmit={confirmar}>
-        <p>Informe a quantidade física em condição de entrar no estoque. Descreva faltas, sobras ou avarias no motivo.</p>
+        <p>{excecaoSemNota
+          ? 'Informe a quantidade física e o motivo da entrada sem nota fiscal.'
+          : 'Informe a quantidade física em condição de entrar no estoque. Descreva faltas, sobras ou avarias no motivo.'}</p>
         {nota.itens.map((item) => (
           <label key={item.id} className="field">
             <span className="field__label">{item.produtoCodigo} — {item.produtoNome} · Previsto {item.quantidade} {item.unidadeSigla}</span>
@@ -48,7 +51,7 @@ export function RecebimentoDivergenciaDialog({ nota, onClose }: {
               }} />
             {quantidades[item.id] !== '' && (
               <span className="field__hint">
-                Diferença em relação à nota {Number(quantidades[item.id]) - item.quantidade} {item.unidadeSigla}
+                Diferença em relação ao previsto {Number(quantidades[item.id]) - item.quantidade} {item.unidadeSigla}
               </span>
             )}
           </label>

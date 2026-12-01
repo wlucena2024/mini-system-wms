@@ -16,6 +16,8 @@ export function ConsultaPedidoDialog({ pedido, onClose }: { pedido: PedidoRespon
         <div><dt>Status</dt><dd><StatusBadge status={pedido.statusOperacional ?? pedido.status} /></dd></div>
         <div><dt>Tipo</dt><dd>{pedido.tipo === 'FISICO' ? 'Físico' : 'Virtual'}</dd></div>
         <div><dt>Modo de baixa</dt><dd>{pedido.modoBaixa === 'RESERVA' ? 'Reserva' : 'Baixa direta'}</dd></div>
+        {pedido.canalOperacional && <div><dt>Canal</dt><dd>{pedido.canalOperacional === 'BALCAO' ? 'Balcão' : 'Entrega'}</dd></div>}
+        {pedido.confirmadoIntegracaoEm && <div><dt>Confirmado pela integração</dt><dd>{new Date(pedido.confirmadoIntegracaoEm).toLocaleString('pt-BR')}</dd></div>}
         {pedido.plataforma && <div><dt>Plataforma</dt><dd>{pedido.plataforma}</dd></div>}
         {pedido.numeroExterno && <div><dt>Número externo</dt><dd>{pedido.numeroExterno}</dd></div>}
       </dl>

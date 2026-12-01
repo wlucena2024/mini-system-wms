@@ -14,8 +14,10 @@ import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 
+import java.util.List;
 import java.util.Set;
 
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
@@ -25,7 +27,10 @@ import mini.system.wms.api.dto.estrategia.EstrategiaExpedicaoDto;
 import mini.system.wms.api.dto.estrategia.EstrategiaPedidoDto;
 import mini.system.wms.api.dto.estrategia.EstrategiaRecebimentoDto;
 import mini.system.wms.entity.enums.AreaEstrategia;
+import mini.system.wms.security.ArmazemAutenticado;
 import mini.system.wms.service.EstrategiaService;
+import mini.system.wms.service.HistoricoEstrategiaService;
+import mini.system.wms.service.HistoricoEstrategiaService.Alteracao;
 
 /**
  * Painel de estratégias por área. O segmento {@code {area}} ∈
@@ -43,11 +48,19 @@ public class EstrategiaResource {
     private final EstrategiaService service;
     private final ObjectMapper objectMapper;
     private final Validator validator;
+    private final HistoricoEstrategiaService historico;
+    private final ArmazemAutenticado autenticado;
+    private final boolean segurancaHabilitada;
 
-    public EstrategiaResource(EstrategiaService service, ObjectMapper objectMapper, Validator validator) {
+    public EstrategiaResource(EstrategiaService service, ObjectMapper objectMapper, Validator validator,
+            HistoricoEstrategiaService historico, ArmazemAutenticado autenticado,
+            @ConfigProperty(name = "wms.security.enabled", defaultValue = "true") boolean segurancaHabilitada) {
         this.service = service;
         this.objectMapper = objectMapper;
         this.validator = validator;
+        this.historico = historico;
+        this.autenticado = autenticado;
+        this.segurancaHabilitada = segurancaHabilitada;
     }
 
     @GET
@@ -62,12 +75,22 @@ public class EstrategiaResource {
     @Operation(summary = "Atualiza a estratégia da área informada")
     public Object atualizar(@PathParam("area") String area, String body) {
         AreaEstrategia areaEnum = service.parseArea(area);
-        return switch (areaEnum) {
+        historico.bloquearAlteracao();
+        Object anterior = service.get(areaEnum);
+        Object atual = switch (areaEnum) {
             case ESTOQUE -> service.updateEstoque(parse(body, EstrategiaEstoqueDto.class));
             case PEDIDO -> service.updatePedido(parse(body, EstrategiaPedidoDto.class));
             case RECEBIMENTO -> service.updateRecebimento(parse(body, EstrategiaRecebimentoDto.class));
             case EXPEDICAO -> service.updateExpedicao(parse(body, EstrategiaExpedicaoDto.class));
         };
+        if (segurancaHabilitada) historico.registrar(areaEnum, autenticado.exigirUsuario().login, anterior, atual);
+        return atual;
+    }
+
+    @GET
+    @Path("/historico")
+    public List<Alteracao> historico() {
+        return historico.recentes();
     }
 
     private <T> T parse(String body, Class<T> type) {

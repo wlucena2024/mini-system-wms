@@ -1,0 +1,66 @@
+.integracao-painel__cabecalho,
+.integracao-filtros {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 14px 18px;
+  flex-wrap: wrap;
+}
+
+.integracao-painel__cabecalho { margin-bottom: 18px; }
+.integracao-painel__cabecalho h2 { margin-bottom: 3px; }
+.integracao-painel__cabecalho p { margin: 0; color: var(--color-text-secondary); font-size: var(--text-sm); }
+.integracao-lista { display: grid; gap: 9px; }
+.integracao-linha {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: var(--color-bg);
+}
+.integracao-linha p { margin: 2px 0; color: var(--color-text-secondary); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.integracao-linha small { color: var(--color-text-secondary); }
+.integracao-linha .badge { justify-self: start; }
+.integracao-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.integracao-opcoes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 8px 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  font-size: var(--text-sm);
+}
+.integracao-opcoes legend { font-weight: var(--weight-semibold); }
+.integracao-opcoes label, .integracao-check, .integracao-direcao { display: flex; align-items: center; gap: 7px; }
+.integracao-token { font-family: var(--font-mono); }
+.integracao-filtros > .field { flex: 0 1 250px; }
+.integracao-pagina { align-self: center; color: var(--color-text-secondary); font-size: var(--text-sm); }
+.integracao-log-meta { display: flex; flex-direction: column; gap: 3px; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.integracao-payload { min-width: 0; }
+.integracao-payload h3 { margin: 0 0 6px; font-size: var(--text-sm); }
+.integracao-payload pre {
+  min-height: 95px;
+  max-height: 330px;
+  overflow: auto;
+  margin: 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--color-primary);
+  color: #eff5ff;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 620px) {
+  .integracao-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .integracao-linha { grid-template-columns: 1fr auto; }
+  .integracao-linha > div { grid-column: 1 / -1; }
+}

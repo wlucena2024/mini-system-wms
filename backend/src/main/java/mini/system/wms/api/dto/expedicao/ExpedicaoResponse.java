@@ -17,7 +17,9 @@ public record ExpedicaoResponse(
         String transportadora,
         String observacao,
         boolean pedidoSeparado,
-        boolean checkoutConcluido) {
+        boolean checkoutConcluido, mini.system.wms.entity.enums.FluxoSaida fluxoSaida, Faturamento faturamento) {
+
+    public record Faturamento(String numero, String serie, String chaveAcesso, java.time.Instant registradoEm) {}
 
     public static ExpedicaoResponse from(Expedicao entity) {
         Long pedidoId = entity.pedido != null ? entity.pedido.id : null;
@@ -31,6 +33,9 @@ public record ExpedicaoResponse(
                 entity.transportadora,
                 entity.observacao,
                 entity.pedido != null && entity.pedido.separadoEm != null,
-                entity.pedido != null && entity.pedido.checkoutEm != null);
+                entity.pedido != null && entity.pedido.checkoutEm != null,
+                entity.pedido == null ? null : entity.pedido.fluxoSaida,
+                entity.faturadoEm == null ? null : new Faturamento(
+                        entity.nfeNumero, entity.nfeSerie, entity.nfeChave, entity.faturadoEm));
     }
 }

@@ -98,7 +98,8 @@ function FilaSaida({ etapa }: { etapa: EtapaSaida }) {
       {selecionado && (
         <Conferencia key={selecionado.id} etapa={etapa} id={selecionado.id} onOcupado={setOcupado}
             onConcluir={(irCheckout) => {
-              if (irCheckout && etapa === 'separacao' && status.data?.checkoutAtivo) {
+              if (irCheckout && etapa === 'separacao'
+                  && (selecionado.fluxoSaida ? selecionado.fluxoSaida === 'CHECKOUT_VOLUMES' : status.data?.checkoutAtivo)) {
                 navigate(ROTAS_COLETORES_SAIDA.checkout + '?documento=' + selecionado.id)
               } else setParams({}, { replace: true })
             }} />

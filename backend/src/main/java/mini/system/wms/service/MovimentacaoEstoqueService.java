@@ -8,15 +8,19 @@ import java.util.List;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 
 import mini.system.wms.entity.MovimentacaoEstoque;
+import mini.system.wms.api.dto.movimentacao.MovimentacaoResponse;
 import mini.system.wms.entity.Produto;
 import mini.system.wms.entity.enums.OrigemDocumento;
 import mini.system.wms.entity.enums.TipoMovimentacao;
 import mini.system.wms.exception.ConflictException;
 import mini.system.wms.exception.EntityNotFoundException;
 import mini.system.wms.exception.SaldoInsuficienteException;
+import mini.system.wms.integracao.IntegracaoEventos;
+import mini.system.wms.integracao.IntegracaoTipos.Evento;
 import mini.system.wms.repository.MovimentacaoEstoqueRepository;
 import mini.system.wms.repository.ProdutoRepository;
 
@@ -38,6 +42,7 @@ public class MovimentacaoEstoqueService {
     private final ProdutoRepository produtoRepository;
     private final MovimentacaoEstoqueRepository movimentacaoRepository;
     private final AlertaEstoqueService alertaService;
+    @Inject IntegracaoEventos integracoes;
 
     public MovimentacaoEstoqueService(ProdutoRepository produtoRepository,
             MovimentacaoEstoqueRepository movimentacaoRepository,
@@ -329,6 +334,7 @@ public class MovimentacaoEstoqueService {
         mov.origemNumero = origemNumero;
         mov.observacao = observacao;
         movimentacaoRepository.persist(mov);
+        if (integracoes != null) integracoes.emitir(Evento.MOVIMENTACAO_ESTOQUE, MovimentacaoResponse.from(mov));
         return mov;
     }
 }

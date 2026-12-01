@@ -7,10 +7,12 @@ import java.util.Map;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 
 import mini.system.wms.api.dto.recebimento.CadastroRecebimentoRequest;
+import mini.system.wms.api.dto.recebimento.RecebimentoResponse;
 import mini.system.wms.entity.Produto;
 import mini.system.wms.entity.ProdutoEmbalagem;
 import mini.system.wms.entity.LeituraRecebimento;
@@ -21,6 +23,8 @@ import mini.system.wms.entity.enums.StatusRecebimento;
 import mini.system.wms.exception.ConflictException;
 import mini.system.wms.exception.BusinessException;
 import mini.system.wms.exception.EntityNotFoundException;
+import mini.system.wms.integracao.IntegracaoEventos;
+import mini.system.wms.integracao.IntegracaoTipos.Evento;
 import mini.system.wms.repository.ProdutoRepository;
 import mini.system.wms.repository.RecebimentoRepository;
 
@@ -38,6 +42,7 @@ public class RecebimentoService {
     private final ProdutoRepository produtoRepository;
     private final MovimentacaoEstoqueService movimentacaoService;
     private final EstrategiaService estrategiaService;
+    @Inject IntegracaoEventos integracoes;
 
     public RecebimentoService(RecebimentoRepository repository,
                               ProdutoRepository produtoRepository,
@@ -71,14 +76,12 @@ public class RecebimentoService {
     @Transactional
     public Recebimento criar(CadastroRecebimentoRequest request) {
         Recebimento entity = new Recebimento();
+        entity.conferenciaObrigatoria = estrategiaService.coletorRecebimentoAtivo();
         entity.status = StatusRecebimento.RASCUNHO;
         preencher(entity, request);
         repository.persist(entity);
 
-        if (estrategiaService.getRecebimento().autoConfirmar
-                && (entity.notaFiscal == null || !estrategiaService.coletorRecebimentoAtivo())) {
-            aplicarConfirmacao(entity);
-        }
+        integracoes.emitir(Evento.RECEBIMENTO_CRIADO, RecebimentoResponse.from(entity));
         return entity;
     }
 
@@ -89,9 +92,8 @@ public class RecebimentoService {
     @Transactional
     public Recebimento confirmar(Long id) {
         Recebimento entity = bloquear(id);
-        if ((entity.notaFiscal != null || entity.itens.stream().anyMatch(item -> item.quantidadeConferida > 0))
-                && !conferenciaCompleta(entity) && estrategiaService.coletorRecebimentoAtivo()) {
-            throw new ConflictException("Conclua a conferência da nota no coletor antes de confirmar.");
+        if (conferenciaObrigatoria(entity) && (entity.notaFiscal == null || !conferenciaCompleta(entity))) {
+            throw new ConflictException("Conclua a conferência pelo coletor. Entradas sem nota exigem aprovação do supervisor.");
         }
         aplicarConfirmacao(entity);
         return entity;
@@ -105,7 +107,8 @@ public class RecebimentoService {
                 quantidades.get(item.id) == null || quantidades.get(item.id) < 0)) {
             throw new BusinessException("Informe a quantidade física de cada item da nota.");
         }
-        if (entity.itens.stream().allMatch(item -> quantidades.get(item.id) == item.quantidade)) {
+        if ((entity.notaFiscal != null || !conferenciaObrigatoria(entity))
+                && entity.itens.stream().allMatch(item -> quantidades.get(item.id) == item.quantidade)) {
             throw new BusinessException("As quantidades informadas não apresentam divergência.");
         }
         if (quantidades.values().stream().allMatch(quantidade -> quantidade == 0)) {
@@ -284,10 +287,23 @@ public class RecebimentoService {
     private Recebimento bloquearNota(Long id) {
         Recebimento entity = bloquear(id);
         exigirRascunho(entity);
+        if (!conferenciaObrigatoria(entity)) {
+            throw new ConflictException("Este recebimento usa conferência manual.");
+        }
         if (entity.notaFiscal == null) {
             throw new ConflictException("Informe a nota fiscal do recebimento antes de usar o coletor.");
         }
         return entity;
+    }
+
+    public boolean coletorDisponivel() {
+        return estrategiaService.coletorRecebimentoAtivo()
+                || repository.count("status = ?1 and conferenciaObrigatoria = true", StatusRecebimento.RASCUNHO) > 0;
+    }
+
+    public boolean conferenciaObrigatoria(Recebimento recebimento) {
+        return recebimento.conferenciaObrigatoria != null
+                ? recebimento.conferenciaObrigatoria : estrategiaService.coletorRecebimentoAtivo();
     }
 
     private boolean conferenciaCompleta(Recebimento entity) {
@@ -317,6 +333,7 @@ public class RecebimentoService {
                     entity.id, entity.notaFiscal, observacao, transacaoId);
         }
         entity.status = StatusRecebimento.CONFIRMADO;
+        integracoes.emitir(Evento.RECEBIMENTO_CONFIRMADO, RecebimentoResponse.from(entity));
     }
 
     private void lockItens(Recebimento entity) {

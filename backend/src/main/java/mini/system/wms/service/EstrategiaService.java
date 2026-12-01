@@ -1,5 +1,6 @@
 package mini.system.wms.service;
 
+import java.util.List;
 import java.util.function.Supplier;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -15,7 +16,12 @@ import mini.system.wms.entity.EstrategiaEstoque;
 import mini.system.wms.entity.EstrategiaExpedicao;
 import mini.system.wms.entity.EstrategiaPedido;
 import mini.system.wms.entity.EstrategiaRecebimento;
+import mini.system.wms.entity.Pedido;
 import mini.system.wms.entity.enums.AreaEstrategia;
+import mini.system.wms.entity.enums.CanalPedido;
+import mini.system.wms.entity.enums.FluxoSaida;
+import mini.system.wms.entity.enums.ModoBaixa;
+import mini.system.wms.entity.enums.StatusPedido;
 import mini.system.wms.exception.EntityNotFoundException;
 import mini.system.wms.repository.EstrategiaEstoqueRepository;
 import mini.system.wms.repository.EstrategiaExpedicaoRepository;
@@ -155,13 +161,13 @@ public class EstrategiaService {
     @Transactional
     public EstrategiaPedidoDto updatePedido(EstrategiaPedidoDto dto) {
         EstrategiaPedido entity = getPedido();
-        entity.modoBaixa = dto.modoBaixa();
+        entity.modoBaixa = modoBaixa(dto.modoBaixa(), null);
         entity.prefixoFisico = dto.prefixoFisico();
         entity.prefixoVirtual = dto.prefixoVirtual();
         entity.numeroInicialFisico = dto.numeroInicialFisico();
         entity.numeroInicialVirtual = dto.numeroInicialVirtual();
         entity.incremento = dto.incremento();
-        entity.numeracaoAutomaticaAtiva = dto.numeracaoAutomaticaAtiva();
+        entity.numeracaoAutomaticaAtiva = true;
         if(dto.diasSemanaDashboard() != null){
             entity.diasSemanaDashboard = dto.diasSemanaDashboard();
         }
@@ -174,7 +180,7 @@ public class EstrategiaService {
     @Transactional
     public EstrategiaRecebimentoDto updateRecebimento(EstrategiaRecebimentoDto dto) {
         EstrategiaRecebimento entity = getRecebimento();
-        entity.autoConfirmar = dto.autoConfirmar();
+        entity.autoConfirmar = false;
         boolean ehArmazem = armazemAutenticado.ehArmazem();
         if (!ehArmazem && dto.coletorAtivo() != null) {
             entity.coletorAtivo = dto.coletorAtivo();
@@ -194,10 +200,13 @@ public class EstrategiaService {
         EstrategiaExpedicao entity = getExpedicao();
         entity.observacoes = dto.observacoes();
         boolean ehArmazem = armazemAutenticado.ehArmazem();
-        if (!ehArmazem && dto.coletoresAtivos() != null) {
+        if (!ehArmazem && dto.fluxoSaida() != null) {
+            entity.checkoutAtivo = dto.fluxoSaida() == FluxoSaida.CHECKOUT_VOLUMES;
+            entity.coletoresAtivos = dto.fluxoSaida() != FluxoSaida.BALCAO;
+        } else if (!ehArmazem && dto.coletoresAtivos() != null) {
             entity.coletoresAtivos = dto.coletoresAtivos();
         }
-        if (!ehArmazem && dto.checkoutAtivo() != null) {
+        if (!ehArmazem && dto.fluxoSaida() == null && dto.checkoutAtivo() != null) {
             entity.checkoutAtivo = dto.checkoutAtivo();
         }
         return EstrategiaExpedicaoDto.from(entity, ehArmazem);
@@ -211,6 +220,30 @@ public class EstrategiaService {
 
     public boolean checkoutAtivo() {
         return armazemAutenticado.ehArmazem() || getExpedicao().checkoutAtivo;
+    }
+
+    public FluxoSaida fluxoSaida(CanalPedido canal) {
+        if (armazemAutenticado.ehArmazem()) return FluxoSaida.CHECKOUT_VOLUMES;
+        if (canal == CanalPedido.BALCAO) return FluxoSaida.BALCAO;
+        if (checkoutAtivo()) return FluxoSaida.CHECKOUT_VOLUMES;
+        return coletoresSaidaAtivos() || canal == CanalPedido.ENTREGA
+                ? FluxoSaida.CONFERENCIA_ITEM : FluxoSaida.BALCAO;
+    }
+
+    public ModoBaixa modoBaixa(ModoBaixa padrao, CanalPedido canal) {
+        if (armazemAutenticado.ehArmazem() || canal == CanalPedido.ENTREGA) return ModoBaixa.RESERVA;
+        return canal == CanalPedido.BALCAO ? ModoBaixa.BAIXA_DIRETA : padrao;
+    }
+
+    public FluxoSaida fluxoSaidaDoPedido(Pedido pedido) {
+        return pedido.fluxoSaida == null ? fluxoSaida(null) : pedido.fluxoSaida;
+    }
+
+    public boolean coletoresSaidaDisponiveis() {
+        return coletoresSaidaAtivos() || !entityManager.createQuery("""
+                select p.id from Pedido p where p.status in :abertos and p.fluxoSaida <> :balcao
+                """, Long.class).setParameter("abertos", List.of(StatusPedido.RESERVADO, StatusPedido.BAIXADO))
+                .setParameter("balcao", FluxoSaida.BALCAO).setMaxResults(1).getResultList().isEmpty();
     }
 
     /**

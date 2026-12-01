@@ -107,10 +107,13 @@ public class PedidoResource {
             @QueryParam("tipo") TipoPedido tipo,
             @QueryParam("cliente") String cliente,
             @QueryParam("plataforma") String plataforma,
+            @QueryParam("canalOperacional") mini.system.wms.entity.enums.CanalPedido canal,
             @jakarta.ws.rs.HeaderParam("Idempotency-Key") java.util.UUID chave,
             String csvBody) {
-        Object result = idempotencia.executar(chave, java.util.Arrays.asList("pedido-csv", tipo, cliente, plataforma, csvBody),
-                () -> service.importarCsv(csvBody, tipo, cliente, plataforma));
+        var operacao = canal == null ? java.util.Arrays.asList("pedido-csv", tipo, cliente, plataforma, csvBody)
+                : java.util.Arrays.asList("pedido-csv", tipo, cliente, plataforma, csvBody, canal);
+        Object result = idempotencia.executar(chave, operacao,
+                () -> service.importarCsv(csvBody, tipo, cliente, plataforma, canal));
         return Response.status(Response.Status.CREATED).entity(result).build();
     }
 

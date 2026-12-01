@@ -12,6 +12,8 @@ import org.jboss.resteasy.reactive.server.ServerRequestFilter;
 import mini.system.wms.entity.Usuario;
 import mini.system.wms.entity.enums.PerfilUsuario;
 import mini.system.wms.exception.AcessoNegadoException;
+import mini.system.wms.integracao.IntegracaoCredenciais;
+import mini.system.wms.integracao.IntegracaoRequisicao;
 import mini.system.wms.service.AuthService;
 
 /**
@@ -26,22 +28,28 @@ public class AuthFilter {
     private final AuthService authService;
     private final ArmazemAutenticado armazemAutenticado;
     private final AdministradorAutenticado administrador;
+    private final IntegracaoCredenciais credenciais;
+    private final IntegracaoRequisicao integracao;
     private final boolean habilitado;
 
     public AuthFilter(
             AuthService authService,
             ArmazemAutenticado armazemAutenticado,
             AdministradorAutenticado administrador,
+            IntegracaoCredenciais credenciais,
+            IntegracaoRequisicao integracao,
             @ConfigProperty(name = "wms.security.enabled", defaultValue = "true") boolean habilitado) {
         this.authService = authService;
         this.armazemAutenticado = armazemAutenticado;
         this.administrador = administrador;
+        this.credenciais = credenciais;
+        this.integracao = integracao;
         this.habilitado = habilitado;
     }
 
     @ServerRequestFilter(priority = Priorities.AUTHENTICATION)
     public void autenticar(ContainerRequestContext contexto) {
-        if (!habilitado || HttpMethod.OPTIONS.equals(contexto.getMethod())) {
+        if (HttpMethod.OPTIONS.equals(contexto.getMethod())) {
             return;
         }
         String caminho = contexto.getUriInfo().getPath();
@@ -52,6 +60,17 @@ public class AuthFilter {
             return;
         }
 
+        if (caminho.equals("/api/integracao/v1") || caminho.startsWith("/api/integracao/v1/")) {
+            var acesso = credenciais.autenticar(contexto.getHeaderString(HttpHeaders.AUTHORIZATION));
+            integracao.iniciar(acesso);
+            Usuario tecnico = new Usuario();
+            tecnico.armazem = acesso.unidade();
+            tecnico.perfil = PerfilUsuario.OPERADOR;
+            tecnico.login = acesso.ator();
+            armazemAutenticado.definir(tecnico);
+            return;
+        }
+        if (!habilitado) return;
         Usuario usuario = authService.autenticar(contexto.getHeaderString(HttpHeaders.AUTHORIZATION));
 
         if (usuario.trocaSenhaObrigatoria

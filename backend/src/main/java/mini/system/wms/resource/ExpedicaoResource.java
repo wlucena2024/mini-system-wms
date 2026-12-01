@@ -25,6 +25,7 @@ import mini.system.wms.api.dto.auth.LoginRequest;
 import mini.system.wms.service.AuthService;
 import mini.system.wms.api.dto.expedicao.CadastroExpedicaoRequest;
 import mini.system.wms.api.dto.expedicao.ExpedicaoResponse;
+import mini.system.wms.api.dto.expedicao.FaturamentoRequest;
 import mini.system.wms.api.dto.expedicao.EdicaoExpedicaoRequest;
 import mini.system.wms.service.ExpedicaoService;
 
@@ -74,6 +75,12 @@ public class ExpedicaoResource {
     @Operation(summary = "Expede o pedido e consome a reserva ativa, se houver")
     public ExpedicaoResponse expedir(@PathParam("id") Long id) {
         return ExpedicaoResponse.from(service.expedir(id));
+    }
+
+    @POST
+    @Path("/{id}/faturamento")
+    public ExpedicaoResponse faturar(@PathParam("id") Long id, @NotNull @Valid FaturamentoRequest request) {
+        return ExpedicaoResponse.from(service.faturar(id, request));
     }
 
     @POST

@@ -18,7 +18,7 @@ public record RecebimentoResponse(
         StatusRecebimento status,
         BigDecimal valorTotal,
         List<ItemResponse> itens,
-        String notaFiscal, String motivoDivergencia, String divergenciaAprovadaPor) {
+        String notaFiscal, String motivoDivergencia, String divergenciaAprovadaPor, Boolean conferenciaObrigatoria) {
 
     /**
      * Item do recebimento na resposta.
@@ -66,6 +66,6 @@ public record RecebimentoResponse(
                 .map(ItemResponse::valorTotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         return new RecebimentoResponse(entity.id, entity.fornecedor, entity.data, entity.status, total, itens,
-                entity.notaFiscal, entity.motivoDivergencia, entity.divergenciaAprovadaPor);
+                entity.notaFiscal, entity.motivoDivergencia, entity.divergenciaAprovadaPor, entity.conferenciaObrigatoria);
     }
 }

@@ -16,6 +16,7 @@ import { DashboardPage } from './pages/DashboardPage'
 import { EstoquePage } from './pages/EstoquePage'
 import { InventarioPage } from './pages/InventarioPage'
 import { EstrategiasPage } from './pages/EstrategiasPage'
+import { ConfiguracoesIntegracaoPage, LogsIntegracaoPage } from './pages/IntegracoesPage'
 import { ExpedicoesPage } from './pages/ExpedicoesPage'
 import { LoginPage } from './pages/LoginPage'
 import { MovimentacoesPage } from './pages/MovimentacoesPage'
@@ -82,6 +83,8 @@ export function App() {
           <Route path="expedicoes" element={<ExpedicoesPage />} />
           <Route path="estrategias" element={<EstrategiasPage />} />
           <Route path="configuracoes/usuarios" element={<UsuariosOperacionaisPage />} />
+          <Route path="configuracoes/integracoes" element={<ConfiguracoesIntegracaoPage />} />
+          <Route path="configuracoes/integracoes/logs" element={<LogsIntegracaoPage />} />
         </Route>
       </Route>
 

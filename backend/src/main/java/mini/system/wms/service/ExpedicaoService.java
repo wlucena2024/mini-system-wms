@@ -4,10 +4,13 @@ import java.util.List;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 
 import mini.system.wms.api.dto.expedicao.CadastroExpedicaoRequest;
+import mini.system.wms.api.dto.expedicao.ExpedicaoResponse;
+import mini.system.wms.api.dto.expedicao.FaturamentoRequest;
 import mini.system.wms.entity.Expedicao;
 import mini.system.wms.entity.Pedido;
 import mini.system.wms.entity.PedidoItem;
@@ -17,9 +20,13 @@ import mini.system.wms.entity.enums.EtapaSaida;
 import mini.system.wms.entity.enums.StatusExpedicao;
 import mini.system.wms.entity.enums.StatusPedido;
 import mini.system.wms.exception.ConflictException;
+import mini.system.wms.exception.AcessoNegadoException;
 import mini.system.wms.exception.EntityNotFoundException;
+import mini.system.wms.integracao.IntegracaoEventos;
+import mini.system.wms.integracao.IntegracaoTipos.Evento;
 import mini.system.wms.repository.ExpedicaoRepository;
 import mini.system.wms.repository.PedidoRepository;
+import mini.system.wms.security.ArmazemAutenticado;
 
 /**
  * Serviço de expedições vinculadas a pedidos.
@@ -37,6 +44,8 @@ public class ExpedicaoService {
     private final EstrategiaService estrategias;
     private final ColetorSaidaService coletor;
     private final CheckoutService checkout;
+    @Inject IntegracaoEventos integracoes;
+    @Inject ArmazemAutenticado unidade;
 
     public ExpedicaoService(ExpedicaoRepository repository,
             PedidoRepository pedidoRepository,
@@ -84,7 +93,6 @@ public class ExpedicaoService {
     /** Expede e consome o estoque se o pedido tem uma reserva ativa. */
     @Transactional
     public Expedicao expedir(Long id) {
-        boolean exigirColetor = estrategias.coletoresSaidaAtivos();
         Expedicao entity = bloquear(id);
         exigirPendente(entity);
         Pedido pedido = bloquearPedido(entity);
@@ -94,7 +102,7 @@ public class ExpedicaoService {
         coletor.exigirSemDivergencia(pedido);
         if (checkout.obrigatorio(pedido)) {
             checkout.exigirConferencia(pedido);
-        } else if (exigirColetor) {
+        } else if (estrategias.fluxoSaidaDoPedido(pedido) == mini.system.wms.entity.enums.FluxoSaida.CONFERENCIA_ITEM) {
             if (pedido.separadoEm == null) {
                 throw new ConflictException("Conclua a separação do pedido antes de expedir.");
             }
@@ -116,7 +124,30 @@ public class ExpedicaoService {
         }
         entity.status = StatusExpedicao.EXPEDIDO;
         pedido.status = StatusPedido.EXPEDIDO;
+        integracoes.emitir(Evento.EXPEDICAO_CONFIRMADA, ExpedicaoResponse.from(entity));
         return entity;
+    }
+
+    @Transactional
+    public Expedicao faturar(Long id, FaturamentoRequest nota) {
+        if (!unidade.ehArmazem()) throw new AcessoNegadoException("O faturamento de expedição é uma operação de armazém.");
+        Expedicao expedicao = bloquear(id);
+        exigirPendente(expedicao);
+        exigirPedidoAberto(bloquearPedido(expedicao));
+        if (expedicao.faturadoEm != null) {
+            if (nota.chaveAcesso().equals(expedicao.nfeChave) && nota.numero().equals(expedicao.nfeNumero)
+                    && nota.serie().equals(expedicao.nfeSerie)) return expedicao;
+            throw new ConflictException("Esta expedição já possui uma nota fiscal registrada.");
+        }
+        if (repository.count("nfeChave", nota.chaveAcesso()) > 0) {
+            throw new ConflictException("Esta chave de NF-e já foi registrada em outra expedição.");
+        }
+        expedicao.nfeNumero = nota.numero();
+        expedicao.nfeSerie = nota.serie();
+        expedicao.nfeChave = nota.chaveAcesso();
+        expedicao.faturadoEm = java.time.Instant.now();
+        integracoes.emitir(Evento.FATURAMENTO_REGISTRADO, ExpedicaoResponse.from(expedicao));
+        return expedicao;
     }
 
     @Transactional

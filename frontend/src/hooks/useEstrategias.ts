@@ -31,7 +31,7 @@ export function useSalvarEstrategiaEstoque() {
   return useMutation({
     mutationFn: (body: EstrategiaEstoqueDto) => atualizarEstrategiaEstoque(body),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [...ESTRATEGIAS_KEY, 'estoque'] })
+      queryClient.invalidateQueries({ queryKey: ESTRATEGIAS_KEY })
     },
   })
 }
@@ -49,7 +49,7 @@ export function useSalvarEstrategiaPedido() {
   return useMutation({
     mutationFn: (body: EstrategiaPedidoDto) => atualizarEstrategiaPedido(body),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [...ESTRATEGIAS_KEY, 'pedido'] })
+      queryClient.invalidateQueries({ queryKey: ESTRATEGIAS_KEY })
     },
   })
 }
@@ -67,7 +67,7 @@ export function useSalvarEstrategiaRecebimento() {
   return useMutation({
     mutationFn: (body: EstrategiaRecebimentoDto) => atualizarEstrategiaRecebimento(body),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [...ESTRATEGIAS_KEY, 'recebimento'] })
+      queryClient.invalidateQueries({ queryKey: ESTRATEGIAS_KEY })
       queryClient.invalidateQueries({ queryKey: ['coletor-recebimento'] })
     },
   })
@@ -86,7 +86,7 @@ export function useSalvarEstrategiaExpedicao() {
   return useMutation({
     mutationFn: (body: EstrategiaExpedicaoDto) => atualizarEstrategiaExpedicao(body),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [...ESTRATEGIAS_KEY, 'expedicao'] })
+      queryClient.invalidateQueries({ queryKey: ESTRATEGIAS_KEY })
       queryClient.invalidateQueries({ queryKey: ['coletor-saida-status'] })
       queryClient.invalidateQueries({ queryKey: ['coletor-saida'] })
       queryClient.invalidateQueries({ queryKey: ['checkout'] })

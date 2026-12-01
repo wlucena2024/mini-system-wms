@@ -22,6 +22,8 @@ public record PedidoResponse(
         LocalDate data,
         StatusPedido status,
         String statusOperacional,
+        mini.system.wms.entity.enums.CanalPedido canalOperacional,
+        java.time.Instant confirmadoIntegracaoEm,
         ModoBaixa modoBaixa,
         BigDecimal valorTotal,
         List<ItemResponse> itens) {
@@ -66,6 +68,8 @@ public record PedidoResponse(
                 entity.data,
                 entity.status,
                 statusOperacional(entity),
+                entity.canalOperacional,
+                entity.confirmadoIntegracaoEm,
                 entity.modoBaixa,
                 total,
                 itens);
