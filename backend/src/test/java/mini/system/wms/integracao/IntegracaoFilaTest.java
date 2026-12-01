@@ -80,6 +80,29 @@ class IntegracaoFilaTest {
             assertTrue(detalhe.payload().contains("QA-91"));
             assertTrue(detalhe.resposta().contains("[oculto]"));
             assertFalse(detalhe.resposta().contains("teste-oculto"));
+            eventos.emitir(Evento.PEDIDO_CONFIRMADO, Map.of("id", 92));
+            eventos.emitir(Evento.PEDIDO_CONFIRMADO, Map.of("id", 93));
+        });
+
+        var emEnvio = fila.reservar(unidade);
+        assertNotNull(emEnvio);
+        QuarkusTransaction.requiringNew().run(() -> {
+            escopo(unidade);
+            destinos.excluir(destinos.listar().getFirst().id());
+            eventos.emitir(Evento.PEDIDO_CONFIRMADO, Map.of("id", 94));
+        });
+        fila.concluir(unidade, emEnvio, new IntegracaoHttp.Resultado(503, "Indisponível"), 20);
+        assertNull(fila.reservar(unidade));
+
+        QuarkusTransaction.requiringNew().run(() -> {
+            escopo(unidade);
+            var canceladas = (Number) em.createNativeQuery(
+                    "select count(*) from public.integracao_entrega where estado = 'CANCELADA'").getSingleResult();
+            assertEquals(2L, canceladas.longValue());
+            var registros = logs.listar(Direcao.SAIDA, 0);
+            assertEquals(3, registros.size());
+            assertEquals(emEnvio.id(), registros.getFirst().entregaId());
+            assertEquals(503, registros.getFirst().status());
         });
     }
 

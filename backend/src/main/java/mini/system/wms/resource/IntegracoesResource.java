@@ -62,6 +62,9 @@ public class IntegracoesResource {
         return destinos.salvar(id, destino);
     }
 
+    @DELETE @Path("/destinos/{id}") @Consumes(MediaType.WILDCARD)
+    public void excluir(@PathParam("id") long id) { destinos.excluir(id); }
+
     @GET @Path("/logs")
     public List<Log> consultar(@QueryParam("direcao") Direcao direcao, @QueryParam("pagina") @DefaultValue("0") int pagina) {
         return logs.listar(direcao, pagina);

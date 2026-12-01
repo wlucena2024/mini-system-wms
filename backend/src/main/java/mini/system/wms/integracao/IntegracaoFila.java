@@ -69,8 +69,11 @@ class IntegracaoFila {
             default -> 600;
         };
         int atualizada = em.createNativeQuery("""
-                update public.integracao_entrega set estado = ?3, proxima_em = now() + ?4 * interval '1 second'
-                where id = ?1 and tentativas = ?2 and estado = 'ENVIANDO'
+                update public.integracao_entrega e
+                set estado = case when ?3 = 'PENDENTE' and (not d.ativo or d.versao <> e.destino_versao)
+                    then 'CANCELADA' else ?3 end, proxima_em = now() + ?4 * interval '1 second'
+                from public.integracao_destino d
+                where e.id = ?1 and e.tentativas = ?2 and e.estado = 'ENVIANDO' and d.id = e.destino_id
                 """).setParameter(1, entrega.id()).setParameter(2, entrega.tentativa())
                 .setParameter(3, sucesso ? "ENTREGUE" : repetir ? "PENDENTE" : "FALHA")
                 .setParameter(4, repetir ? espera : 0).executeUpdate();

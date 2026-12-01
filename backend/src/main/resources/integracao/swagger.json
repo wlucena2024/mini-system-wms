@@ -1,0 +1,2962 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PonteWMS · Integrações",
+    "version": "1.0.0",
+    "description": "API de entrada para ERPs e intermediadores e contrato dos eventos que o PonteWMS envia aos destinos configurados. A credencial de entrada identifica a unidade e as operações liberadas."
+  },
+  "servers": [
+    {
+      "url": "/api/integracao/v1",
+      "description": "API de integração do PonteWMS"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Pedidos"
+    },
+    {
+      "name": "Recebimentos"
+    },
+    {
+      "name": "Estoque e inventário"
+    },
+    {
+      "name": "Expedição"
+    },
+    {
+      "name": "Eventos de saída"
+    }
+  ],
+  "security": [
+    {
+      "TokenIntegracao": []
+    }
+  ],
+  "paths": {
+    "/pedidos": {
+      "post": {
+        "operationId": "criarPedido",
+        "tags": [
+          "Pedidos"
+        ],
+        "summary": "Cria um pedido",
+        "description": "Reserva ou baixa estoque conforme o fluxo da unidade. Publica PEDIDO_CRIADO. Escopo exigido `PEDIDOS`.",
+        "x-pontewms-escopo": "PEDIDOS",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoEntrada"
+              },
+              "example": {
+                "tipo": "VIRTUAL",
+                "cliente": "Cliente de exemplo",
+                "plataforma": "ERP",
+                "numeroExterno": "ERP-548",
+                "canalOperacional": "ENTREGA",
+                "itens": [
+                  {
+                    "codigoProduto": "SKU-001",
+                    "quantidade": 5
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Registro criado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pedido"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SemEscopo"
+          },
+          "404": {
+            "$ref": "#/components/responses/NaoEncontrado"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflito"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadGrande"
+          },
+          "415": {
+            "$ref": "#/components/responses/FormatoInvalido"
+          },
+          "422": {
+            "$ref": "#/components/responses/RequisicaoInvalida"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          }
+        }
+      }
+    },
+    "/pedidos/{id}": {
+      "get": {
+        "operationId": "consultarPedido",
+        "tags": [
+          "Pedidos"
+        ],
+        "summary": "Consulta um pedido",
+        "description": "Escopo exigido `PEDIDOS`.",
+        "x-pontewms-escopo": "PEDIDOS",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Identificador"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consulta realizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pedido"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SemEscopo"
+          },
+          "404": {
+            "$ref": "#/components/responses/NaoEncontrado"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          }
+        }
+      }
+    },
+    "/pedidos/{id}/confirmar": {
+      "post": {
+        "operationId": "confirmarPedido",
+        "tags": [
+          "Pedidos"
+        ],
+        "summary": "Registra o aceite de um pedido",
+        "description": "Registra a data do primeiro aceite e publica PEDIDO_CONFIRMADO uma vez por pedido. Escopo exigido `PEDIDOS`.",
+        "x-pontewms-escopo": "PEDIDOS",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Identificador"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "description": "Esta ação pode ser chamada com corpo vazio.",
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "maxProperties": 0
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operação confirmada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pedido"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SemEscopo"
+          },
+          "404": {
+            "$ref": "#/components/responses/NaoEncontrado"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflito"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadGrande"
+          },
+          "422": {
+            "$ref": "#/components/responses/RequisicaoInvalida"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          }
+        }
+      }
+    },
+    "/pedidos/{id}/expedicao": {
+      "get": {
+        "operationId": "consultarExpedicaoDoPedido",
+        "tags": [
+          "Expedição"
+        ],
+        "summary": "Consulta a expedição pelo ID do pedido",
+        "description": "Escopo exigido `EXPEDICAO`.",
+        "x-pontewms-escopo": "EXPEDICAO",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Identificador"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consulta realizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Expedicao"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SemEscopo"
+          },
+          "404": {
+            "$ref": "#/components/responses/NaoEncontrado"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          }
+        }
+      }
+    },
+    "/recebimentos": {
+      "post": {
+        "operationId": "criarRecebimento",
+        "tags": [
+          "Recebimentos"
+        ],
+        "summary": "Cria um recebimento em rascunho",
+        "description": "Escopo exigido `RECEBIMENTOS`.",
+        "x-pontewms-escopo": "RECEBIMENTOS",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecebimentoEntrada"
+              },
+              "example": {
+                "fornecedor": "Fornecedor de exemplo",
+                "data": "2026-11-30",
+                "notaFiscal": "NF-100",
+                "itens": [
+                  {
+                    "codigoProduto": "SKU-001",
+                    "quantidade": 12,
+                    "custoUnitario": 10.5
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Registro criado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recebimento"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SemEscopo"
+          },
+          "404": {
+            "$ref": "#/components/responses/NaoEncontrado"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflito"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadGrande"
+          },
+          "415": {
+            "$ref": "#/components/responses/FormatoInvalido"
+          },
+          "422": {
+            "$ref": "#/components/responses/RequisicaoInvalida"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          }
+        }
+      }
+    },
+    "/recebimentos/{id}": {
+      "get": {
+        "operationId": "consultarRecebimento",
+        "tags": [
+          "Recebimentos"
+        ],
+        "summary": "Consulta um recebimento",
+        "description": "Escopo exigido `RECEBIMENTOS`.",
+        "x-pontewms-escopo": "RECEBIMENTOS",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Identificador"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consulta realizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recebimento"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SemEscopo"
+          },
+          "404": {
+            "$ref": "#/components/responses/NaoEncontrado"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          }
+        }
+      }
+    },
+    "/recebimentos/{id}/confirmar": {
+      "post": {
+        "operationId": "confirmarRecebimento",
+        "tags": [
+          "Recebimentos"
+        ],
+        "summary": "Confirma a entrada em estoque",
+        "description": "Respeita a conferência exigida pelo fluxo do recebimento. Para recebimento com nota fiscal, informe o custo unitário dos itens recebidos. Escopo exigido `RECEBIMENTOS`.",
+        "x-pontewms-escopo": "RECEBIMENTOS",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Identificador"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "description": "Esta ação pode ser chamada com corpo vazio.",
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "maxProperties": 0
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operação confirmada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recebimento"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SemEscopo"
+          },
+          "404": {
+            "$ref": "#/components/responses/NaoEncontrado"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflito"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadGrande"
+          },
+          "422": {
+            "$ref": "#/components/responses/RequisicaoInvalida"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          }
+        }
+      }
+    },
+    "/estoque": {
+      "get": {
+        "operationId": "consultarEstoque",
+        "tags": [
+          "Estoque e inventário"
+        ],
+        "summary": "Consulta o saldo de estoque",
+        "description": "Escopo exigido `ESTOQUE_LEITURA`.",
+        "x-pontewms-escopo": "ESTOQUE_LEITURA",
+        "parameters": [
+          {
+            "name": "codigoProduto",
+            "in": "query",
+            "description": "Código do produto no PonteWMS.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "description": "Página iniciada em zero, com até 100 registros.",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consulta realizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SaldoEstoque"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SemEscopo"
+          },
+          "422": {
+            "$ref": "#/components/responses/RequisicaoInvalida"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          }
+        }
+      }
+    },
+    "/movimentacoes": {
+      "get": {
+        "operationId": "consultarMovimentacoes",
+        "tags": [
+          "Estoque e inventário"
+        ],
+        "summary": "Consulta as movimentações de estoque",
+        "description": "Ordena os movimentos mais recentes primeiro. Escopo exigido `ESTOQUE_LEITURA`.",
+        "x-pontewms-escopo": "ESTOQUE_LEITURA",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "query",
+            "description": "Tipo de movimento.",
+            "schema": {
+              "$ref": "#/components/schemas/TipoMovimentacao"
+            }
+          },
+          {
+            "name": "produtoId",
+            "in": "query",
+            "description": "Identificador do produto.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "transacaoId",
+            "in": "query",
+            "description": "Identificador que agrupa movimentos da mesma operação.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "inicio",
+            "in": "query",
+            "description": "Data inicial do período.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "fim",
+            "in": "query",
+            "description": "Data final do período.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "origemTipo",
+            "in": "query",
+            "description": "Tipo do documento de origem.",
+            "schema": {
+              "$ref": "#/components/schemas/OrigemDocumento"
+            }
+          },
+          {
+            "name": "documento",
+            "in": "query",
+            "description": "Referência do documento de origem.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "description": "Página iniciada em zero, com até 100 registros.",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 21474836,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consulta realizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Movimentacao"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SemEscopo"
+          },
+          "422": {
+            "$ref": "#/components/responses/RequisicaoInvalida"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          }
+        }
+      }
+    },
+    "/inventarios": {
+      "get": {
+        "operationId": "listarInventarios",
+        "tags": [
+          "Estoque e inventário"
+        ],
+        "summary": "Lista as contagens de inventário",
+        "description": "Escopo exigido `ESTOQUE_LEITURA`.",
+        "x-pontewms-escopo": "ESTOQUE_LEITURA",
+        "parameters": [
+          {
+            "name": "pagina",
+            "in": "query",
+            "description": "Página iniciada em zero, com até 50 registros.",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 42949672,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consulta realizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ContagemInventario"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SemEscopo"
+          },
+          "422": {
+            "$ref": "#/components/responses/RequisicaoInvalida"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          }
+        }
+      },
+      "post": {
+        "operationId": "registrarContagem",
+        "tags": [
+          "Estoque e inventário"
+        ],
+        "summary": "Registra uma contagem pendente",
+        "description": "Escopo exigido `ESTOQUE_AJUSTE`.",
+        "x-pontewms-escopo": "ESTOQUE_AJUSTE",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContagemEntrada"
+              },
+              "example": {
+                "codigoProduto": "SKU-001",
+                "quantidade": 7,
+                "motivo": "Contagem de inventário"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Registro criado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContagemInventario"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SemEscopo"
+          },
+          "404": {
+            "$ref": "#/components/responses/NaoEncontrado"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflito"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadGrande"
+          },
+          "415": {
+            "$ref": "#/components/responses/FormatoInvalido"
+          },
+          "422": {
+            "$ref": "#/components/responses/RequisicaoInvalida"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          }
+        }
+      }
+    },
+    "/inventarios/{id}/aprovar": {
+      "post": {
+        "operationId": "aprovarInventario",
+        "tags": [
+          "Estoque e inventário"
+        ],
+        "summary": "Aprova uma contagem e ajusta o saldo",
+        "description": "A aprovação exige que o estoque permaneça compatível com a contagem e as reservas ativas. Escopo exigido `ESTOQUE_AJUSTE`.",
+        "x-pontewms-escopo": "ESTOQUE_AJUSTE",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Identificador"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "description": "Esta ação pode ser chamada com corpo vazio.",
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "maxProperties": 0
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operação confirmada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContagemInventario"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SemEscopo"
+          },
+          "404": {
+            "$ref": "#/components/responses/NaoEncontrado"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflito"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadGrande"
+          },
+          "422": {
+            "$ref": "#/components/responses/RequisicaoInvalida"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          }
+        }
+      }
+    },
+    "/ajustes-estoque": {
+      "post": {
+        "operationId": "ajustarEstoque",
+        "tags": [
+          "Estoque e inventário"
+        ],
+        "summary": "Registra e aprova um ajuste em uma só operação",
+        "description": "Escopo exigido `ESTOQUE_AJUSTE`.",
+        "x-pontewms-escopo": "ESTOQUE_AJUSTE",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContagemEntrada"
+              },
+              "example": {
+                "codigoProduto": "SKU-001",
+                "quantidade": 7,
+                "motivo": "Ajuste após contagem física"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Registro criado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContagemInventario"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SemEscopo"
+          },
+          "404": {
+            "$ref": "#/components/responses/NaoEncontrado"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflito"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadGrande"
+          },
+          "415": {
+            "$ref": "#/components/responses/FormatoInvalido"
+          },
+          "422": {
+            "$ref": "#/components/responses/RequisicaoInvalida"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          }
+        }
+      }
+    },
+    "/expedicoes": {
+      "post": {
+        "operationId": "criarExpedicao",
+        "tags": [
+          "Expedição"
+        ],
+        "summary": "Cria uma expedição pendente",
+        "description": "Escopo exigido `EXPEDICAO`.",
+        "x-pontewms-escopo": "EXPEDICAO",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpedicaoEntrada"
+              },
+              "example": {
+                "pedidoId": 548,
+                "transportadora": "Transportadora de exemplo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Registro criado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Expedicao"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SemEscopo"
+          },
+          "404": {
+            "$ref": "#/components/responses/NaoEncontrado"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflito"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadGrande"
+          },
+          "415": {
+            "$ref": "#/components/responses/FormatoInvalido"
+          },
+          "422": {
+            "$ref": "#/components/responses/RequisicaoInvalida"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          }
+        }
+      }
+    },
+    "/expedicoes/{id}": {
+      "get": {
+        "operationId": "consultarExpedicao",
+        "tags": [
+          "Expedição"
+        ],
+        "summary": "Consulta uma expedição e seu faturamento",
+        "description": "Escopo exigido `EXPEDICAO`.",
+        "x-pontewms-escopo": "EXPEDICAO",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Identificador"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consulta realizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Expedicao"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SemEscopo"
+          },
+          "404": {
+            "$ref": "#/components/responses/NaoEncontrado"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          }
+        }
+      }
+    },
+    "/expedicoes/{id}/faturamento": {
+      "post": {
+        "operationId": "registrarFaturamento",
+        "tags": [
+          "Expedição"
+        ],
+        "summary": "Vincula uma NF-e à expedição",
+        "description": "Disponível para expedições pendentes do armazém. A NF-e deve ser emitida e autorizada pelo sistema fiscal antes do registro no PonteWMS. Escopo exigido `FATURAMENTO`.",
+        "x-pontewms-escopo": "FATURAMENTO",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Identificador"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FaturamentoEntrada"
+              },
+              "example": {
+                "numero": "11",
+                "serie": "1",
+                "chaveAcesso": "35260112345678000155550010000000111000000110"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operação confirmada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Expedicao"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SemEscopo"
+          },
+          "404": {
+            "$ref": "#/components/responses/NaoEncontrado"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflito"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadGrande"
+          },
+          "415": {
+            "$ref": "#/components/responses/FormatoInvalido"
+          },
+          "422": {
+            "$ref": "#/components/responses/RequisicaoInvalida"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          }
+        }
+      }
+    },
+    "/expedicoes/{id}/confirmar": {
+      "post": {
+        "operationId": "confirmarExpedicao",
+        "tags": [
+          "Expedição"
+        ],
+        "summary": "Confirma a expedição",
+        "description": "Aplica as regras de separação, checkout e leitura de volumes do pedido. Consome a reserva de estoque quando aplicável. Escopo exigido `EXPEDICAO`.",
+        "x-pontewms-escopo": "EXPEDICAO",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Identificador"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "description": "Esta ação pode ser chamada com corpo vazio.",
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "maxProperties": 0
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operação confirmada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Expedicao"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SemEscopo"
+          },
+          "404": {
+            "$ref": "#/components/responses/NaoEncontrado"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflito"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadGrande"
+          },
+          "422": {
+            "$ref": "#/components/responses/RequisicaoInvalida"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {
+    "eventoPonteWMS": {
+      "servers": [
+        {
+          "url": "https://erp.exemplo.com/webhook",
+          "description": "Endereço HTTPS do destino. Use a URL cadastrada nas configurações de integração."
+        }
+      ],
+      "post": {
+        "operationId": "receberEventoPonteWMSPost",
+        "tags": [
+          "Eventos de saída"
+        ],
+        "summary": "Recebe um evento do PonteWMS via POST",
+        "description": "O método, a URL, o Content-Type e a autenticação são configurados para cada destino. A entrega pode ser repetida em falhas de rede, HTTP 408, 429 ou 5xx, com até quatro tentativas. Use o ID do evento para processá-lo uma única vez.",
+        "security": [
+          {
+            "WebhookBasic": []
+          },
+          {
+            "WebhookBearer": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ChaveEvento"
+          },
+          {
+            "$ref": "#/components/parameters/NomeEvento"
+          }
+        ],
+        "requestBody": {
+          "$ref": "#/components/requestBodies/EventoWebhook"
+        },
+        "responses": {
+          "408": {
+            "description": "Tempo limite. O PonteWMS agenda uma nova tentativa."
+          },
+          "429": {
+            "description": "Limite de requisições. O PonteWMS agenda uma nova tentativa."
+          },
+          "2XX": {
+            "description": "Evento recebido com sucesso."
+          },
+          "5XX": {
+            "description": "Falha no destino. O PonteWMS agenda uma nova tentativa."
+          },
+          "default": {
+            "description": "Resposta registrada no log do destino."
+          }
+        }
+      },
+      "put": {
+        "operationId": "receberEventoPonteWMSPut",
+        "tags": [
+          "Eventos de saída"
+        ],
+        "summary": "Recebe um evento do PonteWMS via PUT",
+        "description": "O método, a URL, o Content-Type e a autenticação são configurados para cada destino. A entrega pode ser repetida em falhas de rede, HTTP 408, 429 ou 5xx, com até quatro tentativas. Use o ID do evento para processá-lo uma única vez.",
+        "security": [
+          {
+            "WebhookBasic": []
+          },
+          {
+            "WebhookBearer": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ChaveEvento"
+          },
+          {
+            "$ref": "#/components/parameters/NomeEvento"
+          }
+        ],
+        "requestBody": {
+          "$ref": "#/components/requestBodies/EventoWebhook"
+        },
+        "responses": {
+          "408": {
+            "description": "Tempo limite. O PonteWMS agenda uma nova tentativa."
+          },
+          "429": {
+            "description": "Limite de requisições. O PonteWMS agenda uma nova tentativa."
+          },
+          "2XX": {
+            "description": "Evento recebido com sucesso."
+          },
+          "5XX": {
+            "description": "Falha no destino. O PonteWMS agenda uma nova tentativa."
+          },
+          "default": {
+            "description": "Resposta registrada no log do destino."
+          }
+        }
+      },
+      "patch": {
+        "operationId": "receberEventoPonteWMSPatch",
+        "tags": [
+          "Eventos de saída"
+        ],
+        "summary": "Recebe um evento do PonteWMS via PATCH",
+        "description": "O método, a URL, o Content-Type e a autenticação são configurados para cada destino. A entrega pode ser repetida em falhas de rede, HTTP 408, 429 ou 5xx, com até quatro tentativas. Use o ID do evento para processá-lo uma única vez.",
+        "security": [
+          {
+            "WebhookBasic": []
+          },
+          {
+            "WebhookBearer": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ChaveEvento"
+          },
+          {
+            "$ref": "#/components/parameters/NomeEvento"
+          }
+        ],
+        "requestBody": {
+          "$ref": "#/components/requestBodies/EventoWebhook"
+        },
+        "responses": {
+          "408": {
+            "description": "Tempo limite. O PonteWMS agenda uma nova tentativa."
+          },
+          "429": {
+            "description": "Limite de requisições. O PonteWMS agenda uma nova tentativa."
+          },
+          "2XX": {
+            "description": "Evento recebido com sucesso."
+          },
+          "5XX": {
+            "description": "Falha no destino. O PonteWMS agenda uma nova tentativa."
+          },
+          "default": {
+            "description": "Resposta registrada no log do destino."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "TokenIntegracao": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Token de entrada gerado para um sistema em Configurações de integração. Envie-o no cabeçalho Authorization."
+      },
+      "WebhookBasic": {
+        "type": "http",
+        "scheme": "basic",
+        "description": "Usuário e senha definidos na configuração do destino de saída."
+      },
+      "WebhookBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Token definido na configuração do destino de saída."
+      }
+    },
+    "parameters": {
+      "Identificador": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Identificador do registro no PonteWMS.",
+        "schema": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        }
+      },
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "description": "UUID da operação. Ao repetir uma chamada, use a mesma credencial, a mesma chave, a mesma rota e o mesmo corpo.",
+        "example": "51e52406-ad8b-4219-b956-f41ce20570a2"
+      },
+      "ChaveEvento": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "description": "ID do evento. O valor permanece o mesmo nas novas tentativas de entrega."
+      },
+      "NomeEvento": {
+        "name": "X-PonteWMS-Evento",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/TipoEvento"
+        },
+        "description": "Nome do evento enviado no corpo."
+      }
+    },
+    "responses": {
+      "NaoAutenticado": {
+        "description": "Credencial de integração ausente, inválida ou revogada."
+      },
+      "SemEscopo": {
+        "description": "A credencial não tem permissão para esta operação ou a operação não se aplica à unidade.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Erro"
+            }
+          }
+        }
+      },
+      "NaoEncontrado": {
+        "description": "Registro indisponível na unidade autenticada.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Erro"
+            }
+          }
+        }
+      },
+      "Conflito": {
+        "description": "O estado atual impede a operação, ou a chave de idempotência já foi usada com outros dados.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Erro"
+            }
+          }
+        }
+      },
+      "RequisicaoInvalida": {
+        "description": "Campos inválidos, chave ausente ou regra de negócio não atendida.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Erro"
+            }
+          }
+        }
+      },
+      "PayloadGrande": {
+        "description": "O payload excede 128 KiB."
+      },
+      "FormatoInvalido": {
+        "description": "Envie o corpo com Content-Type application/json."
+      },
+      "ErroInterno": {
+        "description": "Erro interno do servidor.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Erro"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "DataHoraLocal": {
+        "type": "string",
+        "description": "Data e hora local do servidor, sem offset de fuso horário.",
+        "examples": [
+          "2026-11-30T14:35:20"
+        ]
+      },
+      "TipoPedido": {
+        "type": "string",
+        "enum": [
+          "FISICO",
+          "VIRTUAL"
+        ]
+      },
+      "CanalPedido": {
+        "type": "string",
+        "enum": [
+          "BALCAO",
+          "ENTREGA"
+        ]
+      },
+      "PedidoEntrada": {
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "$ref": "#/components/schemas/TipoPedido"
+          },
+          "cliente": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plataforma": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "numeroExterno": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "canalOperacional": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CanalPedido"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemEntrada"
+            },
+            "minItems": 1,
+            "maxItems": 500
+          }
+        },
+        "required": [
+          "tipo",
+          "itens"
+        ],
+        "additionalProperties": false
+      },
+      "RecebimentoEntrada": {
+        "type": "object",
+        "properties": {
+          "fornecedor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "data": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notaFiscal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemEntrada"
+            },
+            "minItems": 1,
+            "maxItems": 500
+          }
+        },
+        "required": [
+          "itens"
+        ],
+        "additionalProperties": false
+      },
+      "ItemEntrada": {
+        "type": "object",
+        "properties": {
+          "produtoId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "codigoProduto": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "\\S",
+                "description": "Código do produto no PonteWMS."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quantidade": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "description": "Quantidade na unidade base do produto."
+          },
+          "custoUnitario": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "exclusiveMaximum": 1000000000000,
+                "description": "Até 12 dígitos inteiros e 6 decimais na unidade base."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "quantidade"
+        ],
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "produtoId"
+            ],
+            "properties": {
+              "produtoId": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              "codigoProduto": {
+                "type": "null"
+              }
+            }
+          },
+          {
+            "required": [
+              "codigoProduto"
+            ],
+            "properties": {
+              "produtoId": {
+                "type": "null"
+              },
+              "codigoProduto": {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "\\S",
+                "description": "Código do produto no PonteWMS."
+              }
+            }
+          }
+        ]
+      },
+      "ContagemEntrada": {
+        "type": "object",
+        "properties": {
+          "produtoId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "codigoProduto": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "\\S",
+                "description": "Código do produto no PonteWMS."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quantidade": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "Total físico contado na unidade base. Informe o saldo desejado em vez da diferença."
+          },
+          "motivo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "quantidade",
+          "motivo"
+        ],
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "produtoId"
+            ],
+            "properties": {
+              "produtoId": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              "codigoProduto": {
+                "type": "null"
+              }
+            }
+          },
+          {
+            "required": [
+              "codigoProduto"
+            ],
+            "properties": {
+              "produtoId": {
+                "type": "null"
+              },
+              "codigoProduto": {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "\\S",
+                "description": "Código do produto no PonteWMS."
+              }
+            }
+          }
+        ]
+      },
+      "ExpedicaoEntrada": {
+        "type": "object",
+        "properties": {
+          "pedidoId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "transportadora": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observacao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "pedidoId"
+        ],
+        "additionalProperties": false
+      },
+      "FaturamentoEntrada": {
+        "type": "object",
+        "properties": {
+          "numero": {
+            "type": "string",
+            "pattern": "^[0-9]{1,9}$"
+          },
+          "serie": {
+            "type": "string",
+            "pattern": "^[0-9]{1,3}$"
+          },
+          "chaveAcesso": {
+            "type": "string",
+            "pattern": "^[0-9]{44}$"
+          }
+        },
+        "required": [
+          "numero",
+          "serie",
+          "chaveAcesso"
+        ],
+        "additionalProperties": false
+      },
+      "Pedido": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "numero": {
+            "type": "string"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoPedido"
+          },
+          "plataforma": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "numeroExterno": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cliente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "data": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "RESERVADO",
+              "BAIXADO",
+              "EXPEDIDO",
+              "CANCELADO"
+            ]
+          },
+          "statusOperacional": {
+            "type": "string",
+            "enum": [
+              "RESERVADO",
+              "BAIXADO",
+              "EXPEDIDO",
+              "CANCELADO",
+              "SEPARADO",
+              "CONFERIDO"
+            ]
+          },
+          "canalOperacional": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CanalPedido"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confirmadoIntegracaoEm": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "modoBaixa": {
+            "type": "string",
+            "enum": [
+              "RESERVA",
+              "BAIXA_DIRETA"
+            ]
+          },
+          "valorTotal": {
+            "type": "number"
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemPedido"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "numero",
+          "tipo",
+          "plataforma",
+          "numeroExterno",
+          "cliente",
+          "data",
+          "status",
+          "statusOperacional",
+          "canalOperacional",
+          "confirmadoIntegracaoEm",
+          "modoBaixa",
+          "valorTotal",
+          "itens"
+        ]
+      },
+      "ItemPedido": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "produtoId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "produtoCodigo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quantidade": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "quantidadeSolicitada": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int32"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valorUnitario": {
+            "type": "number"
+          },
+          "valorTotal": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "produtoId",
+          "produtoCodigo",
+          "quantidade",
+          "quantidadeSolicitada",
+          "valorUnitario",
+          "valorTotal"
+        ]
+      },
+      "Recebimento": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "fornecedor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "data": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "RASCUNHO",
+              "CONFIRMADO",
+              "CANCELADO"
+            ]
+          },
+          "valorTotal": {
+            "type": "number"
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemRecebimento"
+            }
+          },
+          "notaFiscal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "motivoDivergencia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "divergenciaAprovadaPor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "conferenciaObrigatoria": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "fornecedor",
+          "data",
+          "status",
+          "valorTotal",
+          "itens",
+          "notaFiscal",
+          "motivoDivergencia",
+          "divergenciaAprovadaPor",
+          "conferenciaObrigatoria"
+        ]
+      },
+      "ItemRecebimento": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "produtoId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "produtoCodigo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "produtoNome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quantidade": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "quantidadeRecebida": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int32"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "custoUnitario": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valorTotal": {
+            "type": "number"
+          },
+          "ean13": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quantidadeConferida": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unidadeSigla": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "embalagens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Embalagem"
+            }
+          },
+          "valorUnitario": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "produtoId",
+          "produtoCodigo",
+          "produtoNome",
+          "quantidade",
+          "quantidadeRecebida",
+          "custoUnitario",
+          "valorTotal",
+          "ean13",
+          "quantidadeConferida",
+          "unidadeSigla",
+          "embalagens",
+          "valorUnitario"
+        ]
+      },
+      "Embalagem": {
+        "type": "object",
+        "properties": {
+          "unidadeMedidaId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "sigla": {
+            "type": "string"
+          },
+          "ean13": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quantidadeNaBase": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "fatorConversao": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "base": {
+            "type": "boolean"
+          },
+          "palete": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComposicaoPalete"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "codigoInterno": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "unidadeMedidaId",
+          "sigla",
+          "ean13",
+          "quantidadeNaBase",
+          "fatorConversao",
+          "base",
+          "palete",
+          "codigoInterno"
+        ]
+      },
+      "ComposicaoPalete": {
+        "type": "object",
+        "properties": {
+          "unidadeComponenteId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "lastro": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "camadas": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "alturaCm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "unidadeComponenteId",
+          "lastro",
+          "camadas",
+          "alturaCm"
+        ]
+      },
+      "Expedicao": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "pedidoId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "pedidoNumero": {
+            "type": "string"
+          },
+          "data": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDENTE",
+              "EXPEDIDO",
+              "CANCELADO"
+            ]
+          },
+          "transportadora": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observacao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pedidoSeparado": {
+            "type": "boolean"
+          },
+          "checkoutConcluido": {
+            "type": "boolean"
+          },
+          "fluxoSaida": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "BALCAO",
+                  "CONFERENCIA_ITEM",
+                  "CHECKOUT_VOLUMES"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "faturamento": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Faturamento"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "pedidoId",
+          "pedidoNumero",
+          "data",
+          "status",
+          "transportadora",
+          "observacao",
+          "pedidoSeparado",
+          "checkoutConcluido",
+          "fluxoSaida",
+          "faturamento"
+        ]
+      },
+      "Faturamento": {
+        "type": "object",
+        "properties": {
+          "numero": {
+            "type": "string",
+            "pattern": "^[0-9]{1,9}$"
+          },
+          "serie": {
+            "type": "string",
+            "pattern": "^[0-9]{1,3}$"
+          },
+          "chaveAcesso": {
+            "type": "string",
+            "pattern": "^[0-9]{44}$"
+          },
+          "registradoEm": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "numero",
+          "serie",
+          "chaveAcesso",
+          "registradoEm"
+        ]
+      },
+      "SaldoEstoque": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "codigo": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "estoqueMinimo": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "saldoFisico": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "saldoReservado": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "saldoDisponivel": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "precoVenda": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "custoMedioUnitario": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valorEstoque": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valorUnitario": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "codigo",
+          "nome",
+          "estoqueMinimo",
+          "saldoFisico",
+          "saldoReservado",
+          "saldoDisponivel",
+          "precoVenda",
+          "custoMedioUnitario",
+          "valorEstoque",
+          "valorUnitario"
+        ]
+      },
+      "TipoMovimentacao": {
+        "type": "string",
+        "enum": [
+          "ENTRADA",
+          "SAIDA",
+          "RESERVA",
+          "LIBERACAO_RESERVA",
+          "ESTORNO_RECEBIMENTO",
+          "ESTORNO_EXPEDICAO"
+        ]
+      },
+      "OrigemDocumento": {
+        "type": "string",
+        "enum": [
+          "RECEBIMENTO",
+          "PEDIDO",
+          "EXPEDICAO",
+          "AJUSTE"
+        ]
+      },
+      "Movimentacao": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "transacaoId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "produtoId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "produtoCodigo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "produtoNome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoMovimentacao"
+          },
+          "quantidade": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dataHora": {
+            "$ref": "#/components/schemas/DataHoraLocal"
+          },
+          "origemTipo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrigemDocumento"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "origemId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "origemNumero": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observacao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "transacaoId",
+          "produtoId",
+          "produtoCodigo",
+          "produtoNome",
+          "tipo",
+          "quantidade",
+          "dataHora",
+          "origemTipo",
+          "origemId",
+          "origemNumero",
+          "observacao"
+        ]
+      },
+      "ContagemInventario": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "produtoId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "produtoCodigo": {
+            "type": "string"
+          },
+          "produtoNome": {
+            "type": "string"
+          },
+          "unidade": {
+            "type": "string"
+          },
+          "saldoAnterior": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "quantidadeContada": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "contadoPor": {
+            "type": "string"
+          },
+          "contadoEm": {
+            "$ref": "#/components/schemas/DataHoraLocal"
+          },
+          "aprovadoPor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "aprovadoEm": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DataHoraLocal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "canceladoEm": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DataHoraLocal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "produtoId",
+          "produtoCodigo",
+          "produtoNome",
+          "unidade",
+          "saldoAnterior",
+          "quantidadeContada",
+          "motivo",
+          "contadoPor",
+          "contadoEm",
+          "aprovadoPor",
+          "aprovadoEm",
+          "canceladoEm"
+        ]
+      },
+      "Erro": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "$ref": "#/components/schemas/DataHoraLocal"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "violations": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Violacao"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "error",
+          "message",
+          "timestamp",
+          "path",
+          "violations"
+        ]
+      },
+      "Violacao": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "message"
+        ]
+      },
+      "TipoEvento": {
+        "type": "string",
+        "enum": [
+          "PEDIDO_CRIADO",
+          "PEDIDO_CONFIRMADO",
+          "RECEBIMENTO_CRIADO",
+          "RECEBIMENTO_CONFIRMADO",
+          "FATURAMENTO_REGISTRADO",
+          "EXPEDICAO_CRIADA",
+          "EXPEDICAO_CONFIRMADA",
+          "INVENTARIO_CONTADO",
+          "ESTOQUE_AJUSTADO",
+          "MOVIMENTACAO_ESTOQUE"
+        ]
+      },
+      "EventoSaida": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "evento": {
+            "$ref": "#/components/schemas/TipoEvento"
+          },
+          "ocorridoEm": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dados": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "evento",
+          "ocorridoEm",
+          "dados"
+        ],
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "properties": {
+              "evento": {
+                "const": "PEDIDO_CRIADO"
+              },
+              "dados": {
+                "$ref": "#/components/schemas/Pedido"
+              }
+            }
+          },
+          {
+            "properties": {
+              "evento": {
+                "const": "PEDIDO_CONFIRMADO"
+              },
+              "dados": {
+                "$ref": "#/components/schemas/Pedido"
+              }
+            }
+          },
+          {
+            "properties": {
+              "evento": {
+                "const": "RECEBIMENTO_CRIADO"
+              },
+              "dados": {
+                "$ref": "#/components/schemas/Recebimento"
+              }
+            }
+          },
+          {
+            "properties": {
+              "evento": {
+                "const": "RECEBIMENTO_CONFIRMADO"
+              },
+              "dados": {
+                "$ref": "#/components/schemas/Recebimento"
+              }
+            }
+          },
+          {
+            "properties": {
+              "evento": {
+                "const": "FATURAMENTO_REGISTRADO"
+              },
+              "dados": {
+                "$ref": "#/components/schemas/Expedicao"
+              }
+            }
+          },
+          {
+            "properties": {
+              "evento": {
+                "const": "EXPEDICAO_CRIADA"
+              },
+              "dados": {
+                "$ref": "#/components/schemas/Expedicao"
+              }
+            }
+          },
+          {
+            "properties": {
+              "evento": {
+                "const": "EXPEDICAO_CONFIRMADA"
+              },
+              "dados": {
+                "$ref": "#/components/schemas/Expedicao"
+              }
+            }
+          },
+          {
+            "properties": {
+              "evento": {
+                "const": "INVENTARIO_CONTADO"
+              },
+              "dados": {
+                "$ref": "#/components/schemas/ContagemInventario"
+              }
+            }
+          },
+          {
+            "properties": {
+              "evento": {
+                "const": "ESTOQUE_AJUSTADO"
+              },
+              "dados": {
+                "$ref": "#/components/schemas/ContagemInventario"
+              }
+            }
+          },
+          {
+            "properties": {
+              "evento": {
+                "const": "MOVIMENTACAO_ESTOQUE"
+              },
+              "dados": {
+                "$ref": "#/components/schemas/Movimentacao"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "requestBodies": {
+      "EventoWebhook": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/EventoSaida"
+            },
+            "example": {
+              "id": "68830187-38e0-418d-871f-cc8fb5329a0d",
+              "evento": "PEDIDO_CONFIRMADO",
+              "ocorridoEm": "2026-11-30T17:15:00Z",
+              "dados": {
+                "id": 548,
+                "numero": "PV1548",
+                "tipo": "VIRTUAL",
+                "plataforma": "ERP",
+                "numeroExterno": "ERP-548",
+                "cliente": "Cliente de exemplo",
+                "data": "2026-11-30",
+                "status": "RESERVADO",
+                "statusOperacional": "RESERVADO",
+                "canalOperacional": "ENTREGA",
+                "confirmadoIntegracaoEm": "2026-11-30T17:15:00Z",
+                "modoBaixa": "RESERVA",
+                "valorTotal": 52.5,
+                "itens": [
+                  {
+                    "id": 1,
+                    "produtoId": 101,
+                    "produtoCodigo": "SKU-001",
+                    "quantidade": 5,
+                    "quantidadeSolicitada": null,
+                    "valorUnitario": 10.5,
+                    "valorTotal": 52.5
+                  }
+                ]
+              }
+            }
+          },
+          "application/vnd.erp+json": {
+            "schema": {
+              "$ref": "#/components/schemas/EventoSaida"
+            },
+            "example": {
+              "id": "68830187-38e0-418d-871f-cc8fb5329a0d",
+              "evento": "PEDIDO_CONFIRMADO",
+              "ocorridoEm": "2026-11-30T17:15:00Z",
+              "dados": {
+                "id": 548,
+                "numero": "PV1548",
+                "tipo": "VIRTUAL",
+                "plataforma": "ERP",
+                "numeroExterno": "ERP-548",
+                "cliente": "Cliente de exemplo",
+                "data": "2026-11-30",
+                "status": "RESERVADO",
+                "statusOperacional": "RESERVADO",
+                "canalOperacional": "ENTREGA",
+                "confirmadoIntegracaoEm": "2026-11-30T17:15:00Z",
+                "modoBaixa": "RESERVA",
+                "valorTotal": 52.5,
+                "itens": [
+                  {
+                    "id": 1,
+                    "produtoId": 101,
+                    "produtoCodigo": "SKU-001",
+                    "quantidade": 5,
+                    "quantidadeSolicitada": null,
+                    "valorUnitario": 10.5,
+                    "valorTotal": 52.5
+                  }
+                ]
+              }
+            }
+          },
+          "application/x-www-form-urlencoded": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "payload": {
+                  "type": "string",
+                  "description": "Envelope JSON serializado e enviado no campo payload do formulário."
+                }
+              },
+              "required": [
+                "payload"
+              ],
+              "additionalProperties": false
+            },
+            "example": {
+              "payload": "{\"id\":\"68830187-38e0-418d-871f-cc8fb5329a0d\",\"evento\":\"PEDIDO_CONFIRMADO\",\"ocorridoEm\":\"2026-11-30T17:15:00Z\",\"dados\":{\"id\":548,\"numero\":\"PV1548\",\"tipo\":\"VIRTUAL\",\"plataforma\":\"ERP\",\"numeroExterno\":\"ERP-548\",\"cliente\":\"Cliente de exemplo\",\"data\":\"2026-11-30\",\"status\":\"RESERVADO\",\"statusOperacional\":\"RESERVADO\",\"canalOperacional\":\"ENTREGA\",\"confirmadoIntegracaoEm\":\"2026-11-30T17:15:00Z\",\"modoBaixa\":\"RESERVA\",\"valorTotal\":52.5,\"itens\":[{\"id\":1,\"produtoId\":101,\"produtoCodigo\":\"SKU-001\",\"quantidade\":5,\"quantidadeSolicitada\":null,\"valorUnitario\":10.5,\"valorTotal\":52.5}]}}"
+            }
+          }
+        }
+      }
+    }
+  }
+}

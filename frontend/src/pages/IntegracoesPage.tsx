@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDownLeft, ArrowUpRight, ClipboardList, Copy, KeyRound, Pencil, Plug, Plus, ShieldOff } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, BookOpen, ClipboardList, Copy, KeyRound, Pencil, Plug, Plus, ShieldOff, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { buscarLog, criarCredencial, ESCOPOS_INTEGRACAO, EVENTOS_INTEGRACAO, listarCredenciais, listarDestinos, listarLogs, revogarCredencial, salvarDestino } from '../api/integracoes'
+import { buscarLog, criarCredencial, ESCOPOS_INTEGRACAO, EVENTOS_INTEGRACAO, excluirDestino, listarCredenciais, listarDestinos, listarLogs, revogarCredencial, salvarDestino } from '../api/integracoes'
 import type { CredencialIntegracao, DestinoIntegracao, DestinoIntegracaoRequest, DirecaoIntegracao, EscopoIntegracao, EventoIntegracao } from '../api/integracoes'
 import { useAuth } from '../auth/AuthContext'
-import { ROTA_INTEGRACOES } from '../auth/permissoesTelas'
+import { ROTA_DOCUMENTACAO_INTEGRACAO, ROTA_INTEGRACOES } from '../auth/permissoesTelas'
 import { Button } from '../components/Button'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { EmptyState } from '../components/EmptyState'
@@ -190,8 +190,18 @@ export function ConfiguracoesIntegracaoPage() {
   const cache = useQueryClient()
   const { showToast } = useToast()
   const [edicao, setEdicao] = useState<DestinoIntegracao | null | undefined>()
+  const [exclusao, setExclusao] = useState<DestinoIntegracao | null>(null)
   const [abrirCredencial, setAbrirCredencial] = useState(false)
   const [revogacao, setRevogacao] = useState<CredencialIntegracao | null>(null)
+  const excluir = useMutation({
+    mutationFn: excluirDestino,
+    onSuccess: (_, id) => {
+      cache.setQueryData<DestinoIntegracao[]>(chaveDestinos, (atuais) => atuais?.filter((destino) => destino.id !== id))
+      void cache.invalidateQueries({ queryKey: chaveDestinos })
+      showToast('Destino excluído.', 'success')
+      setExclusao(null)
+    },
+  })
   const revogar = useMutation({
     mutationFn: revogarCredencial,
     onSuccess: () => {
@@ -204,7 +214,12 @@ export function ConfiguracoesIntegracaoPage() {
 
   return <section className="page">
     <PageHeader title="Configurações de integração" icon={Plug} highlight description="Conecte o PonteWMS ao ERP e a outros sistemas.">
-      <Link className="btn btn--secondary btn--sm" to={ROTA_INTEGRACOES + '/logs'}>Ver logs</Link>
+      <div className="page__actions">
+        <Link className="btn btn--secondary btn--sm" to={ROTA_DOCUMENTACAO_INTEGRACAO}>
+          <BookOpen size={16} aria-hidden="true" /> Documentação da API
+        </Link>
+        <Link className="btn btn--secondary btn--sm" to={ROTA_INTEGRACOES + '/logs'}>Ver logs</Link>
+      </div>
     </PageHeader>
     <section className="panel integracao-painel">
       <CabecalhoPainel title="Destinos de saída" icon={<ArrowUpRight size={19} aria-hidden="true" />}
@@ -221,7 +236,11 @@ export function ConfiguracoesIntegracaoPage() {
             <small>{destino.eventos.length === 1 ? '1 evento' : destino.eventos.length + ' eventos'} · {destino.autenticacao === 'NENHUMA' ? 'Sem autenticação' : destino.autenticacao}</small>
           </div>
           <span className={destino.ativo ? 'badge badge--success' : 'badge badge--neutral'}>{destino.ativo ? 'Ativo' : 'Inativo'}</span>
-          <Button variant="secondary" size="sm" onClick={() => setEdicao(destino)} iconLeft={<Pencil size={15} aria-hidden="true" />}>Editar</Button>
+          <div className="integracao-linha__acoes">
+            <Button variant="secondary" size="sm" onClick={() => setEdicao(destino)} iconLeft={<Pencil size={15} aria-hidden="true" />}>Editar</Button>
+            <Button variant="danger" size="sm" iconLeft={<Trash2 size={15} aria-hidden="true" />}
+              aria-label={'Excluir destino ' + destino.nome} onClick={() => { excluir.reset(); setExclusao(destino) }}>Excluir</Button>
+          </div>
         </div>)}
       </div>}
     </section>
@@ -246,6 +265,15 @@ export function ConfiguracoesIntegracaoPage() {
       </div>}
     </section>
     {edicao !== undefined && <DestinoDialog destino={edicao} onClose={() => setEdicao(undefined)} />}
+    {exclusao && <Modal open title="Excluir destino de saída"
+      onClose={() => { if (!excluir.isPending) setExclusao(null) }}
+      footer={<>
+        <Button variant="secondary" disabled={excluir.isPending} onClick={() => setExclusao(null)}>Cancelar</Button>
+        <Button variant="danger" loading={excluir.isPending} onClick={() => excluir.mutate(exclusao.id)}>Excluir destino</Button>
+      </>}>
+      <p>Os envios pendentes para <strong>{exclusao.nome}</strong> serão cancelados. As tentativas registradas continuam nos logs.</p>
+      {excluir.error && <p role="alert" className="state--error">{mensagem(excluir.error)}</p>}
+    </Modal>}
     {abrirCredencial && <CredencialDialog onClose={() => setAbrirCredencial(false)} />}
     {revogacao && <ConfirmDialog open title="Revogar credencial"
       message={'O sistema ' + revogacao.nome + ' perderá o acesso associado a este token.'}

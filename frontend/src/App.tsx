@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { RequireAuth } from './auth/RequireAuth'
 import {
@@ -6,6 +7,7 @@ import {
 import { AdminLayout } from './components/AdminLayout'
 import { ColetorInicio, ColetorLayout } from './components/ColetorLayout'
 import { Layout } from './components/Layout'
+import { Spinner } from './components/Spinner'
 import { AdminArmazensPage } from './pages/AdminArmazensPage'
 import { AdminLoginPage } from './pages/AdminLoginPage'
 import { AdminHistoricoPage } from './pages/AdminHistoricoPage'
@@ -30,6 +32,8 @@ import { ColetorLoginPage } from './pages/ColetorLoginPage'
 import { UnidadesPage } from './pages/UnidadesPage'
 import './styles/auth-admin.css'
 import './styles/dashboard-alertas.css'
+
+const DocumentacaoIntegracaoPage = lazy(() => import('./pages/DocumentacaoIntegracaoPage'))
 
 function RedirecionarColetor({ destino }: { destino: string }) {
   const { search } = useLocation()
@@ -85,6 +89,9 @@ export function App() {
           <Route path="configuracoes/usuarios" element={<UsuariosOperacionaisPage />} />
           <Route path="configuracoes/integracoes" element={<ConfiguracoesIntegracaoPage />} />
           <Route path="configuracoes/integracoes/logs" element={<LogsIntegracaoPage />} />
+          <Route path="configuracoes/integracoes/documentacao" element={
+            <Suspense fallback={<Spinner label="Carregando documentação da API…" />}><DocumentacaoIntegracaoPage /></Suspense>
+          } />
         </Route>
       </Route>
 

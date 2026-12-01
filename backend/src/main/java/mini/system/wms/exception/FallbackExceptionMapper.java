@@ -64,7 +64,7 @@ public class FallbackExceptionMapper implements ExceptionMapper<Throwable> {
                             ? "Já existe um recebimento para esta nota fiscal e fornecedor."
                         : "ux_expedicao_nfe".equals(restricao)
                             ? "Esta chave de NF-e já foi registrada em outra expedição."
-                        : "integracao_destino_armazem_id_nome_key".equals(restricao)
+                        : "uq_integracao_destino_nome_em_uso".equals(restricao)
                             ? "Já existe uma integração com este nome." : null;
                 if (mensagem != null) {
                     return Response.status(Response.Status.CONFLICT)

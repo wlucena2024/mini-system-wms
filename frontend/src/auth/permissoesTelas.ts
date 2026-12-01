@@ -18,6 +18,7 @@ export const TELAS = [
 
 export const ROTA_GESTAO_USUARIOS = '/configuracoes/usuarios'
 export const ROTA_INTEGRACOES = '/configuracoes/integracoes'
+export const ROTA_DOCUMENTACAO_INTEGRACAO = ROTA_INTEGRACOES + '/documentacao'
 export const PERMISSOES_OPERACIONAIS = [
   ...TELAS,
   { permissao: 'ESTRATEGIAS_EDITAR', nome: 'Alterar estratégias' },
@@ -38,6 +39,9 @@ export function temPermissaoTela(usuario: UsuarioLogado | null, permissao: Permi
 
 export function identificarTela(rota: string) {
   const normalizada = rota.split('?')[0].replace(/\/+$/, '') || '/'
+  if (normalizada === ROTA_DOCUMENTACAO_INTEGRACAO) {
+    return { permissao: 'INTEGRACOES', rota: normalizada, nome: 'Documentação da API' } as const
+  }
   if (normalizada === '/estoque/inventario') {
     return { permissao: 'ESTOQUE', rota: normalizada, nome: 'Inventário' } as const
   }

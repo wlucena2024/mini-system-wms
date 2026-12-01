@@ -1,6 +1,7 @@
 import {
   ArrowLeftRight,
   BellRing,
+  BookOpen,
   Boxes,
   ChevronDown,
   ClipboardList,
@@ -26,7 +27,10 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { podeGerenciarUsuarios } from '../api/authTypes'
 import { useAuth } from '../auth/AuthContext'
-import { podeAcessarRota, ROTA_COLETOR_RECEBIMENTO, ROTA_INTEGRACOES, ROTAS_COLETORES_SAIDA, temPermissaoTela } from '../auth/permissoesTelas'
+import {
+  podeAcessarRota, ROTA_COLETOR_RECEBIMENTO, ROTA_DOCUMENTACAO_INTEGRACAO, ROTA_INTEGRACOES,
+  ROTAS_COLETORES_SAIDA, temPermissaoTela,
+} from '../auth/permissoesTelas'
 import { useAlertas } from '../hooks/useAlertas'
 import { useStatusColetor } from '../hooks/useRecebimentos'
 import { useStatusColetoresSaida } from '../hooks/useExpedicoes'
@@ -73,6 +77,7 @@ const GRUPOS: { id: string; label: string; icon: LucideIcon; secoes: { titulo?: 
     { titulo: 'Integrações', items: [
       { to: ROTA_INTEGRACOES, label: 'Configurações de integração', icon: Plug, end: true },
       { to: ROTA_INTEGRACOES + '/logs', label: 'Logs de integração', icon: ClipboardList },
+      { to: ROTA_DOCUMENTACAO_INTEGRACAO, label: 'Documentação da API', icon: BookOpen },
     ] },
     { titulo: 'Segurança', items: [{ to: '/configuracoes/usuarios', label: 'Usuários', icon: Users }] },
   ] },

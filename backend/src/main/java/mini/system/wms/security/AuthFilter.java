@@ -59,6 +59,10 @@ public class AuthFilter {
         if (!caminho.startsWith("/api/") || ehLogin(caminho)) {
             return;
         }
+        if (caminho.equals("/api/integracao/v1/swagger.json")
+                && (HttpMethod.GET.equals(contexto.getMethod()) || HttpMethod.HEAD.equals(contexto.getMethod()))) {
+            return;
+        }
 
         if (caminho.equals("/api/integracao/v1") || caminho.startsWith("/api/integracao/v1/")) {
             var acesso = credenciais.autenticar(contexto.getHeaderString(HttpHeaders.AUTHORIZATION));

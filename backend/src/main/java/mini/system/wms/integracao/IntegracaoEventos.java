@@ -41,6 +41,7 @@ public class IntegracaoEventos {
                 select id, versao, ?1, ?2, ?3
                 from public.integracao_destino
                 where ativo and ?2 = any(string_to_array(eventos, ','))
+                order by id for share
                 """).setParameter(1, id).setParameter(2, evento.name()).setParameter(3, payload).executeUpdate();
     }
 }

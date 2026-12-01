@@ -1,4 +1,4 @@
-import { get, post, put } from './client'
+import { del, get, post, put } from './client'
 
 export const ESCOPOS_INTEGRACAO = {
   PEDIDOS: 'Criar, consultar e confirmar pedidos',
@@ -73,6 +73,7 @@ export const listarCredenciais = () => get<CredencialIntegracao[]>(BASE + '/cred
 export const salvarDestino = (id: number | undefined, dados: DestinoIntegracaoRequest) => id === undefined
   ? post<DestinoIntegracao>(BASE + '/destinos', dados)
   : put<DestinoIntegracao>(BASE + '/destinos/' + id, dados)
+export const excluirDestino = (id: number) => del<void>(BASE + '/destinos/' + id)
 export const criarCredencial = (nome: string, escopos: EscopoIntegracao[]) =>
   post<{ credencial: CredencialIntegracao; token: string }>(BASE + '/credenciais', { nome, escopos })
 export const revogarCredencial = (id: string) => post<void>(BASE + '/credenciais/' + id + '/revogar')

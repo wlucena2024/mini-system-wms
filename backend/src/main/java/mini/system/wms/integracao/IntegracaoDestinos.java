@@ -33,8 +33,9 @@ public class IntegracaoDestinos {
     }
 
     public List<Destino> listar() {
-        List<?> linhas = em.createNativeQuery("select " + COLUNAS + " from public.integracao_destino order by nome, id")
-                .getResultList();
+        List<?> linhas = em.createNativeQuery("select " + COLUNAS + """
+                from public.integracao_destino where excluido_em is null order by nome, id
+                """).getResultList();
         return linhas.stream().map(Object[].class::cast).map(IntegracaoDestinos::montar).toList();
     }
 
@@ -45,12 +46,13 @@ public class IntegracaoDestinos {
             throw new BusinessException("Use application/json, application/*+json ou application/x-www-form-urlencoded.");
         }
         var anterior = id == null ? null : (Object[]) em.createNativeQuery(
-                "select " + COLUNAS + " from public.integracao_destino where id = ?1 for update")
+                "select " + COLUNAS + " from public.integracao_destino where id = ?1 and excluido_em is null for update")
                 .setParameter(1, id).getSingleResultOrNull();
         if (id != null && anterior == null) throw new EntityNotFoundException("Destino de integração não encontrado.");
         String nome = dados.nome().strip();
         Number duplicados = (Number) em.createNativeQuery("""
-                select count(*) from public.integracao_destino where nome = ?1 and id <> ?2
+                select count(*) from public.integracao_destino
+                where nome = ?1 and id <> ?2 and excluido_em is null
                 """).setParameter(1, nome).setParameter(2, id == null ? 0L : id).getSingleResult();
         if (duplicados.longValue() > 0) throw new ConflictException("Já existe uma integração com este nome.");
 
@@ -92,6 +94,25 @@ public class IntegracaoDestinos {
                 .setParameter(9, dados.ativo());
         if (id != null) gravacao.setParameter(10, id);
         return montar((Object[]) gravacao.getSingleResult());
+    }
+
+    public void excluir(long id) {
+        int alterados = em.createNativeQuery("""
+                update public.integracao_destino
+                set excluido_em = now(), ativo = false, usuario = null, segredo = null, versao = versao + 1
+                where id = ?1 and excluido_em is null
+                """).setParameter(1, id).executeUpdate();
+        if (alterados == 0) {
+            if (em.createNativeQuery("select id from public.integracao_destino where id = ?1")
+                    .setParameter(1, id).getSingleResultOrNull() == null) {
+                throw new EntityNotFoundException("Destino de integração não encontrado.");
+            }
+            return;
+        }
+        em.createNativeQuery("""
+                update public.integracao_entrega set estado = 'CANCELADA'
+                where destino_id = ?1 and estado = 'PENDENTE'
+                """).setParameter(1, id).executeUpdate();
     }
 
     private static Destino montar(Object[] dados) {

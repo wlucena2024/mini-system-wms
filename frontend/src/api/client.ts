@@ -35,7 +35,7 @@ export class ApiError extends Error {
   }
 }
 
-function buildUrl(path: string, params?: QueryParams): string {
+export function buildUrl(path: string, params?: QueryParams): string {
   const normalized = path.startsWith('/') ? path : `/${path}`
   const url = new URL(`${API_PREFIX}${normalized}`, BASE_URL)
   if (params) {

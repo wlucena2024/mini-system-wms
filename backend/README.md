@@ -78,6 +78,8 @@ Em **Configurações › Integrações**, o supervisor titular cadastra destinos
 
 #### API de entrada
 
+O contrato OpenAPI está em `/api/integracao/v1/swagger.json` e no link **Swagger JSON** em **Configurações de integração**. Inclui as rotas de entrada e o formato dos eventos de saída.
+
 Use o prefixo `/api/integracao/v1` e envie `Authorization: Bearer <token>`. Gere uma UUID por operação e envie em `Idempotency-Key` nas requisições `POST`. Em caso de dúvida sobre a resposta, repita com a mesma chave, rota e corpo. Uma chave já usada com outro corpo ou rota retorna `409`. Alguns `POST` de confirmação aceitam um corpo vazio.
 
 | Método e rota após o prefixo | Operação | Escopo |
@@ -111,6 +113,8 @@ Selecione os eventos, o método (`POST`, `PUT` ou `PATCH`), o `Content-Type` e a
 O envelope JSON contém `id`, `evento`, `ocorridoEm` e `dados`. O destino pode deduplicar usando `id` ou o cabeçalho `Idempotency-Key`. A fila tenta novamente após falhas de rede, HTTP 408, 429 e 5xx, com até quatro tentativas no total. Cada tentativa feita é registrada. Alterar ou desativar um destino invalida as entregas pendentes da configuração anterior.
 
 A tela de logs mostra método, evento, direção, sistema, horário, resposta HTTP e duração, com detalhes do payload e da resposta. Credenciais reconhecidas são ocultadas e conteúdos grandes são limitados.
+
+Aplique a migração `db/020-exclusao-destinos-integracao.sql` depois da migração 019. A exclusão libera o nome para um novo cadastro, descarta a credencial armazenada e cancela os envios pendentes. Tentativas registradas continuam disponíveis nos logs.
 
 ### Empacotamento
 

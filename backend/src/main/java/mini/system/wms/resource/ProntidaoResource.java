@@ -39,6 +39,8 @@ public class ProntidaoResource {
                           and table_name = 'produto' and column_name = 'custo_medio_unitario')
                       and exists (select 1 from information_schema.columns where table_schema = 'public'
                           and table_name = 'volume_checkout' and column_name = 'caixa_fechada')
+                      and exists (select 1 from information_schema.columns where table_schema = 'public'
+                          and table_name = 'integracao_destino' and column_name = 'excluido_em')
                     """)) {
                 return resposta(resultado.next() && resultado.getBoolean(1));
             }

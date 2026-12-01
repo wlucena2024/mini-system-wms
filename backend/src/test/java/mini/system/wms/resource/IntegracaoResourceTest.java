@@ -110,6 +110,28 @@ class IntegracaoResourceTest {
     }
 
     @Test
+    void excluiDestinoSomenteDaPropriaUnidadeELiberaONome() {
+        var loja = unidade(TipoArmazem.LOJA);
+        var outra = unidade(TipoArmazem.LOJA);
+        String rota = CONFIG + "/destinos";
+        var dados = Map.of("nome", "ERP QA", "url", "https://example.com/webhook", "metodo", "POST",
+                "contentType", "application/json", "autenticacao", "BEARER", "segredo", "token-de-teste",
+                "eventos", List.of("PEDIDO_CRIADO"), "ativo", true);
+        int id = given().auth().oauth2(loja.token()).contentType(ContentType.JSON).body(dados)
+                .post(rota).then().statusCode(201).extract().path("id");
+
+        given().auth().oauth2(outra.token()).delete(rota + "/{id}", id).then().statusCode(404);
+        given().auth().oauth2(loja.token()).get(rota).then().statusCode(200).body("[0].id", equalTo(id));
+        given().auth().oauth2(loja.token()).delete(rota + "/{id}", id).then().statusCode(204);
+        given().auth().oauth2(loja.token()).delete(rota + "/{id}", id).then().statusCode(204);
+        given().auth().oauth2(loja.token()).get(rota).then().statusCode(200).body("size()", equalTo(0));
+        given().auth().oauth2(loja.token()).contentType(ContentType.JSON).body(dados)
+                .put(rota + "/{id}", id).then().statusCode(404);
+        given().auth().oauth2(loja.token()).contentType(ContentType.JSON).body(dados)
+                .post(rota).then().statusCode(201).body("id", not(equalTo(id)));
+    }
+
+    @Test
     void registraFaturamentoNoArmazemESegueAsConferenciasObrigatorias() {
         var armazem = unidade(TipoArmazem.ARMAZEM);
         String token = chave(armazem, TODOS).getString("token");
