@@ -23,6 +23,15 @@ public class Inventario {
 
     @Column(name = "endereco_id")
     public Long enderecoId;
+    @Column(name = "saldo_lote_id")
+    public Long saldoLoteId;
+
+    @Column(name = "codigo_lote", length = 60)
+    public String codigoLote;
+
+    @Column(name = "ultima_movimentacao_lote_id")
+    public Long ultimaMovimentacaoLoteId;
+
     @Column(name = "ultima_movimentacao_endereco_id")
     public Long ultimaMovimentacaoEnderecoId;
     @Column(nullable = false)

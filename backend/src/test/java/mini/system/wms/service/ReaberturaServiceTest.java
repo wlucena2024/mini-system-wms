@@ -67,6 +67,7 @@ class ReaberturaServiceTest {
     @Inject ColetorSaidaService coletorSaida;
     @Inject CheckoutService checkout;
     @Inject MovimentacaoEstoqueService estoque;
+    @Inject LoteEstoqueService lotes;
     @Inject OperacaoIdempotente operacaoIdempotente;
     @Inject mini.system.wms.integracao.IntegracaoEventos integracoes;
 
@@ -529,7 +530,7 @@ class ReaberturaServiceTest {
                 return supervisor;
             }
         };
-        var inventario = new mini.system.wms.resource.InventarioResource(em, estoque, autenticado, integracoes);
+        var inventario = new mini.system.wms.resource.InventarioResource(em, estoque, autenticado, integracoes, lotes);
         var contagem = inventario.contar(new mini.system.wms.resource.InventarioResource.Contagem(produto.id, 7, "Contagem física"));
         assertEquals(0, contagem.saldoAnterior());
         inventario.aprovar(contagem.id());

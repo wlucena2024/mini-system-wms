@@ -36,8 +36,9 @@ public class LoteEstoqueResource {
 
     @GET
     public List<LoteEstoqueService.Saldo> listar(@QueryParam("produtoId") Long produtoId,
-            @QueryParam("pagina") @DefaultValue("0") int pagina) {
-        return lotes.listar(produtoId, pagina);
+            @QueryParam("pagina") @DefaultValue("0") int pagina,
+            @QueryParam("incluirZerados") @DefaultValue("false") boolean incluirZerados) {
+        return lotes.listar(produtoId, pagina, incluirZerados);
     }
 
     @GET

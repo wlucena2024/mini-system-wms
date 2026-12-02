@@ -291,13 +291,7 @@ class IsolamentoArmazemResourceTest {
     void transferenciaConfereNaUnidadeDeDestinoComRecebimentoParcial() {
         String origem = tokenDeTeste("WMS_TESTE_UNIDADE_COM_PRODUTOS");
         String destino = tokenDeTeste("WMS_TESTE_OUTRA_UNIDADE");
-        long origemId = Long.parseLong(System.getenv("WMS_TESTE_UNIDADE_COM_PRODUTOS"));
-        long destinoId = Long.parseLong(System.getenv("WMS_TESTE_OUTRA_UNIDADE"));
-        QuarkusTransaction.requiringNew().run(() -> em.createNativeQuery("""
-                insert into vinculo_transferencia (origem_id,destino_id,ativo,criado_em)
-                values (:origem,:destino,true,localtimestamp)
-                on conflict (origem_id,destino_id) do update set ativo = true
-                """).setParameter("origem", origemId).setParameter("destino", destinoId).executeUpdate());
+        long destinoId = habilitarTransferenciaEntreUnidades();
         String sku = "TR-" + UUID.randomUUID().toString().substring(0, 8);
         int origemProduto = criarProdutoTransferivel(origem, sku);
         int destinoProduto = criarProdutoTransferivel(destino, sku);
@@ -328,6 +322,17 @@ class IsolamentoArmazemResourceTest {
                 .body("saldoFisico", equalTo(3));
         given().auth().oauth2(origem).get("/api/transferencias/{id}/recebimentos", id).then().statusCode(200)
                 .body("quantidade", equalTo(List.of(1, 2)));
+    }
+
+    private long habilitarTransferenciaEntreUnidades() {
+        long origemId = Long.parseLong(System.getenv("WMS_TESTE_UNIDADE_COM_PRODUTOS"));
+        long destinoId = Long.parseLong(System.getenv("WMS_TESTE_OUTRA_UNIDADE"));
+        QuarkusTransaction.requiringNew().run(() -> em.createNativeQuery("""
+                insert into vinculo_transferencia (origem_id,destino_id,ativo,criado_em)
+                values (:origem,:destino,true,localtimestamp)
+                on conflict (origem_id,destino_id) do update set ativo = true
+                """).setParameter("origem", origemId).setParameter("destino", destinoId).executeUpdate());
+        return destinoId;
     }
 
     private int criarProdutoTransferivel(String token, String sku) {
@@ -443,11 +448,91 @@ class IsolamentoArmazemResourceTest {
         given().auth().oauth2(supervisor).get("/api/lotes/historico").then().statusCode(200)
                 .body("find { it.saldoId == " + saldoReservado + " && it.tipo == 'EXPEDICAO' }.quantidade", equalTo(-1));
         int saldoLongo = estoque.path("[0].saldoId");
-        given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+        conferirOperacoesPorLote(supervisor, outraUnidade, produto, pedido, sku, saldoReservado, saldoLongo, validadeLonga);
+    }
+
+    private void conferirOperacoesPorLote(String origem, String destino, int produto, int pedido, String sku,
+            int saldoExpedido, int saldoLongo, String validadeLonga) {
+        String numero = given().auth().oauth2(origem).get("/api/pedidos/{id}", pedido)
+                .then().statusCode(200).extract().path("numero");
+        given().auth().oauth2(origem).queryParam("numero", numero).get("/api/retornos/pedidos").then().statusCode(200)
+                .body("itens[0].lotes[0].saldoId", equalTo(saldoExpedido))
+                .body("itens[0].lotes[0].devolvivel", equalTo(1));
+        given().auth().oauth2(origem).contentType(ContentType.JSON)
+                .body(Map.of("pedidoId", pedido, "produtoId", produto, "quantidade", 1, "motivo", "Lote incorreto",
+                        "saldoLoteId", saldoLongo)).post("/api/retornos").then().statusCode(409);
+        int devolucao = given().auth().oauth2(origem).contentType(ContentType.JSON)
+                .body(Map.of("pedidoId", pedido, "produtoId", produto, "quantidade", 1, "motivo", "Devolução QA",
+                        "saldoLoteId", saldoExpedido)).post("/api/retornos").then().statusCode(200).extract().as(Integer.class);
+        given().auth().oauth2(origem).queryParam("produtoId", produto).get("/api/lotes")
+                .then().statusCode(200).body("lote", equalTo(List.of("LONGO")));
+        QuarkusTransaction.requiringNew().run(() -> {
+            definirUnidadeDosAlertas();
+            em.createNativeQuery("update retorno_estoque set saldo_lote_id = null where id = :id")
+                    .setParameter("id", devolucao).executeUpdate();
+        });
+        given().auth().oauth2(origem).get("/api/retornos/{id}/lotes", devolucao).then().statusCode(200)
+                .body("[0].saldoId", equalTo(saldoExpedido));
+        given().auth().oauth2(origem).contentType(ContentType.JSON)
+                .body(Map.of("destino", "REINTEGRADA", "saldoLoteId", saldoExpedido))
+                .post("/api/retornos/{id}/decidir", devolucao).then().statusCode(204);
+        given().auth().oauth2(origem).queryParam("numero", numero).get("/api/retornos/pedidos").then().statusCode(200)
+                .body("itens[0].lotes.size()", equalTo(0));
+
+        int contagem = contarLote(origem, produto, saldoLongo, 4, 1);
+        given().auth().oauth2(origem).post("/api/inventarios/{id}/aprovar", contagem).then().statusCode(200);
+        int obsoleta = contarLote(origem, produto, saldoLongo, 3, 4);
+        int avaria = given().auth().oauth2(origem).contentType(ContentType.JSON)
+                .body(Map.of("produtoId", produto, "saldoLoteId", saldoLongo, "quantidade", 1, "motivo", "Avaria QA"))
+                .post("/api/retornos").then().statusCode(200).extract().as(Integer.class);
+        given().auth().oauth2(origem).queryParam("produtoId", produto).get("/api/lotes").then().statusCode(200)
+                .body("find { it.saldoId == " + saldoLongo + " }.quantidade", equalTo(3));
+        given().auth().oauth2(origem).contentType(ContentType.JSON).body(Map.of("destino", "REINTEGRADA"))
+                .post("/api/retornos/{id}/decidir", avaria).then().statusCode(204);
+        given().auth().oauth2(origem).post("/api/inventarios/{id}/aprovar", obsoleta).then().statusCode(409);
+        int ajuste = contarLote(origem, produto, saldoLongo, 3, 4);
+        given().auth().oauth2(origem).post("/api/inventarios/{id}/aprovar", ajuste).then().statusCode(200);
+
+        long destinoId = habilitarTransferenciaEntreUnidades();
+        int medidaDestino = given().auth().oauth2(destino).get("/api/unidades")
+                .then().statusCode(200).extract().path("[0].id");
+        int produtoDestino = given().auth().oauth2(destino).contentType(ContentType.JSON)
+                .body(Map.of("codigo", sku, "nome", "Produto com lotes", "unidadeMedidaId", medidaDestino, "controlaLote", true))
+                .post("/api/produtos").then().statusCode(201).extract().path("id");
+        int transferencia = given().auth().oauth2(origem).contentType(ContentType.JSON)
+                .body(Map.of("destinoId", destinoId, "produtoId", produto, "saldoLoteId", saldoLongo, "quantidade", 2))
+                .post("/api/transferencias").then().statusCode(200).extract().as(Integer.class);
+        String recebimento = "/api/transferencias/" + transferencia + "/receber";
+        given().auth().oauth2(destino).contentType(ContentType.JSON).body(Map.of("quantidade", 1, "codigoLote", "CURTO"))
+                .post(recebimento).then().statusCode(409);
+        String chave = UUID.randomUUID().toString();
+        for (int tentativa = 0; tentativa < 2; tentativa++) {
+            given().auth().oauth2(destino).contentType(ContentType.JSON).header("Idempotency-Key", chave)
+                    .body(Map.of("quantidade", 1, "codigoLote", "LONGO")).post(recebimento).then().statusCode(200);
+        }
+        given().auth().oauth2(destino).queryParam("produtoId", produtoDestino).get("/api/lotes").then().statusCode(200)
+                .body("[0].quantidade", equalTo(1)).body("[0].validade", equalTo(validadeLonga));
+        given().auth().oauth2(destino).contentType(ContentType.JSON).body(Map.of("quantidade", 1, "codigoLote", "LONGO"))
+                .post(recebimento).then().statusCode(200);
+        given().auth().oauth2(destino).queryParam("produtoId", produtoDestino).get("/api/lotes").then().statusCode(200)
+                .body("[0].lote", equalTo("LONGO")).body("[0].quantidade", equalTo(2));
+        given().auth().oauth2(origem).queryParam("produtoId", produto).get("/api/lotes").then().statusCode(200)
+                .body("find { it.saldoId == " + saldoLongo + " }.quantidade", equalTo(1));
+
+        given().auth().oauth2(origem).contentType(ContentType.JSON)
                 .body(Map.of("saldoId", saldoLongo, "quantidade", 1, "motivo", "Baixa de teste"))
                 .post("/api/lotes/baixar").then().statusCode(200);
-        given().auth().oauth2(supervisor).get("/api/produtos/{id}", produto).then().statusCode(200)
-                .body("saldoFisico", equalTo(0)).body("saldoReservado", equalTo(0));
+        given().auth().oauth2(origem).get("/api/produtos/{id}", produto).then().statusCode(200)
+                .body("saldoFisico", equalTo(1)).body("saldoReservado", equalTo(0));
+        given().auth().oauth2(origem).queryParam("produtoId", produto).get("/api/lotes").then().statusCode(200)
+                .body("lote", equalTo(List.of("CURTO")));
+    }
+
+    private int contarLote(String token, int produto, int saldo, int quantidade, int anterior) {
+        return given().auth().oauth2(token).contentType(ContentType.JSON)
+                .body(Map.of("produtoId", produto, "saldoLoteId", saldo, "quantidade", quantidade, "motivo", "Contagem QA"))
+                .post("/api/inventarios").then().statusCode(200)
+                .body("codigoLote", equalTo("LONGO")).body("saldoAnterior", equalTo(anterior)).extract().path("id");
     }
 
     @Test

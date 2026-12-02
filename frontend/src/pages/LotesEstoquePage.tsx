@@ -44,6 +44,12 @@ const tipos: Record<string, string> = {
   ESTORNO_PEDIDO: 'Estorno de venda',
   TRANSFERENCIA_POSICAO: 'Mudança de posição',
   BAIXA: 'Baixa de estoque',
+  AJUSTE: 'Ajuste de inventário',
+  QUARENTENA_AVARIA: 'Avaria em quarentena',
+  REINTEGRACAO_AVARIA: 'Reintegração de avaria',
+  REINTEGRACAO_DEVOLUCAO: 'Reintegração de devolução',
+  ENVIO_TRANSFERENCIA: 'Envio de transferência',
+  RECEBIMENTO_TRANSFERENCIA: 'Recebimento de transferência',
 }
 
 const dataLocal = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/')

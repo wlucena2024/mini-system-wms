@@ -84,11 +84,15 @@ Aplique as migrações `023-enderecamento.sql` a `027-cargas.sql` em ordem antes
 
 ### Controle de lote e validade
 
-Aplique `db/028-lotes-validade.sql` após a migração 027. Quando o papel de execução for separado, conceda acesso às tabelas `lote_estoque`, `saldo_lote`, `reserva_lote` e `movimento_lote` e uso às sequências das tabelas que geram IDs. As tabelas usam isolamento por unidade via RLS.
+Aplique `db/028-lotes-validade.sql` e `db/029-operacoes-por-lote.sql` em ordem após a migração 027. Quando o papel de execução for separado, conceda acesso às tabelas `lote_estoque`, `saldo_lote`, `reserva_lote` e `movimento_lote` e uso às sequências das tabelas que geram IDs. As tabelas usam isolamento por unidade via RLS.
 
 No cadastro do produto, ative **Controlar lote e validade** com os saldos físico e reservado zerados. A entrada passa a exigir lote e validade por item. A separação confirma o lote reservado no coletor. A reserva usa primeiro o lote válido com vencimento mais próximo, e a expedição bloqueia lotes que venceram após a reserva.
 
-Em **Estoque › Lotes e validade**, acompanhe os saldos e o histórico, mova quantidades livres entre posições e faça baixas com perfil de supervisor. A contagem com ajuste, a reintegração de devoluções, a quarentena de avarias e a transferência entre unidades ainda precisam de fluxos próprios por lote. Os ajustes genéricos ficam bloqueados para produtos controlados.
+Em **Estoque › Lotes e validade**, acompanhe os saldos e o histórico, mova quantidades livres entre posições e faça baixas com perfil de supervisor.
+
+- **Inventário** permite contar um lote em uma posição já cadastrada, inclusive com saldo zerado. A aprovação confere se houve movimentos desde a contagem e protege as unidades reservadas.
+- **Devoluções e avarias** mantém o lote em quarentena. A devolução fica limitada à quantidade expedida daquele lote e entra em **Sem endereço** depois da reintegração. A avaria sai do saldo livre da posição e volta à mesma posição se for reintegrada. Lotes vencidos podem ser baixados, e a reintegração exige validade vigente.
+- **Transferências** envia um lote e posição por registro. O destino precisa ter o mesmo SKU cadastrado com controle de lote ativo e confirmar o código em cada recebimento parcial. O destino conserva a validade registrada na origem e recebe em **Sem endereço**. Se a validade vencer durante o trânsito, o recebimento registra o saldo físico. A reserva e a expedição continuam bloqueadas para aquele lote.
 
 ### Central de Alertas
 

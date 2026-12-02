@@ -2,6 +2,7 @@ package mini.system.wms.resource;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import jakarta.persistence.EntityManager;
@@ -18,6 +19,7 @@ import mini.system.wms.repository.ProdutoRepository;
 import mini.system.wms.security.ArmazemAutenticado;
 import mini.system.wms.security.OperacaoArmazem;
 import mini.system.wms.service.MovimentacaoEstoqueService;
+import mini.system.wms.service.LoteEstoqueService;
 import mini.system.wms.service.OperacaoIdempotente;
 import mini.system.wms.util.HorarioOperacional;
 
@@ -27,12 +29,12 @@ import mini.system.wms.util.HorarioOperacional;
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 public class TransferenciaResource {
-    public record Envio(@NotNull Long destinoId, @NotNull Long produtoId, @Positive int quantidade) {}
-    public record Recebimento(@Positive int quantidade) {}
+    public record Envio(@NotNull Long destinoId, @NotNull Long produtoId, @Positive int quantidade, Long saldoLoteId) {}
+    public record Recebimento(@Positive int quantidade, @Size(max = 60) String codigoLote) {}
     public record Divergencia(@NotBlank @Size(max = 160) String motivo) {}
     public record Unidade(long id, String nome) {}
     public record Transferencia(long id, String origem, String destino, String sku, int quantidade, int recebida,
-            boolean podeReceber, LocalDateTime enviadaEm, LocalDateTime encerradaEm, String divergencia) {}
+            boolean podeReceber, LocalDateTime enviadaEm, LocalDateTime encerradaEm, String divergencia, String codigoLote, LocalDate validade) {}
     public record Parcela(int quantidade, LocalDateTime recebidoEm, String usuario) {}
 
     private final EntityManager em;
@@ -40,6 +42,7 @@ public class TransferenciaResource {
     private final ProdutoRepository produtos;
     private final MovimentacaoEstoqueService estoque;
     private final OperacaoIdempotente idempotencia;
+    @jakarta.inject.Inject LoteEstoqueService lotes;
 
     public TransferenciaResource(EntityManager em, ArmazemAutenticado autenticado, ProdutoRepository produtos,
             MovimentacaoEstoqueService estoque, OperacaoIdempotente idempotencia) {
@@ -67,12 +70,13 @@ public class TransferenciaResource {
         if (pagina < 0 || pagina > Integer.MAX_VALUE / 50) throw new BusinessException("Página inválida.");
         List<Object[]> rows = em.createNativeQuery("""
                 select t.id, o.nome, d.nome, t.sku, t.quantidade, t.recebida, t.destino_id = :unidade,
-                    t.enviada_em, t.encerrada_em, t.divergencia
+                    t.enviada_em, t.encerrada_em, t.divergencia, t.codigo_lote, t.validade
                 from transferencia_estoque t join armazem o on o.id = t.origem_id join armazem d on d.id = t.destino_id
                 order by t.id desc
                 """).setParameter("unidade", unidade()).setFirstResult(pagina * 50).setMaxResults(50).getResultList();
         return rows.stream().map(r -> new Transferencia(numero(r[0]), (String) r[1], (String) r[2], (String) r[3],
-                (int) numero(r[4]), (int) numero(r[5]), (boolean) r[6], horario(r[7]), horario(r[8]), (String) r[9])).toList();
+                (int) numero(r[4]), (int) numero(r[5]), (boolean) r[6], horario(r[7]), horario(r[8]), (String) r[9],
+                (String) r[10], LoteEstoqueService.data(r[11]))).toList();
     }
 
     @GET
@@ -98,16 +102,25 @@ public class TransferenciaResource {
                 throw new AcessoNegadoException("Destino sem vínculo ativo para esta origem.");
             }
             var produto = estoque.lockProdutos(List.of(envio.produtoId())).getFirst();
+            var lote = lotes.exigirSaldo(produto.id, envio.saldoLoteId(), produto.controlaLote);
             long id = numero(em.createNativeQuery("""
                     insert into transferencia_estoque (origem_id, destino_id, produto_origem_id, sku,
-                        quantidade, custo_unitario, enviada_em)
-                    values (:origem,:destino,:produto,:sku,:quantidade,cast(:custo as numeric),:agora) returning id
+                        quantidade, custo_unitario, enviada_em, codigo_lote, validade)
+                    values (:origem,:destino,:produto,:sku,:quantidade,cast(:custo as numeric),:agora,
+                        cast(:lote as varchar), cast(:validade as date)) returning id
                     """).setParameter("origem", origem).setParameter("destino", envio.destinoId())
                     .setParameter("produto", produto.id).setParameter("sku", produto.codigo)
                     .setParameter("quantidade", envio.quantidade()).setParameter("custo", produto.custoMedioUnitario)
-                    .setParameter("agora", HorarioOperacional.agora()).getSingleResult());
-            estoque.registrarSaida(produto.id, envio.quantidade(), OrigemDocumento.TRANSFERENCIA, id, Long.toString(id),
-                    "Envio entre unidades");
+                    .setParameter("agora", HorarioOperacional.agora())
+                    .setParameter("lote", lote == null ? null : lote.lote())
+                    .setParameter("validade", lote == null ? null : lote.validade()).getSingleResult());
+            if (lote == null) {
+                estoque.registrarSaida(produto.id, envio.quantidade(), OrigemDocumento.TRANSFERENCIA, id,
+                        Long.toString(id), "Envio entre unidades");
+            } else {
+                estoque.retirarLote(produto.id, lote.saldoId(), envio.quantidade(), OrigemDocumento.TRANSFERENCIA, id,
+                        "Envio entre unidades");
+            }
             return id;
         });
     }
@@ -124,8 +137,12 @@ public class TransferenciaResource {
             var produto = produtos.findByCodigo((String) transferencia[0]).filter(p -> p.ativo)
                     .orElseThrow(() -> new ConflictException("Cadastre ou ative no destino o SKU " + transferencia[0] + "."));
             LocalDateTime agora = HorarioOperacional.agora();
-            estoque.registrarEntradaCusteada(produto.id, request.quantidade(), (BigDecimal) transferencia[3],
-                    OrigemDocumento.TRANSFERENCIA, id, "Recebimento de transferência");
+            String codigoLote = (String) transferencia[5];
+            if (!java.util.Objects.equals(codigoLote, LoteEstoqueService.normalizar(request.codigoLote()))) {
+                throw new ConflictException("Confirme o código do lote enviado para receber a transferência.");
+            }
+            estoque.receberTransferencia(produto.id, request.quantidade(), (BigDecimal) transferencia[3], id,
+                    codigoLote, LoteEstoqueService.data(transferencia[6]));
             em.createNativeQuery("""
                     update transferencia_estoque set recebida = recebida + :quantidade,
                     encerrada_em = case when recebida + :quantidade = quantidade then cast(:agora as timestamp) else null end
@@ -156,7 +173,7 @@ public class TransferenciaResource {
 
     private Object[] bloquearDestino(long id) {
         var registro = (Object[]) em.createNativeQuery("""
-                select sku, quantidade, recebida, custo_unitario, encerrada_em
+                select sku, quantidade, recebida, custo_unitario, encerrada_em, codigo_lote, validade
                 from transferencia_estoque where id = :id and destino_id = :unidade for update
                 """).setParameter("id", id).setParameter("unidade", unidade()).getSingleResultOrNull();
         if (registro == null) throw new EntityNotFoundException("Transferência recebível não encontrada nesta unidade.");

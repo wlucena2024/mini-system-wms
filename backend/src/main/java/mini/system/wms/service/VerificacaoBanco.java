@@ -32,7 +32,9 @@ public class VerificacaoBanco {
                     ('leitura_saida','lido_em'), ('leitura_saida','endereco_id'), ('leitura_recebimento','lido_em'),
                     ('inventario','endereco_id'), ('inventario','ultima_movimentacao_endereco_id'),
                     ('vinculo_transferencia','ativo'), ('produto','controla_lote'), ('recebimento_item','codigo_lote'),
-                    ('recebimento_item','validade'), ('leitura_recebimento','codigo_lote'), ('leitura_saida','saldo_lote_id'))
+                    ('recebimento_item','validade'), ('leitura_recebimento','codigo_lote'), ('leitura_saida','saldo_lote_id'),
+                    ('inventario','saldo_lote_id'), ('inventario','codigo_lote'), ('inventario','ultima_movimentacao_lote_id'),
+                    ('retorno_estoque','saldo_lote_id'), ('transferencia_estoque','codigo_lote'), ('transferencia_estoque','validade'))
                     as esperada(tabela,coluna)
                 where not exists (select 1 from information_schema.columns c where c.table_schema = 'public'
                     and c.table_name = esperada.tabela and c.column_name = esperada.coluna)

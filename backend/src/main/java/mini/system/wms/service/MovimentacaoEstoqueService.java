@@ -121,12 +121,48 @@ public class MovimentacaoEstoqueService {
     }
 
     @Transactional
-    public void registrarEntradaCusteada(Long produtoId, int quantidade, BigDecimal custo,
-            OrigemDocumento origem, Long documentoId, String observacao) {
-        Produto produto = lock(produtoId);
-        if (produto.controlaLote) throw exigirLote();
-        entrada(produto, quantidade, custo, origem, documentoId, documentoId.toString(),
-                observacao, UUID.randomUUID());
+    public void registrarAjusteDeLote(Long produtoId, long saldoId, int diferenca, Long documento, String observacao) {
+        if (diferenca == 0) return;
+        var produto = lock(produtoId);
+        lotes.alterarRastreado(produtoId, saldoId, diferenca, "AJUSTE", documento, null, false, true);
+        if (diferenca > 0) {
+            entrada(produto, diferenca, produto.custoMedioUnitario, OrigemDocumento.AJUSTE, documento,
+                    documento.toString(), observacao, UUID.randomUUID());
+        } else {
+            saida(produtoId, -diferenca, OrigemDocumento.AJUSTE, documento,
+                    documento.toString(), observacao, UUID.randomUUID(), null, true);
+        }
+    }
+
+    @Transactional
+    public void retirarLote(Long produtoId, long saldoId, int quantidade, OrigemDocumento origem, Long documento,
+            String observacao) {
+        lock(produtoId);
+        lotes.alterarRastreado(produtoId, saldoId, -quantidade, origem == OrigemDocumento.AVARIA ? "QUARENTENA_AVARIA"
+                : "ENVIO_TRANSFERENCIA", documento, null, origem == OrigemDocumento.TRANSFERENCIA, true);
+        saida(produtoId, quantidade, origem, documento, documento.toString(), observacao, UUID.randomUUID(), null, true);
+    }
+
+    @Transactional
+    public void reintegrarLote(Long produtoId, long saldoId, int quantidade, Long documento, boolean avaria) {
+        var produto = lock(produtoId);
+        var origem = avaria ? OrigemDocumento.AVARIA : OrigemDocumento.DEVOLUCAO;
+        lotes.alterarRastreado(produtoId, saldoId, quantidade, avaria ? "REINTEGRACAO_AVARIA"
+                : "REINTEGRACAO_DEVOLUCAO", documento, null, true, avaria);
+        entrada(produto, quantidade, produto.custoMedioUnitario, origem, documento, documento.toString(),
+                "Reintegração após conferência da quarentena", UUID.randomUUID());
+    }
+
+    @Transactional
+    public void receberTransferencia(Long produtoId, int quantidade, BigDecimal custo, long documento,
+            String codigoLote, java.time.LocalDate validade) {
+        var produto = lock(produtoId);
+        LoteEstoqueService.validarRastreio(produto.controlaLote, codigoLote, validade);
+        if (produto.controlaLote) {
+            lotes.receberEmPosicao(produtoId, codigoLote, validade, null, quantidade, "RECEBIMENTO_TRANSFERENCIA", documento);
+        }
+        entrada(produto, quantidade, custo, OrigemDocumento.TRANSFERENCIA, documento, Long.toString(documento),
+                "Recebimento de transferência", UUID.randomUUID());
     }
 
     private MovimentacaoEstoque entrada(Produto produto, int quantidade, BigDecimal custo,

@@ -4,6 +4,7 @@ import { ArrowLeftRight } from 'lucide-react'
 import { get, post, postIdempotente } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { Button } from '../components/Button'
+import { SelecionarSaldoLote } from '../components/SelecionarSaldoLote'
 import { Modal } from '../components/Modal'
 import { PageHeader } from '../components/PageHeader'
 import { TablePanel } from '../components/TablePanel'
@@ -12,6 +13,7 @@ import { useSaldosEstoque } from '../hooks/useConsultasOperacionais'
 interface Transferencia {
   id: number; origem: string; destino: string; sku: string; quantidade: number; recebida: number
   podeReceber: boolean; enviadaEm: string; encerradaEm: string | null; divergencia: string | null
+  codigoLote?: string | null; validade?: string | null
 }
 interface Parcela { quantidade: number; recebidoEm: string; usuario: string }
 
@@ -21,6 +23,9 @@ export function TransferenciasPage() {
   const cache = useQueryClient()
   const { usuario } = useAuth()
   const produtos = useSaldosEstoque()
+  const [produto, setProduto] = useState('')
+  const [saldoLote, setSaldoLote] = useState('')
+  const controlaLote = produtos.data?.find((p) => String(p.id) === produto)?.controlaLote
   const [pagina, setPagina] = useState(0)
   const [selecionada, setSelecionada] = useState<number | null>(null)
   const destinos = useQuery({ queryKey: ['transferencias', 'destinos'],
@@ -29,12 +34,12 @@ export function TransferenciasPage() {
   const parcelas = useQuery({ queryKey: ['transferencias', 'parcelas', selecionada], enabled: selecionada !== null,
     queryFn: () => get<Parcela[]>(BASE + '/' + selecionada + '/recebimentos') })
   const enviar = useMutation({
-    mutationFn: (envio: { produtoId: number; destinoId: number; quantidade: number }) => postIdempotente<number>(BASE, envio),
+    mutationFn: (envio: { produtoId: number; destinoId: number; quantidade: number; saldoLoteId?: number }) => postIdempotente<number>(BASE, envio),
     onSuccess: () => { setPagina(0); void cache.invalidateQueries() },
   })
   const receber = useMutation({
-    mutationFn: ({ id, quantidade }: { id: number; quantidade: number }) =>
-      postIdempotente<number>(BASE + '/' + id + '/receber', { quantidade }),
+    mutationFn: ({ id, quantidade, codigoLote }: { id: number; quantidade: number; codigoLote?: string }) =>
+      postIdempotente<number>(BASE + '/' + id + '/receber', { quantidade, codigoLote }),
     onSuccess: () => cache.invalidateQueries(),
   })
   const encerrar = useMutation({
@@ -52,7 +57,8 @@ export function TransferenciasPage() {
         const form = e.currentTarget
         const dados = new FormData(form)
         enviar.mutate({ produtoId: Number(dados.get('produto')), destinoId: Number(dados.get('destino')),
-          quantidade: Number(dados.get('quantidade')) }, { onSuccess: () => form.reset() })
+          quantidade: Number(dados.get('quantidade')), saldoLoteId: controlaLote ? Number(saldoLote) : undefined },
+        { onSuccess: () => { form.reset(); setProduto(''); setSaldoLote('') } })
       }}>
         <label className="field"><span className="field__label">Destino</span>
           <select className="field__input" name="destino" required>
@@ -61,23 +67,26 @@ export function TransferenciasPage() {
           </select>
         </label>
         <label className="field"><span className="field__label">Produto</span>
-          <select className="field__input" name="produto" required>
+          <select className="field__input" name="produto" value={produto} required
+            onChange={(e) => { setProduto(e.target.value); setSaldoLote('') }}>
             <option value="">Selecione</option>
             {produtos.data?.filter((p) => p.saldoDisponivel > 0).map((p) =>
               <option key={p.id} value={p.id}>{p.codigo} · {p.nome} · {p.saldoDisponivel} disponíveis</option>)}
           </select>
         </label>
+        {controlaLote && <SelecionarSaldoLote key={produto} produtoId={Number(produto)} value={saldoLote}
+          onChange={setSaldoLote} modo="transferencia" />}
         <label className="field"><span className="field__label">Quantidade</span>
           <input className="field__input" name="quantidade" type="number" min={1} max={2147483647} required />
         </label>
-        <Button type="submit" loading={enviar.isPending} disabled={!destinos.data?.length}>Enviar transferência</Button>
+        <Button type="submit" loading={enviar.isPending} disabled={!destinos.data?.length || (controlaLote && !saldoLote)}>Enviar transferência</Button>
         {destinos.data?.length === 0 && <p className="field__hint">A administração geral habilita os vínculos entre unidades.</p>}
       </form>
       <TablePanel title="Envios e recebimentos" count={lista.data?.length ?? 0}>
         <table className="table"><thead><tr><th>ID</th><th>Origem e destino</th><th>SKU</th><th>Enviado</th>
           <th>Recebido</th><th>Em trânsito</th><th>Situação</th><th>Ações</th></tr></thead>
           <tbody>{lista.data?.map((t) => <tr key={t.id}>
-            <td>#{t.id}</td><td>{t.origem} → {t.destino}</td><td>{t.sku}</td><td>{t.quantidade}</td><td>{t.recebida}</td>
+            <td>#{t.id}</td><td>{t.origem} → {t.destino}</td><td>{t.sku}{t.codigoLote && <span className="cell-sub">Lote {t.codigoLote}</span>}</td><td>{t.quantidade}</td><td>{t.recebida}</td>
             <td>{t.encerradaEm ? 0 : t.quantidade - t.recebida}</td>
             <td>{t.divergencia ? 'Encerrada com diferença' : t.encerradaEm ? 'Recebida' : 'Em trânsito'}</td>
             <td><Button variant="secondary" size="sm" onClick={() => setSelecionada(t.id)}>Abrir</Button></td>
@@ -91,6 +100,7 @@ export function TransferenciasPage() {
       </div>
       {ativa && <Modal open title={'Transferência #' + ativa.id} onClose={() => setSelecionada(null)} size="wide">
         <p>{ativa.sku} · {ativa.origem} → {ativa.destino}</p>
+        {ativa.codigoLote && <p>Lote {ativa.codigoLote} · validade {ativa.validade?.split('-').reverse().join('/')}</p>}
         <p>{ativa.recebida} de {ativa.quantidade} recebidas</p>
         {ativa.divergencia && <p>Diferença de {ativa.quantidade - ativa.recebida} unidades · {ativa.divergencia}</p>}
         <h3>Recebimentos registrados</h3>
@@ -104,11 +114,16 @@ export function TransferenciasPage() {
             e.preventDefault()
             const form = e.currentTarget
             const dados = new FormData(form)
-            receber.mutate({ id: ativa.id, quantidade: Number(dados.get('quantidade')) }, { onSuccess: () => form.reset() })
+            receber.mutate({ id: ativa.id, quantidade: Number(dados.get('quantidade')),
+              codigoLote: ativa.codigoLote ? String(dados.get('codigoLote')).trim() : undefined }, { onSuccess: () => form.reset() })
           }}>
             <label className="field"><span className="field__label">Quantidade conferida</span>
               <input className="field__input" name="quantidade" type="number" min={1} max={ativa.quantidade - ativa.recebida} required />
             </label>
+            {ativa.codigoLote && <label className="field">
+              <span className="field__label">Confirme o lote recebido</span>
+              <input className="field__input" name="codigoLote" autoComplete="off" required maxLength={60} />
+            </label>}
             <Button type="submit" loading={receber.isPending}>Confirmar recebimento</Button>
           </form>
           {usuario?.perfil === 'SUPERVISOR' && <form className="filters" onSubmit={(e) => {

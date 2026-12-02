@@ -21,6 +21,8 @@ import mini.system.wms.util.HorarioOperacional;
 public class LoteEstoqueService {
     public record Saldo(long saldoId, long produtoId, String sku, String produto, String lote, LocalDate validade,
             Long enderecoId, String endereco, int quantidade, int reservado) {}
+    public record LoteExpedido(long saldoId, String lote, LocalDate validade, int devolvivel) {}
+
     public record Separacao(long saldoId, String lote, LocalDate validade, Long enderecoId, String endereco,
             int quantidade, int separadas) {}
     public record Movimento(long id, long saldoId, String sku, String lote, String endereco,
@@ -61,10 +63,10 @@ public class LoteEstoqueService {
     }
 
     @SuppressWarnings("unchecked")
-    public List<Saldo> listar(Long produtoId, int pagina) {
+    public List<Saldo> listar(Long produtoId, int pagina, boolean incluirZerados) {
         if (pagina < 0 || pagina > Integer.MAX_VALUE / 50) throw new BusinessException("Página inválida.");
         var filtro = produtoId == null ? "" : " and l.produto_id = :produto ";
-        var consulta = em.createNativeQuery(SALDOS + " where s.quantidade > 0 " + filtro
+        var consulta = em.createNativeQuery(SALDOS + (incluirZerados ? " where true " : " where s.quantidade > 0 ") + filtro
                 + " order by l.validade, l.id, s.id");
         if (produtoId != null) consulta.setParameter("produto", produtoId);
         List<Object[]> rows = consulta.setFirstResult(pagina * 50).setMaxResults(50).getResultList();
@@ -86,9 +88,12 @@ public class LoteEstoqueService {
 
     // Operações de estoque são serializadas pelo bloqueio do produto no livro-razão.
     public void receber(Long produto, String codigo, LocalDate validade, int quantidade, Long recebimento) {
-        if (validade.isBefore(HorarioOperacional.hoje())) {
-            throw new ConflictException("O lote " + codigo + " está vencido.");
-        }
+        exigirValido(codigo, validade);
+        receberEmPosicao(produto, codigo, validade, null, quantidade, "RECEBIMENTO", recebimento);
+    }
+
+    void receberEmPosicao(Long produto, String codigo, LocalDate validade, Long endereco, int quantidade,
+            String tipo, Long documento) {
         var rows = em.createNativeQuery("""
                 insert into lote_estoque (produto_id, codigo, validade) values (:produto,:codigo,:validade)
                 on conflict (armazem_id, produto_id, codigo) do update set validade = lote_estoque.validade
@@ -96,7 +101,86 @@ public class LoteEstoqueService {
                 """).setParameter("produto", produto).setParameter("codigo", codigo)
                 .setParameter("validade", validade).getResultList();
         if (rows.isEmpty()) throw new ConflictException("O lote " + codigo + " já tem outra validade cadastrada.");
-        gravar(alterar(id(rows.getFirst()), null, quantidade), quantidade, "RECEBIMENTO", recebimento, null);
+        creditar(id(rows.getFirst()), produto, endereco, quantidade, tipo, documento, null);
+    }
+
+    public Saldo exigirSaldo(long produto, Long saldoId, boolean controla) {
+        if (controla != (saldoId != null)) {
+            throw new ConflictException(controla ? "Selecione o lote do produto." : "Este produto não controla lotes.");
+        }
+        if (saldoId == null) return null;
+        return saldo(buscarSaldo(produto, saldoId));
+    }
+
+    public long revisao(long saldoId) {
+        return id(em.createNativeQuery("select coalesce(max(id), 0) from movimento_lote where saldo_id = :saldo")
+                .setParameter("saldo", saldoId).getSingleResult());
+    }
+
+    void alterarRastreado(long produto, long saldoId, int diferenca, String tipo, Long documento, String motivo,
+            boolean exigirValidade, boolean reposicaoNaOrigem) {
+        var row = buscarSaldo(produto, saldoId);
+        if (exigirValidade) exigirValido((String) row[4], data(row[5]));
+        if (diferenca < 0) {
+            exigirLivre(row, -diferenca);
+            retirar(row, -diferenca, tipo, documento, motivo);
+        } else if (diferenca > 0) {
+            creditar(id(row[10]), produto, reposicaoNaOrigem ? opcional(row[6]) : null,
+                    diferenca, tipo, documento, motivo);
+        }
+    }
+
+    private void creditar(long lote, long produto, Long endereco, int quantidade, String tipo, Long documento, String motivo) {
+        long saldo = alterar(lote, endereco, quantidade);
+        if (endereco != null) enderecamento.alterarSaldo(produto, endereco, quantidade);
+        gravar(saldo, quantidade, tipo, documento, motivo);
+    }
+
+    private static void exigirValido(String codigo, LocalDate validade) {
+        if (validade.isBefore(HorarioOperacional.hoje())) {
+            throw new ConflictException("O lote " + codigo + " está vencido.");
+        }
+    }
+
+    private Object[] buscarSaldo(long produto, long saldoId) {
+        var row = (Object[]) em.createNativeQuery(SALDOS + " where s.id = :saldo and l.produto_id = :produto")
+                .setParameter("saldo", saldoId).setParameter("produto", produto).getSingleResultOrNull();
+        if (row == null) throw new EntityNotFoundException("Saldo de lote não encontrado para este produto.");
+        return row;
+    }
+
+    @SuppressWarnings("unchecked")
+    public List<LoteExpedido> devolviveis(long pedido, long produto) {
+        List<Object[]> rows = em.createNativeQuery("""
+                with saidas as (
+                    select m.saldo_id, m.quantidade from movimento_lote m
+                    join expedicao e on e.id = m.documento_id
+                    where e.pedido_id = :pedido and m.tipo in ('EXPEDICAO','ESTORNO_EXPEDICAO')
+                    union all
+                    select m.saldo_id, m.quantidade from movimento_lote m where m.documento_id = :pedido
+                        and m.tipo in ('SAIDA_PEDIDO','ESTORNO_PEDIDO')
+                ), expedidos as (
+                    select s.lote_id, min(s.id) as saldo_id, -sum(saidas.quantidade) as quantidade
+                    from saidas join saldo_lote s on s.id = saidas.saldo_id
+                    join lote_estoque l on l.id = s.lote_id and l.produto_id = :produto
+                    group by s.lote_id
+                ), retornos as (
+                    select s.lote_id, sum(r.quantidade) as quantidade from retorno_estoque r
+                    join saldo_lote s on s.id = r.saldo_lote_id
+                    where r.pedido_id = :pedido and r.produto_id = :produto group by s.lote_id
+                )
+                select e.saldo_id, l.codigo, l.validade, e.quantidade - coalesce(r.quantidade,0) as disponivel
+                from expedidos e join lote_estoque l on l.id = e.lote_id
+                left join retornos r on r.lote_id = e.lote_id
+                where e.quantidade > coalesce(r.quantidade,0) order by l.validade,l.id
+                """).setParameter("pedido", pedido).setParameter("produto", produto).getResultList();
+        return rows.stream().map(r -> new LoteExpedido(id(r[0]), (String) r[1], data(r[2]), qtd(r[3]))).toList();
+    }
+
+    public void exigirDevolvivel(long pedido, long produto, long saldoId, int quantidade) {
+        if (devolviveis(pedido, produto).stream().noneMatch(l -> l.saldoId() == saldoId && l.devolvivel() >= quantidade)) {
+            throw new ConflictException("O lote selecionado não tem essa quantidade disponível para devolução neste pedido.");
+        }
     }
 
     void reservar(Long pedido, Long produto, int quantidade) {
@@ -293,7 +377,8 @@ public class LoteEstoqueService {
                 (String) r[7],qtd(r[8]),qtd(r[9]));
     }
 
-    private static LocalDate data(Object valor) { return valor instanceof java.sql.Date d ? d.toLocalDate() : (LocalDate) valor; }
+    public static LocalDate data(Object valor) {
+        if (valor == null) return null; return valor instanceof java.sql.Date d ? d.toLocalDate() : (LocalDate) valor; }
     private static Long opcional(Object valor) { return valor == null ? null : id(valor); }
     private static long id(Object valor) { return ((Number) valor).longValue(); }
     private static int qtd(Object valor) { return ((Number) valor).intValue(); }

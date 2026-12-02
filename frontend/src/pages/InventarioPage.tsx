@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { get, post } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { Button } from '../components/Button'
+import { SelecionarSaldoLote } from '../components/SelecionarSaldoLote'
 import { PageHeader } from '../components/PageHeader'
 import { TablePanel } from '../components/TablePanel'
 import { useSaldosEstoque } from '../hooks/useConsultasOperacionais'
@@ -13,6 +14,7 @@ import { useSaldosEstoque } from '../hooks/useConsultasOperacionais'
 interface Registro {
   id: number
   enderecoId: number | null
+  codigoLote?: string | null
   produtoCodigo: string
   produtoNome: string
   unidade: string
@@ -37,16 +39,18 @@ export function InventarioPage() {
   const [produtoId, selecionar] = useState('')
   const [quantidade, contar] = useState('')
   const [motivo, justificar] = useState('')
+  const [saldoLote, setSaldoLote] = useState('')
   const [endereco, setEndereco] = useState('')
   const enderecos = useQuery({ queryKey: ['enderecos', 'cadastro'],
     queryFn: () => get<{ id: number; codigo: string }[]>('/enderecos') })
   const produtos = useSaldosEstoque()
+  const controlaLote = produtos.data?.find((p) => String(p.id) === produtoId)?.controlaLote
   const registros = useQuery({
     queryKey: ['inventarios', consultaDireta ? { contagemId } : { pagina }],
     queryFn: async () => consultaDireta ? [await get<Registro>(BASE + '/' + contagemId)] : get<Registro[]>(BASE, { pagina }),
   })
   const salvar = useMutation({
-    mutationFn: (dados: { produtoId: number; quantidade: number; motivo: string; enderecoId: number | null }) =>
+    mutationFn: (dados: { produtoId: number; quantidade: number; motivo: string; enderecoId: number | null; saldoLoteId?: number }) =>
       post<Registro>(BASE, dados),
     onSuccess: () => {
       contar('')
@@ -66,7 +70,8 @@ export function InventarioPage() {
     evento.preventDefault()
     decidir.reset()
     salvar.mutate({ produtoId: Number(produtoId), quantidade: Number(quantidade), motivo: motivo.trim(),
-      enderecoId: endereco ? Number(endereco) : null })
+      enderecoId: !controlaLote && endereco ? Number(endereco) : null,
+      saldoLoteId: controlaLote ? Number(saldoLote) : undefined })
   }
 
   return (
@@ -78,20 +83,21 @@ export function InventarioPage() {
         <div className="field">
           <label className="field__label" htmlFor="contagem-produto">Produto</label>
           <select required id="contagem-produto" className="field__input" value={produtoId}
-            onChange={(evento) => selecionar(evento.target.value)}>
+            onChange={(evento) => { selecionar(evento.target.value); setSaldoLote(''); setEndereco('') }}>
             <option value="">Selecione</option>
             {produtos.data?.map((produto) => (
               <option key={produto.id} value={produto.id}>{produto.codigo} — {produto.nome}</option>
             ))}
           </select>
         </div>
-        <label className="field">
+        {controlaLote ? <SelecionarSaldoLote key={produtoId} produtoId={Number(produtoId)} value={saldoLote}
+          onChange={setSaldoLote} modo="contagem" /> : <label className="field">
           <span className="field__label">Posição</span>
           <select className="field__input" value={endereco} onChange={(e) => setEndereco(e.target.value)}>
             <option value="">Produto inteiro</option>
             {enderecos.data?.map((item) => <option key={item.id} value={item.id}>{item.codigo}</option>)}
           </select>
-        </label>
+        </label>}
         <div className="field">
           <label className="field__label" htmlFor="contagem-quantidade">Quantidade física na unidade base</label>
           <input required id="contagem-quantidade" className="field__input" type="number" min={0} max={2147483647}
@@ -102,7 +108,7 @@ export function InventarioPage() {
           <input required id="contagem-motivo" className="field__input" maxLength={160}
             value={motivo} onChange={(evento) => justificar(evento.target.value)} />
         </div>
-        <Button type="submit" disabled={salvar.isPending || !motivo.trim()}>Registrar contagem</Button>
+        <Button type="submit" disabled={salvar.isPending || !motivo.trim() || (controlaLote && !saldoLote)}>Registrar contagem</Button>
       </form>
       {(salvar.error || decidir.error || produtos.error || registros.error) && (
         <p role="alert" className="state--error">
@@ -119,6 +125,7 @@ export function InventarioPage() {
             {registros.data?.map((registro) => (
               <tr key={registro.id}>
                 <td>{registro.produtoCodigo} — {registro.produtoNome}
+                  {registro.codigoLote && <span className="cell-sub">Lote {registro.codigoLote}{!registro.enderecoId && ' · Sem endereço'}</span>}
                   {registro.enderecoId && <span className="cell-sub">
                     {enderecos.data?.find((item) => item.id === registro.enderecoId)?.codigo ?? 'Endereço #' + registro.enderecoId}
                   </span>}
