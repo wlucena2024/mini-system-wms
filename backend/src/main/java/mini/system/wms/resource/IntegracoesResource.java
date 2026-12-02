@@ -46,6 +46,11 @@ public class IntegracoesResource {
         return Response.status(201).header("Cache-Control", "no-store").entity(criada).build();
     }
 
+    @PUT @Path("/credenciais/{id}")
+    public Chave editarCredencial(@PathParam("id") UUID id, @NotNull @Valid NovaChave dados) {
+        return credenciais.editar(id, dados);
+    }
+
     @POST @Path("/credenciais/{id}/revogar") @Consumes(MediaType.WILDCARD)
     public void revogar(@PathParam("id") UUID id) { credenciais.revogar(id); }
 

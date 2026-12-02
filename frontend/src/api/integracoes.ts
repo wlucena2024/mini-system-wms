@@ -78,6 +78,8 @@ export const salvarDestino = (id: number | undefined, dados: DestinoIntegracaoRe
 export const excluirDestino = (id: number) => del<void>(BASE + '/destinos/' + id)
 export const criarCredencial = (nome: string, escopos: EscopoIntegracao[]) =>
   post<{ credencial: CredencialIntegracao; token: string }>(BASE + '/credenciais', { nome, escopos })
+export const editarCredencial = (id: string, nome: string, escopos: EscopoIntegracao[]) =>
+  put<CredencialIntegracao>(BASE + '/credenciais/' + id, { nome, escopos })
 export const revogarCredencial = (id: string) => post<void>(BASE + '/credenciais/' + id + '/revogar')
 export const listarLogs = (pagina: number, direcao?: DirecaoIntegracao) =>
   get<LogIntegracao[]>(BASE + '/logs', { pagina, direcao })

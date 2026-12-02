@@ -23,6 +23,7 @@ import jakarta.ws.rs.NotAuthorizedException;
 
 import mini.system.wms.entity.Armazem;
 import mini.system.wms.entity.enums.StatusArmazem;
+import mini.system.wms.exception.ConflictException;
 import mini.system.wms.exception.EntityNotFoundException;
 
 @ApplicationScoped
@@ -71,8 +72,7 @@ public class IntegracaoCredenciais {
                 from public.integracao_chave order by criado_em desc, id
                 """).getResultList();
         return linhas.stream().map(Object[].class::cast)
-                .map(linha -> new Chave((UUID) linha[0], (String) linha[1], escopos((String) linha[2]),
-                        IntegracaoSql.instante(linha[3]), IntegracaoSql.instante(linha[4]))).toList();
+                .map(IntegracaoCredenciais::chave).toList();
     }
 
     public ChaveGerada criar(long unidade, NovaChave dados) {
@@ -85,9 +85,24 @@ public class IntegracaoCredenciais {
                 insert into public.integracao_chave (id, nome, hash, escopos) values (?1, ?2, ?3, ?4)
                 returning criado_em
                 """).setParameter(1, id).setParameter(2, nome).setParameter(3, hash(token))
-                .setParameter(4, dados.escopos().stream().map(Enum::name).sorted().collect(Collectors.joining(",")))
+                .setParameter(4, serializarEscopos(dados.escopos()))
                 .getSingleResult();
         return new ChaveGerada(new Chave(id, nome, dados.escopos(), IntegracaoSql.instante(criado), null), token);
+    }
+
+    public Chave editar(UUID id, NovaChave dados) {
+        var linha = (Object[]) em.createNativeQuery("""
+                update public.integracao_chave set nome = ?2, escopos = ?3
+                where id = ?1 and revogado_em is null
+                returning id, nome, escopos, criado_em, revogado_em
+                """).setParameter(1, id).setParameter(2, dados.nome().strip())
+                .setParameter(3, serializarEscopos(dados.escopos())).getSingleResultOrNull();
+        if (linha != null) return chave(linha);
+
+        boolean existe = em.createNativeQuery("select id from public.integracao_chave where id = ?1")
+                .setParameter(1, id).getSingleResultOrNull() != null;
+        if (existe) throw new ConflictException("Credenciais revogadas não podem ser editadas.");
+        throw new EntityNotFoundException("Credencial de integração não encontrada.");
     }
 
     public void revogar(UUID id) {
@@ -95,6 +110,15 @@ public class IntegracaoCredenciais {
                 update public.integracao_chave set revogado_em = coalesce(revogado_em, now()) where id = ?1
                 """).setParameter(1, id).executeUpdate();
         if (alteradas == 0) throw new EntityNotFoundException("Credencial de integração não encontrada.");
+    }
+
+    private static Chave chave(Object[] linha) {
+        return new Chave((UUID) linha[0], (String) linha[1], escopos((String) linha[2]),
+                IntegracaoSql.instante(linha[3]), IntegracaoSql.instante(linha[4]));
+    }
+
+    private static String serializarEscopos(Set<Escopo> escopos) {
+        return escopos.stream().map(Enum::name).sorted().collect(Collectors.joining(","));
     }
 
     private static Set<Escopo> escopos(String dados) {

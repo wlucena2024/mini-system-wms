@@ -3,7 +3,7 @@ import { ArrowDownLeft, ArrowUpRight, BookOpen, ClipboardList, Copy, KeyRound, P
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { buscarLog, criarCredencial, ESCOPOS_INTEGRACAO, EVENTOS_INTEGRACAO, excluirDestino, listarCredenciais, listarDestinos, listarLogs, revogarCredencial, salvarDestino } from '../api/integracoes'
+import { buscarLog, criarCredencial, editarCredencial, ESCOPOS_INTEGRACAO, EVENTOS_INTEGRACAO, excluirDestino, listarCredenciais, listarDestinos, listarLogs, revogarCredencial, salvarDestino } from '../api/integracoes'
 import { buildUrl } from '../api/client'
 import type { CredencialIntegracao, DestinoIntegracao, DestinoIntegracaoRequest, DirecaoIntegracao, EscopoIntegracao, EventoIntegracao } from '../api/integracoes'
 import { useAuth } from '../auth/AuthContext'
@@ -133,17 +133,26 @@ function DestinoDialog({ destino, onClose }: { destino: DestinoIntegracao | null
   </Modal>
 }
 
-function CredencialDialog({ onClose }: { onClose: () => void }) {
+function CredencialDialog({ credencial, onClose }: { credencial: CredencialIntegracao | null; onClose: () => void }) {
   const cache = useQueryClient()
   const { showToast } = useToast()
-  const [nome, setNome] = useState('')
-  const [escopos, setEscopos] = useState<EscopoIntegracao[]>([])
+  const [nome, setNome] = useState(credencial?.nome ?? '')
+  const [escopos, setEscopos] = useState<EscopoIntegracao[]>(credencial?.escopos ?? [])
   const [token, setToken] = useState('')
-  const criar = useMutation({
+  const salvar = useMutation({
     gcTime: 0,
-    mutationFn: () => criarCredencial(nome, escopos),
+    mutationFn: async () => credencial
+      ? { credencial: await editarCredencial(credencial.id, nome, escopos), token: null }
+      : criarCredencial(nome, escopos),
     onSuccess: (resultado) => {
-      setToken(resultado.token)
+      if (resultado.token) {
+        setToken(resultado.token)
+      } else {
+        cache.setQueryData<CredencialIntegracao[]>(chaveCredenciais, (atuais) =>
+          atuais?.map((atual) => atual.id === resultado.credencial.id ? resultado.credencial : atual))
+        showToast('Credencial atualizada.', 'success')
+        onClose()
+      }
       void cache.invalidateQueries({ queryKey: chaveCredenciais })
     },
   })
@@ -155,12 +164,13 @@ function CredencialDialog({ onClose }: { onClose: () => void }) {
       showToast('Selecione e copie o token no campo.', 'error')
     }
   }
-  return <Modal open title={token ? 'Token de integração' : 'Nova credencial de entrada'}
-    onClose={() => { if (!criar.isPending) onClose() }} footer={token
+  return <Modal open title={token ? 'Token de integração' : credencial ? 'Editar credencial de entrada' : 'Nova credencial de entrada'}
+    onClose={() => { if (!salvar.isPending) onClose() }} footer={token
       ? <Button onClick={onClose}>Concluir</Button>
       : <>
-        <Button variant="secondary" onClick={onClose} disabled={criar.isPending}>Voltar</Button>
-        <Button type="submit" form="integracao-credencial" disabled={!escopos.length} loading={criar.isPending}>Gerar token</Button>
+        <Button variant="secondary" onClick={onClose} disabled={salvar.isPending}>Voltar</Button>
+        <Button type="submit" form="integracao-credencial" disabled={!nome.trim() || !escopos.length}
+          loading={salvar.isPending}>{credencial ? 'Salvar alterações' : 'Gerar token'}</Button>
       </>}>
     {token ? <div className="form">
       <p>Copie o token agora. Ele é exibido somente nesta tela.</p>
@@ -168,12 +178,12 @@ function CredencialDialog({ onClose }: { onClose: () => void }) {
         <input className="field__input integracao-token" readOnly value={token} onFocus={(e) => e.target.select()} />
       </label>
       <Button variant="secondary" iconLeft={<Copy size={16} aria-hidden="true" />} onClick={() => void copiar()}>Copiar token</Button>
-    </div> : <form id="integracao-credencial" className="form" onSubmit={(e) => { e.preventDefault(); criar.mutate() }}>
+    </div> : <form id="integracao-credencial" className="form" onSubmit={(e) => { e.preventDefault(); salvar.mutate() }}>
       <label className="field"><span className="field__label">Nome do sistema</span>
         <input className="field__input" required maxLength={100} value={nome} onChange={(e) => setNome(e.target.value)} />
       </label>
       <Selecao<EscopoIntegracao> title="Operações autorizadas" opcoes={ESCOPOS_INTEGRACAO} selecionados={escopos} onChange={setEscopos} />
-      {criar.error && <p role="alert" className="state--error">{mensagem(criar.error)}</p>}
+      {salvar.error && <p role="alert" className="state--error">{mensagem(salvar.error)}</p>}
     </form>}
   </Modal>
 }
@@ -192,7 +202,7 @@ export function ConfiguracoesIntegracaoPage() {
   const { showToast } = useToast()
   const [edicao, setEdicao] = useState<DestinoIntegracao | null | undefined>()
   const [exclusao, setExclusao] = useState<DestinoIntegracao | null>(null)
-  const [abrirCredencial, setAbrirCredencial] = useState(false)
+  const [credencialEmEdicao, setCredencialEmEdicao] = useState<CredencialIntegracao | null | undefined>()
   const [revogacao, setRevogacao] = useState<CredencialIntegracao | null>(null)
   const excluir = useMutation({
     mutationFn: excluirDestino,
@@ -247,7 +257,7 @@ export function ConfiguracoesIntegracaoPage() {
     </section>
     <section className="panel integracao-painel">
       <CabecalhoPainel title="Credenciais de entrada" icon={<KeyRound size={19} aria-hidden="true" />}
-        action={<Button iconLeft={<Plus size={16} aria-hidden="true" />} onClick={() => setAbrirCredencial(true)}>Nova credencial</Button>}>
+        action={<Button iconLeft={<Plus size={16} aria-hidden="true" />} onClick={() => setCredencialEmEdicao(null)}>Nova credencial</Button>}>
         Libere a API <code>{new URL(buildUrl('/integracao/v1')).pathname}</code> para cada sistema e escolha quais operações ele pode executar.
       </CabecalhoPainel>
       {credenciais.isLoading && <Spinner label="Carregando credenciais..." />}
@@ -260,8 +270,12 @@ export function ConfiguracoesIntegracaoPage() {
             <small>Criada em {formatoData.format(new Date(credencial.criadoEm))}</small>
           </div>
           <span className={credencial.revogadoEm ? 'badge badge--neutral' : 'badge badge--success'}>{credencial.revogadoEm ? 'Revogada' : 'Ativa'}</span>
-          {!credencial.revogadoEm && <Button variant="secondary" size="sm" onClick={() => setRevogacao(credencial)}
-            iconLeft={<ShieldOff size={15} aria-hidden="true" />}>Revogar</Button>}
+          {!credencial.revogadoEm && <div className="integracao-linha__acoes">
+            <Button variant="secondary" size="sm" onClick={() => setCredencialEmEdicao(credencial)}
+              iconLeft={<Pencil size={15} aria-hidden="true" />} aria-label={'Editar credencial ' + credencial.nome}>Editar</Button>
+            <Button variant="secondary" size="sm" onClick={() => setRevogacao(credencial)}
+              iconLeft={<ShieldOff size={15} aria-hidden="true" />}>Revogar</Button>
+          </div>}
         </div>)}
       </div>}
     </section>
@@ -275,7 +289,8 @@ export function ConfiguracoesIntegracaoPage() {
       <p>Os envios pendentes para <strong>{exclusao.nome}</strong> serão cancelados. As tentativas registradas continuam nos logs.</p>
       {excluir.error && <p role="alert" className="state--error">{mensagem(excluir.error)}</p>}
     </Modal>}
-    {abrirCredencial && <CredencialDialog onClose={() => setAbrirCredencial(false)} />}
+    {credencialEmEdicao !== undefined && <CredencialDialog credencial={credencialEmEdicao}
+      onClose={() => setCredencialEmEdicao(undefined)} />}
     {revogacao && <ConfirmDialog open title="Revogar credencial"
       message={'O sistema ' + revogacao.nome + ' perderá o acesso associado a este token.'}
       confirmLabel="Revogar" onConfirm={() => revogar.mutate(revogacao.id)}

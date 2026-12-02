@@ -42,6 +42,35 @@ class IntegracaoResourceTest {
     @Inject JwtService jwt;
 
     @Test
+    void editaEscoposDaCredencialSemTrocarToken() {
+        var unidade = unidade(TipoArmazem.LOJA);
+        var outra = unidade(TipoArmazem.LOJA);
+        var criada = chave(unidade, List.of("ESTOQUE_LEITURA"));
+        String id = criada.getString("credencial.id");
+        String token = criada.getString("token");
+        String slug = given().auth().oauth2(unidade.token()).get("/api/auth/eu").then().statusCode(200).extract().path("armazemSlug");
+        String rota = "/api/" + slug + "/integracoes/credenciais/" + id;
+        String integracao = "/api/" + slug + "/integracoes/v1";
+        var alteracao = Map.of("nome", "ERP revisado", "escopos", List.of("DADOS_MESTRES_LEITURA"));
+        given().auth().oauth2(token).get(integracao + "/estoque").then().statusCode(200);
+        given().auth().oauth2(token).get(integracao + "/dados-mestres").then().statusCode(403);
+        given().auth().oauth2(outra.token()).contentType(ContentType.JSON).body(alteracao)
+                .put(CONFIG + "/credenciais/" + id).then().statusCode(404);
+        given().auth().oauth2(unidade.token()).contentType(ContentType.JSON)
+                .body(Map.of("nome", "ERP revisado", "escopos", List.of())).put(rota).then().statusCode(422);
+        given().auth().oauth2(unidade.token()).contentType(ContentType.JSON).body(alteracao)
+                .put(rota).then().statusCode(200).body("id", equalTo(id)).body("nome", equalTo("ERP revisado"))
+                .body("criadoEm", equalTo(criada.getString("credencial.criadoEm")))
+                .body("escopos", equalTo(List.of("DADOS_MESTRES_LEITURA"))).body("$", not(hasKey("token")));
+        given().auth().oauth2(token).get(integracao + "/estoque").then().statusCode(403);
+        given().auth().oauth2(token).get(integracao + "/dados-mestres").then().statusCode(200);
+        given().auth().oauth2(unidade.token()).post(rota + "/revogar").then().statusCode(204);
+        given().auth().oauth2(unidade.token()).contentType(ContentType.JSON).body(alteracao)
+                .put(rota).then().statusCode(409);
+        given().auth().oauth2(token).get(integracao + "/dados-mestres").then().statusCode(401);
+    }
+
+    @Test
     void dadosMestresIsolamUnidadesEIntegramDocumentos() {
         var loja = unidade(TipoArmazem.LOJA);
         var outra = unidade(TipoArmazem.LOJA);
