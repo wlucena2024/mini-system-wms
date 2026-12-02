@@ -27,6 +27,7 @@ import mini.system.wms.service.AuthService;
 public class AuthResource {
 
     private final AuthService service;
+    @jakarta.inject.Inject mini.system.wms.security.RotaUnidade rotaUnidade;
 
     public AuthResource(AuthService service) {
         this.service = service;
@@ -36,7 +37,7 @@ public class AuthResource {
     @Path("/login")
     @Operation(summary = "Login de usuários de armazém/loja (supervisor e operadores)")
     public LoginResponse login(@Valid LoginRequest request) {
-        return service.login(request, false);
+        return service.login(request, false, rotaUnidade.slug());
     }
 
     @POST

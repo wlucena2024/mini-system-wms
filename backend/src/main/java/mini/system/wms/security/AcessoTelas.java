@@ -36,7 +36,11 @@ final class AcessoTelas {
                 case "/api/pedidos/relatorio" -> leitura && (DASHBOARD.permite(usuario) || PEDIDOS.permite(usuario));
                 default -> rota.startsWith("/api/pedidos/reservas/") ? RESERVAS.permite(usuario) : PEDIDOS.permite(usuario);
             };
-            case "catalogo" -> leitura && switch (rota) {
+            case "catalogo" -> rota.equals("/api/catalogo/dados-mestres") || rota.startsWith("/api/catalogo/dados-mestres/")
+                    ? DADOS_MESTRES.permite(usuario) : leitura && switch (rota) {
+                case "/api/catalogo/clientes" -> PEDIDOS.permite(usuario);
+                case "/api/catalogo/fornecedores" -> RECEBIMENTOS.permite(usuario);
+                case "/api/catalogo/transportadoras" -> EXPEDICOES.permite(usuario);
                 case "/api/catalogo/produtos-pedido" -> PEDIDOS.permite(usuario);
                 case "/api/catalogo/produtos-recebimento" -> RECEBIMENTOS.permite(usuario);
                 case "/api/catalogo/unidades-produto" -> PRODUTOS.permite(usuario);

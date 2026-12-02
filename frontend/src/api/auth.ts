@@ -1,5 +1,7 @@
-import { post, postComToken } from './client.ts'
-import type { LoginRequest, LoginResponse } from './authTypes.ts'
+import { get, post, postComToken } from './client.ts'
+import type { LoginRequest, LoginResponse, UsuarioLogado } from './authTypes.ts'
+
+export const consultarSessao = () => get<UsuarioLogado>('/auth/eu')
 
 /** Login de supervisor/operador de armazem ou loja. */
 export function loginArmazem(body: LoginRequest): Promise<LoginResponse> {

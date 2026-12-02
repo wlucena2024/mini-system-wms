@@ -38,6 +38,7 @@ import mini.system.wms.security.ArmazemAutenticado;
  */
 @ApplicationScoped
 public class ExpedicaoService {
+    @jakarta.inject.Inject DadosMestresService entidades;
     @Inject EnderecamentoService enderecamento;
     @Inject LoteEstoqueService lotes;
     @Inject FilaOperacionalService fila;
@@ -94,7 +95,11 @@ public class ExpedicaoService {
             throw new ConflictException("Pedido já possui expedição: " + pedido.numero);
         });
 
-        return repository.criarPendente(pedido, request.transportadora(), request.observacao());
+        String nome = request.transportadoraId() == null ? request.transportadora()
+                : entidades.nomeAtivo(request.transportadoraId(), DadosMestresService.Papel.TRANSPORTADORA);
+        var expedicao = repository.criarPendente(pedido, nome, request.observacao());
+        expedicao.transportadoraId = request.transportadoraId();
+        return expedicao;
     }
 
     /** Expede e consome o estoque se o pedido tem uma reserva ativa. */
@@ -196,7 +201,15 @@ public class ExpedicaoService {
     public Expedicao editar(Long id, EdicaoExpedicaoRequest request) {
         Expedicao entity = bloquear(id);
         exigirPendente(entity);
-        entity.transportadora = request.transportadora();
+        if (request.transportadoraId() != null) {
+            if (!request.transportadoraId().equals(entity.transportadoraId)) {
+                entity.transportadora = entidades.nomeAtivo(request.transportadoraId(), DadosMestresService.Papel.TRANSPORTADORA);
+            }
+            entity.transportadoraId = request.transportadoraId();
+        } else if (!java.util.Objects.equals(entity.transportadora, request.transportadora())) {
+            entity.transportadora = request.transportadora();
+            entity.transportadoraId = null;
+        }
         entity.observacao = request.observacao();
         return entity;
     }

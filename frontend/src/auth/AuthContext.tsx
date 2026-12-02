@@ -1,6 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
+import { consultarSessao } from '../api/auth'
+import { slugDaPagina } from './rotaUnidade'
 import type { LoginResponse, UsuarioLogado } from '../api/authTypes'
 import {
   CHAVE_SESSAO,
@@ -90,9 +92,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('storage', aoMudarStorage)
   }, [queryClient])
 
+  useEffect(() => {
+    if (!sessao || sessao.usuario.perfil === 'MASTER' || sessao.usuario.armazemSlug) return
+    let ativa = true
+    void consultarSessao().then((usuario) => {
+      if (!ativa || lerSessao()?.token !== sessao.token) return
+      const atualizada = { ...sessao, usuario }
+      salvarSessao(atualizada)
+      setSessao(atualizada)
+    }).catch(() => { /* O login continua disponível se a sessão antiga não puder ser atualizada. */ })
+    return () => { ativa = false }
+  }, [sessao])
+
+  const usuario = sessao?.usuario ?? null
+  const usuarioDaPagina = slugDaPagina && usuario?.armazemSlug !== slugDaPagina ? null : usuario
   const valor = useMemo<AuthContextValue>(
-    () => ({ usuario: sessao?.usuario ?? null, aviso, entrar, sair }),
-    [sessao, aviso, entrar, sair],
+    () => ({ usuario: usuarioDaPagina, aviso, entrar, sair }),
+    [usuarioDaPagina, aviso, entrar, sair],
   )
 
   return <AuthContext.Provider value={valor}>{children}</AuthContext.Provider>

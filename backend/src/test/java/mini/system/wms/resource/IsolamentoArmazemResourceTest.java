@@ -82,6 +82,62 @@ class IsolamentoArmazemResourceTest {
 
     @Test
     @EnabledIfEnvironmentVariable(named = "WMS_TESTE_MVP_DESCARTAVEL", matches = "true")
+    void slugConfereLoginSessaoEIsolamentoDaUnidade() {
+        String sufixo = UUID.randomUUID().toString().substring(0, 8);
+        String login = "slug-qa-" + sufixo;
+        String senha = senhas.gerarTemporaria();
+        String slug = "loja-sao-paulo-" + sufixo;
+        String master = QuarkusTransaction.requiringNew().call(() -> jwt.emitirMasterVerificado(usuarios
+                .find("perfil", PerfilUsuario.MASTER).firstResultOptional().orElseThrow()).token());
+        var cadastro = new java.util.HashMap<String, Object>(Map.ofEntries(
+                Map.entry("tipo", "LOJA"), Map.entry("tipoDocumento", "CPF"), Map.entry("documento", cpfDeTeste()),
+                Map.entry("nome", "Loja de Teste"), Map.entry("logradouro", "Rua de Teste"), Map.entry("numero", "1"),
+                Map.entry("bairro", "Centro"), Map.entry("cidade", "São Paulo"), Map.entry("uf", "SP"),
+                Map.entry("cep", "12345678"), Map.entry("slug", "Loja São Paulo " + sufixo),
+                Map.entry("supervisor", Map.of("nome", "Supervisor de Teste", "login", login, "senha", senha))));
+        int id = given().auth().oauth2(master).contentType(ContentType.JSON).body(cadastro).post("/api/admin/armazens")
+                .then().statusCode(201).body("slug", equalTo(slug)).extract().path("id");
+        try {
+            cadastro.put("slug", "outro-" + sufixo);
+            given().auth().oauth2(master).contentType(ContentType.JSON).body(cadastro)
+                    .put("/api/admin/armazens/{id}", id).then().statusCode(409);
+            cadastro.remove("slug");
+            cadastro.put("nome", "Novo nome da loja");
+            given().auth().oauth2(master).contentType(ContentType.JSON).body(cadastro)
+                    .put("/api/admin/armazens/{id}", id).then().statusCode(200).body("slug", equalTo(slug));
+            cadastro.put("documento", cpfDeTeste());
+            cadastro.put("supervisor", Map.of("nome", "Outro Supervisor", "login", login + "-outro", "senha", senha));
+            cadastro.put("slug", slug);
+            given().auth().oauth2(master).contentType(ContentType.JSON).body(cadastro)
+                    .post("/api/admin/armazens").then().statusCode(409);
+            cadastro.put("slug", "admin");
+            given().auth().oauth2(master).contentType(ContentType.JSON).body(cadastro)
+                    .post("/api/admin/armazens").then().statusCode(422);
+            var credenciais = Map.of("login", login, "senha", senha);
+            String acesso = "/api/" + slug;
+            given().contentType(ContentType.JSON).body(credenciais)
+                    .post("/api/outra-unidade/auth/login").then().statusCode(401);
+            String token = given().contentType(ContentType.JSON).body(credenciais)
+                    .post(acesso + "/auth/login").then().statusCode(200)
+                    .body("usuario.armazemSlug", equalTo(slug)).extract().path("token");
+            given().auth().oauth2(token).get(acesso + "/auth/eu").then().statusCode(200)
+                    .body("armazemSlug", equalTo(slug));
+            given().auth().oauth2(token).queryParam("pagina", -1).get(acesso + "/inventarios")
+                    .then().statusCode(422).body("path", equalTo(acesso + "/inventarios"));
+            given().auth().oauth2(token).get(acesso + "/produtos").then().statusCode(200);
+            given().get(acesso + "/produtos").then().statusCode(401);
+            given().auth().oauth2(token).get("/api/outra-unidade/produtos").then().statusCode(403);
+            given().auth().oauth2(token).get(acesso + "/admin/armazens").then().statusCode(404);
+            given().contentType(ContentType.JSON).body(credenciais).post(acesso + "/auth/admin/login")
+                    .then().statusCode(404);
+        } finally {
+            armazemService.excluir((long) id);
+            limparAuditoria((long) id);
+        }
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "WMS_TESTE_MVP_DESCARTAVEL", matches = "true")
     void checkoutVemAtivoNoArmazemESegueEstrategiaDaLoja() {
         String armazem = tokenDeTeste("WMS_TESTE_UNIDADE_COM_PRODUTOS");
         String loja = tokenDeTeste("WMS_TESTE_OUTRA_UNIDADE");
@@ -940,6 +996,17 @@ class IsolamentoArmazemResourceTest {
         byte[] hash = mac.doFinal(ByteBuffer.allocate(8).putLong(Instant.now().getEpochSecond() / 30).array());
         int valor = ByteBuffer.wrap(hash, hash[19] & 15, 4).getInt() & Integer.MAX_VALUE;
         return String.format(Locale.ROOT, "%06d", valor % 1_000_000);
+    }
+
+    private String cpfDeTeste() {
+        StringBuilder cpf = new StringBuilder(Integer.toString(ThreadLocalRandom.current().nextInt(100_000_000, 1_000_000_000)));
+        for (int pesoInicial = 10; pesoInicial <= 11; pesoInicial++) {
+            int soma = 0;
+            for (int i = 0; i < cpf.length(); i++) soma += (cpf.charAt(i) - '0') * (pesoInicial - i);
+            int digito = soma * 10 % 11;
+            cpf.append(digito == 10 ? 0 : digito);
+        }
+        return cpf.toString();
     }
 
     private Long criarSupervisorDeTeste(String login, String senha) {

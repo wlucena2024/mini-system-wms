@@ -42,6 +42,75 @@ class IntegracaoResourceTest {
     @Inject JwtService jwt;
 
     @Test
+    void dadosMestresIsolamUnidadesEIntegramDocumentos() {
+        var loja = unidade(TipoArmazem.LOJA);
+        var outra = unidade(TipoArmazem.LOJA);
+        String slug = given().auth().oauth2(loja.token()).get("/api/auth/eu").then().statusCode(200).extract().path("armazemSlug");
+        String tela = "/api/" + slug + "/catalogo/dados-mestres";
+        String api = "/api/" + slug + "/integracoes/v1";
+        String token = chave(loja, List.of("DADOS_MESTRES_LEITURA", "DADOS_MESTRES_ESCRITA",
+                "PEDIDOS", "ESTOQUE_AJUSTE", "RECEBIMENTOS", "EXPEDICAO")).getString("token");
+        String leitura = chave(loja, List.of("DADOS_MESTRES_LEITURA")).getString("token");
+        var cadastro = Map.of("nome", "Parceiro QA", "documento", "529.982.247-25",
+                "papeis", List.of("CLIENTE", "FORNECEDOR", "TRANSPORTADORA"), "ativo", true);
+        api(leitura, cadastro).post(api + "/dados-mestres").then().statusCode(403);
+        String idempotencia = UUID.randomUUID().toString();
+        int id = api(token, cadastro, idempotencia).post(api + "/dados-mestres").then().statusCode(201)
+                .body("documento", equalTo("52998224725")).extract().path("id");
+        api(token, cadastro, idempotencia).post(api + "/dados-mestres").then().statusCode(201).body("id", equalTo(id));
+        api(token, cadastro).post(api + "/dados-mestres").then().statusCode(409);
+        given().auth().oauth2(outra.token()).get("/api/catalogo/dados-mestres/{id}", id).then().statusCode(404);
+        given().auth().oauth2(loja.token()).queryParam("papel", "FORNECEDOR").queryParam("busca", "982")
+                .get(tela).then().statusCode(200).body("[0].id", equalTo(id));
+        given().auth().oauth2(loja.token()).get("/api/" + slug + "/catalogo/transportadoras")
+                .then().statusCode(200).body("[0].id", equalTo(id));
+
+        String sku = produto(loja);
+        api(token, Map.of("codigoProduto", sku, "quantidade", 4, "motivo", "Estoque QA"))
+                .post(api + "/ajustes-estoque").then().statusCode(201);
+        var itens = List.of(Map.of("codigoProduto", sku, "quantidade", 1, "custoUnitario", 10));
+        int pedido = api(token, Map.of("tipo", "FISICO", "canalOperacional", "BALCAO", "clienteId", id, "itens", itens))
+                .post(api + "/pedidos").then().statusCode(201).body("clienteId", equalTo(id))
+                .body("cliente", equalTo("Parceiro QA")).extract().path("id");
+        api(token, Map.of("fornecedorId", id, "notaFiscal", "NF-QA", "itens", itens)).post(api + "/recebimentos").then().statusCode(201)
+                .body("fornecedorId", equalTo(id)).body("fornecedor", equalTo("Parceiro QA"));
+        int expedicao = api(token, Map.of("pedidoId", pedido, "transportadoraId", id))
+                .post(api + "/expedicoes").then().statusCode(201).body("transportadoraId", equalTo(id)).extract().path("id");
+        api(token, Map.of()).post(api + "/expedicoes/{id}/confirmar", expedicao).then().statusCode(200);
+        var alteracao = new java.util.HashMap<String, Object>(cadastro);
+        alteracao.put("nome", "Parceiro renomeado");
+        api(token, alteracao).put(api + "/dados-mestres/{id}", id).then().statusCode(200);
+        api(token, Map.of("fornecedorId", id, "notaFiscal", "NF-QA", "itens", itens))
+                .post(api + "/recebimentos").then().statusCode(409);
+        given().auth().oauth2(loja.token()).contentType(ContentType.JSON)
+                .body(Map.of("transportadoraId", id, "expedicoes", List.of(expedicao))).post("/api/" + slug + "/cargas")
+                .then().statusCode(200);
+        alteracao.put("ativo", false);
+        api(token, alteracao).put(api + "/dados-mestres/{id}", id).then().statusCode(200);
+        given().auth().oauth2(leitura).get(api + "/dados-mestres/{id}", id).then().statusCode(200).body("ativo", equalTo(false));
+        given().auth().oauth2(token).get(api + "/pedidos/{id}", pedido).then().statusCode(200)
+                .body("cliente", equalTo("Parceiro QA"));
+        api(token, Map.of("tipo", "FISICO", "clienteId", id, "itens", itens)).post(api + "/pedidos").then().statusCode(409);
+    }
+
+    @Test
+    void chaveDeIntegracaoValidaSlugEDocumentacaoDaUnidade() {
+        var unidade = unidade(TipoArmazem.LOJA);
+        String slug = given().auth().oauth2(unidade.token()).get("/api/auth/eu")
+                .then().statusCode(200).extract().path("armazemSlug");
+        String rota = "/api/" + slug + "/integracoes/v1";
+        String token = chave(unidade, List.of("ESTOQUE_LEITURA")).getString("token");
+        String sku = produto(unidade);
+        given().auth().oauth2(token).queryParam("codigoProduto", sku).get(rota + "/estoque")
+                .then().statusCode(200).body("[0].codigo", equalTo(sku));
+        given().auth().oauth2(token).get("/api/outra-unidade/integracoes/v1/estoque").then().statusCode(403);
+        given().get(rota + "/swagger.json").then().statusCode(200).body("servers[0].url", equalTo(rota));
+        given().auth().oauth2(unidade.token()).get("/api/" + slug + "/integracoes/logs").then().statusCode(200)
+                .body("[0].endpoint", equalTo(rota + "/estoque"));
+        given().auth().oauth2(token).get(API + "/estoque").then().statusCode(200);
+    }
+
+    @Test
     void recebeOperacoesDaLojaSemDuplicarMovimentosEIsolaOsLogs() {
         var loja = unidade(TipoArmazem.LOJA);
         var outra = unidade(TipoArmazem.LOJA);

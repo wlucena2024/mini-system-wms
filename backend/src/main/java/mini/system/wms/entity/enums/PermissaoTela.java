@@ -9,7 +9,7 @@ import mini.system.wms.entity.Usuario;
 public enum PermissaoTela {
     DASHBOARD(0), ALERTAS(1), UNIDADES(2), PRODUTOS(3), PEDIDOS(4), RESERVAS(5),
     RECEBIMENTOS(6), EXPEDICOES(7), ESTOQUE(8), MOVIMENTACOES(9), ESTRATEGIAS(10), ESTRATEGIAS_EDITAR(11),
-    INTEGRACOES(12);
+    INTEGRACOES(12), DADOS_MESTRES(13);
 
     private final long bit;
 

@@ -57,6 +57,11 @@ const GRUPOS: { id: string; label: string; icon: LucideIcon; secoes: { titulo?: 
       to: rota, label: nome, icon: [ClipboardList, Wallet, ClipboardCheck, Activity][index], end: true,
     })),
   }] },
+  { id: 'dados-mestres', label: 'Cadastro de Dados Mestres', icon: Users, secoes: [{ items: [
+    { to: '/configuracoes/dados-mestres/clientes', label: 'Clientes', icon: Users },
+    { to: '/configuracoes/dados-mestres/fornecedores', label: 'Fornecedores', icon: Warehouse },
+    { to: '/configuracoes/dados-mestres/transportadoras', label: 'Transportadoras', icon: Truck },
+  ] }] },
   { id: 'cadastro', label: 'Cadastro de produto', icon: Package, secoes: [{ items: [
     { to: '/unidades', label: 'Unidades de medida', icon: Ruler },
     { to: '/produtos', label: 'Produtos', icon: Package },

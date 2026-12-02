@@ -12,6 +12,7 @@ export const TELAS = [
   { permissao: 'EXPEDICOES', rota: '/expedicoes', nome: 'Expedição' },
   { permissao: 'ESTOQUE', rota: '/estoque', nome: 'Estoque' },
   { permissao: 'MOVIMENTACOES', rota: '/movimentacoes', nome: 'Movimentações' },
+  { permissao: 'DADOS_MESTRES', rota: '/configuracoes/dados-mestres/clientes', nome: 'Cadastro de Dados Mestres' },
   { permissao: 'ESTRATEGIAS', rota: '/estrategias', nome: 'Estratégias' },
   { permissao: 'INTEGRACOES', rota: '/configuracoes/integracoes/logs', nome: 'Logs de integração' },
 ] as const satisfies ReadonlyArray<{ permissao: PermissaoTela; rota: string; nome: string }>
@@ -41,7 +42,7 @@ export const ROTAS_COLETORES_SAIDA = {
 
 export function temPermissaoTela(usuario: UsuarioLogado | null, permissao: PermissaoTela): boolean {
   return usuario?.perfil === 'SUPERVISOR' || (usuario?.perfil === 'OPERADOR'
-    && (usuario.permissoesTelas?.includes(permissao) ?? !['ESTRATEGIAS_EDITAR', 'INTEGRACOES'].includes(permissao)))
+    && (usuario.permissoesTelas?.includes(permissao) ?? !['ESTRATEGIAS_EDITAR', 'INTEGRACOES', 'DADOS_MESTRES'].includes(permissao)))
 }
 
 export function identificarTela(rota: string) {
@@ -69,6 +70,9 @@ export function identificarTela(rota: string) {
   }
   if (normalizada === '/estoque/inventario') {
     return { permissao: 'ESTOQUE', rota: normalizada, nome: 'Inventário' } as const
+  }
+  if (normalizada.startsWith('/configuracoes/dados-mestres/')) {
+    return { permissao: 'DADOS_MESTRES', rota: normalizada, nome: 'Cadastro de Dados Mestres' } as const
   }
   if (normalizada === ROTA_INTEGRACOES) {
     return { permissao: 'INTEGRACOES', rota: normalizada, nome: 'Configurações de integração' } as const

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Truck } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { del, get, post, postIdempotente } from '../api/client'
+import { SelecionarEntidade } from '../components/SelecionarEntidade'
 import { Button } from '../components/Button'
 import { Modal } from '../components/Modal'
 import { PageHeader } from '../components/PageHeader'
@@ -27,6 +28,8 @@ export function CargasPage() {
   const cache = useQueryClient()
   const [params, setParams] = useSearchParams()
   const pedido = Number(params.get('pedido'))
+  const [transportadora, setTransportadora] = useState('')
+  const [transportadoraId, setTransportadoraId] = useState<number>()
   const [pagina, setPagina] = useState(0)
   const [selecionada, setSelecionada] = useState<number | null>(null)
   const porPedido = useQuery({ queryKey: ['cargas', 'pedido', pedido], enabled: Number.isSafeInteger(pedido) && pedido > 0,
@@ -37,7 +40,7 @@ export function CargasPage() {
   const detalhe = useQuery({ queryKey: ['cargas', 'detalhe', detalheId], enabled: detalheId !== null,
     queryFn: () => get<Detalhe>(BASE + '/' + detalheId) })
   const criar = useMutation({
-    mutationFn: (corpo: { transportadora: string; rastreio: string; expedicoes: number[] }) => postIdempotente<number>(BASE, corpo),
+    mutationFn: (corpo: { transportadora: string; transportadoraId?: number; rastreio: string; expedicoes: number[] }) => postIdempotente<number>(BASE, corpo),
     onSuccess: (id) => { setPagina(0); setSelecionada(id); void cache.invalidateQueries({ queryKey: ['cargas'] }) },
   })
   const registrar = useMutation({
@@ -72,14 +75,17 @@ export function CargasPage() {
         const form = e.currentTarget
         const dados = new FormData(form)
         const expedicoes = dados.getAll('expedicao').map(Number)
-        if (expedicoes.length) criar.mutate({ transportadora: String(dados.get('transportadora')).trim(),
-          rastreio: String(dados.get('rastreio')).trim(), expedicoes }, { onSuccess: () => form.reset() })
+        if (expedicoes.length) criar.mutate({ transportadora: transportadora.trim(), transportadoraId,
+          rastreio: String(dados.get('rastreio')).trim(), expedicoes }, { onSuccess: () => { form.reset(); setTransportadora(''); setTransportadoraId(undefined) } })
       }}>
         <h2 className="panel__title">Preparar carga</h2>
         <div className="filters">
           <label className="field"><span className="field__label">Transportadora</span>
-            <input className="field__input" name="transportadora" required maxLength={120} />
+            <input className="field__input" name="transportadora" required maxLength={120} value={transportadora}
+              onChange={(e) => { setTransportadora(e.target.value); setTransportadoraId(undefined) }} />
           </label>
+          <SelecionarEntidade papel="TRANSPORTADORA" selecionada={transportadoraId} nome={transportadora}
+            onChange={(e) => { setTransportadoraId(e?.id); if (e) setTransportadora(e.nome) }} />
           <label className="field"><span className="field__label">Código de rastreio</span>
             <input className="field__input" name="rastreio" maxLength={120} />
           </label>
@@ -147,7 +153,7 @@ export function CargasPage() {
             e.preventDefault()
             const form = e.currentTarget
             const observacao = String(new FormData(form).get('observacao')).trim()
-            if (observacao) registrar.mutate({ id: atual.id, evento: 'OCORRENCIA', observacao }, { onSuccess: () => form.reset() })
+            if (observacao) registrar.mutate({ id: atual.id, evento: 'OCORRENCIA', observacao }, { onSuccess: () => { form.reset(); setTransportadora(''); setTransportadoraId(undefined) } })
           }}>
             <label className="field"><span className="field__label">Ocorrência</span>
               <input className="field__input" name="observacao" required maxLength={255} />

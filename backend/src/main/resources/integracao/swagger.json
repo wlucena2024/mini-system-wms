@@ -8,7 +8,17 @@
   "servers": [
     {
       "url": "/api/integracao/v1",
-      "description": "API de integração do PonteWMS"
+      "description": "API legada de integração do PonteWMS"
+    },
+    {
+      "url": "/api/{slug}/integracoes/v1",
+      "description": "API de integração da unidade",
+      "variables": {
+        "slug": {
+          "default": "loja-centro",
+          "description": "Slug exibido no cadastro da unidade"
+        }
+      }
     }
   ],
   "tags": [
@@ -26,6 +36,9 @@
     },
     {
       "name": "Eventos de saída"
+    },
+    {
+      "name": "Dados mestres"
     }
   ],
   "security": [
@@ -1095,6 +1108,365 @@
           }
         }
       }
+    },
+    "/dados-mestres": {
+      "get": {
+        "operationId": "listarDadosMestres",
+        "summary": "Listar dados mestres",
+        "tags": [
+          "Dados mestres"
+        ],
+        "description": "Escopo necessário: DADOS_MESTRES_LEITURA.",
+        "parameters": [
+          {
+            "name": "papel",
+            "in": "query",
+            "required": false,
+            "description": "Filtra pelo papel da entidade.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CLIENTE",
+                "FORNECEDOR",
+                "TRANSPORTADORA"
+              ]
+            }
+          },
+          {
+            "name": "busca",
+            "in": "query",
+            "required": false,
+            "description": "Busca por nome, CPF ou CNPJ.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "description": "Página de até 50 registros.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cadastros da unidade.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DadosMestresEntidade"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Credencial ausente ou inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Escopo insuficiente ou credencial de outra unidade.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "criarEntidadeMestre",
+        "summary": "Cadastrar entidade",
+        "tags": [
+          "Dados mestres"
+        ],
+        "description": "Escopo necessário: DADOS_MESTRES_ESCRITA.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Identificador único da operação.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DadosMestresCadastro"
+              },
+              "example": {
+                "nome": "Parceiro de exemplo",
+                "papeis": [
+                  "CLIENTE",
+                  "FORNECEDOR"
+                ],
+                "email": "contato@example.com",
+                "ativo": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Cadastro salvo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DadosMestresEntidade"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Credencial ausente ou inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Escopo insuficiente ou credencial de outra unidade.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Cadastro não encontrado nesta unidade.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Documento em uso ou chave de idempotência já utilizada com outros dados.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dados inválidos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dados-mestres/{id}": {
+      "get": {
+        "operationId": "consultarEntidadeMestre",
+        "summary": "Consultar entidade",
+        "tags": [
+          "Dados mestres"
+        ],
+        "description": "Escopo necessário: DADOS_MESTRES_LEITURA.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identificador da entidade nesta unidade.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cadastro da unidade.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DadosMestresEntidade"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Credencial ausente ou inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Escopo insuficiente ou credencial de outra unidade.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Cadastro não encontrado nesta unidade.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "atualizarEntidadeMestre",
+        "summary": "Atualizar ou inativar entidade",
+        "tags": [
+          "Dados mestres"
+        ],
+        "description": "Escopo necessário: DADOS_MESTRES_ESCRITA.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identificador da entidade nesta unidade.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Identificador único da operação.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DadosMestresCadastro"
+              },
+              "example": {
+                "nome": "Parceiro de exemplo",
+                "papeis": [
+                  "CLIENTE",
+                  "FORNECEDOR"
+                ],
+                "email": "contato@example.com",
+                "ativo": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cadastro salvo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DadosMestresEntidade"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Credencial ausente ou inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Escopo insuficiente ou credencial de outra unidade.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Cadastro não encontrado nesta unidade.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Documento em uso ou chave de idempotência já utilizada com outros dados.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dados inválidos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -1442,6 +1814,19 @@
             },
             "minItems": 1,
             "maxItems": 500
+          },
+          "clienteId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ID de uma entidade ativa da unidade com o papel CLIENTE. O documento conserva o nome utilizado neste vínculo."
           }
         },
         "required": [
@@ -1493,6 +1878,19 @@
             },
             "minItems": 1,
             "maxItems": 500
+          },
+          "fornecedorId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ID de uma entidade ativa da unidade com o papel FORNECEDOR. O documento conserva o nome utilizado neste vínculo."
           }
         },
         "required": [
@@ -1535,12 +1933,18 @@
             "description": "Quantidade na unidade base do produto."
           },
           "codigoLote": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "maxLength": 60,
             "description": "Código do lote, obrigatório quando o produto usa controle de lote."
           },
           "validade": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date",
             "description": "Validade do lote, obrigatória quando o produto usa controle de lote."
           },
@@ -1703,6 +2107,19 @@
                 "type": "null"
               }
             ]
+          },
+          "transportadoraId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ID de uma entidade ativa da unidade com o papel TRANSPORTADORA. O documento conserva o nome utilizado neste vínculo."
           }
         },
         "required": [
@@ -1837,6 +2254,19 @@
             "items": {
               "$ref": "#/components/schemas/ItemPedido"
             }
+          },
+          "clienteId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ID de uma entidade ativa da unidade com o papel CLIENTE. O documento conserva o nome utilizado neste vínculo."
           }
         },
         "required": [
@@ -1997,6 +2427,19 @@
                 "type": "null"
               }
             ]
+          },
+          "fornecedorId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ID de uma entidade ativa da unidade com o papel FORNECEDOR. O documento conserva o nome utilizado neste vínculo."
           }
         },
         "required": [
@@ -2310,6 +2753,19 @@
                 "type": "null"
               }
             ]
+          },
+          "transportadoraId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ID de uma entidade ativa da unidade com o papel TRANSPORTADORA. O documento conserva o nome utilizado neste vínculo."
           }
         },
         "required": [
@@ -2869,6 +3325,138 @@
             }
           }
         ]
+      },
+      "DadosMestresCadastro": {
+        "type": "object",
+        "properties": {
+          "nome": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "documento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 24,
+            "description": "CPF ou CNPJ. A resposta retorna apenas os dígitos."
+          },
+          "papeis": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "CLIENTE",
+                "FORNECEDOR",
+                "TRANSPORTADORA"
+              ]
+            },
+            "uniqueItems": true,
+            "minItems": 1
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 160,
+            "format": "email"
+          },
+          "telefone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 40
+          },
+          "endereco": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255
+          },
+          "ativo": {
+            "type": "boolean",
+            "description": "Use false para retirar a entidade das opções de novos documentos."
+          }
+        },
+        "required": [
+          "nome",
+          "papeis",
+          "ativo"
+        ],
+        "additionalProperties": false
+      },
+      "DadosMestresEntidade": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "nome": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "documento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 24,
+            "description": "CPF ou CNPJ. A resposta retorna apenas os dígitos."
+          },
+          "papeis": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "CLIENTE",
+                "FORNECEDOR",
+                "TRANSPORTADORA"
+              ]
+            },
+            "uniqueItems": true,
+            "minItems": 1
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 160,
+            "format": "email"
+          },
+          "telefone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 40
+          },
+          "endereco": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255
+          },
+          "ativo": {
+            "type": "boolean",
+            "description": "Use false para retirar a entidade das opções de novos documentos."
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "papeis",
+          "ativo"
+        ],
+        "additionalProperties": false
       }
     },
     "requestBodies": {

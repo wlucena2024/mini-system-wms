@@ -16,6 +16,7 @@ import type {
   ExpedicaoResponse,
   Violation,
 } from '../api/types'
+import { SelecionarEntidade } from '../components/SelecionarEntidade'
 import { Button } from '../components/Button'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { EmptyState } from '../components/EmptyState'
@@ -39,6 +40,7 @@ import { useToast } from '../hooks/useToast'
 interface FormState {
   pedidoId: string
   transportadora: string
+  transportadoraId?: number
   observacao: string
 }
 
@@ -107,6 +109,7 @@ export function ExpedicoesPage() {
     setForm({
       pedidoId: String(expedicao.pedidoId),
       transportadora: expedicao.transportadora ?? '',
+      transportadoraId: expedicao.transportadoraId ?? undefined,
       observacao: expedicao.observacao ?? '',
     })
     setFieldErrors({})
@@ -141,6 +144,7 @@ export function ExpedicoesPage() {
     }
 
     const body = {
+      transportadoraId: form.transportadoraId,
       transportadora: form.transportadora.trim() || undefined,
       observacao: form.observacao.trim() || undefined,
     }
@@ -399,13 +403,16 @@ export function ExpedicoesPage() {
                   : undefined
               }
               onChange={(e) =>
-                setForm((f) => ({ ...f, transportadora: e.target.value }))
+                setForm((f) => ({ ...f, transportadora: e.target.value, transportadoraId: undefined }))
               }
             />
             <FieldError
               id="expedicao-transportadora-error"
               message={fieldErrors.transportadora}
             />
+            <SelecionarEntidade papel="TRANSPORTADORA" selecionada={form.transportadoraId} nome={form.transportadora}
+              onChange={(entidade) => setForm((f) => ({ ...f, transportadoraId: entidade?.id,
+                transportadora: entidade?.nome ?? f.transportadora }))} />
           </div>
 
           <div className="field">

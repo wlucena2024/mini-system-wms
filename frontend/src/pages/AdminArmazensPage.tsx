@@ -71,7 +71,7 @@ export function AdminArmazensPage() {
   const visiveis = armazens.filter((a) => {
     if (filtro && a.status !== filtro) return false
     if (!termo) return true
-    return [a.nome, a.nomeFantasia, a.cidade, a.uf].some((valor) =>
+    return [a.nome, a.nomeFantasia, a.cidade, a.uf, a.slug].some((valor) =>
       valor && normalizarBusca(valor).includes(termo),
     ) || (documentoBuscado !== '' && a.documento.replace(/\D/g, '').includes(documentoBuscado))
   })
@@ -262,6 +262,8 @@ export function AdminArmazensPage() {
                             {armazem.tipo === 'ARMAZEM' ? 'Armazém' : 'Loja'}
                             {armazem.nomeFantasia && ` · ${armazem.nomeFantasia}`}
                           </span>
+                          {armazem.slug && <a className="cell-sub" href={'/' + armazem.slug + '/login'}
+                            target="_blank" rel="noopener noreferrer">/{armazem.slug}/login</a>}
                         </div>
                       </div>
                     </td>

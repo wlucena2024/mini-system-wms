@@ -8,6 +8,7 @@ import mini.system.wms.entity.enums.TipoDocumento;
 /** Armazem/loja com o resumo de usuarios. {@code documento} vem so com digitos. */
 public record ArmazemResponse(
         Long id,
+        String slug,
         TipoArmazem tipo,
         TipoDocumento tipoDocumento,
         String documento,
@@ -33,7 +34,7 @@ public record ArmazemResponse(
     public static ArmazemResponse from(
             Armazem a, String supervisorNome, String supervisorLogin, long totalUsuarios) {
         return new ArmazemResponse(
-                a.id, a.tipo, a.tipoDocumento, a.documento, a.nome, a.nomeFantasia,
+                a.id, a.slug, a.tipo, a.tipoDocumento, a.documento, a.nome, a.nomeFantasia,
                 a.inscricaoEstadual, a.inscricaoMunicipal, a.regimeTributario, a.cnae,
                 a.cep, a.logradouro, a.numero, a.complemento, a.bairro, a.cidade, a.uf,
                 a.status, a.motivoStatus, supervisorNome, supervisorLogin, totalUsuarios);

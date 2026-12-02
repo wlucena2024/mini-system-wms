@@ -19,7 +19,11 @@ public record CadastroRecebimentoRequest(
         String fornecedor,
         LocalDate data,
         @NotEmpty List<@NotNull @Valid ItemRequest> itens,
-        @Size(max = 60) String notaFiscal) {
+        @Size(max = 60) String notaFiscal, @Positive Long fornecedorId) {
+
+    public CadastroRecebimentoRequest(String fornecedor, LocalDate data, List<ItemRequest> itens, String notaFiscal) {
+        this(fornecedor, data, itens, notaFiscal, null);
+    }
 
     /**
      * A quantidade e o custo da nota são expressos na unidade base do produto.

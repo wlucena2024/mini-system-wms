@@ -1,6 +1,7 @@
 package mini.system.wms.entity;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -9,6 +10,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
 import mini.system.wms.entity.enums.StatusArmazem;
@@ -26,6 +28,9 @@ public class Armazem {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     public Long id;
+
+    @Column(nullable = false, length = 63, updatable = false)
+    public String slug;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -91,4 +96,9 @@ public class Armazem {
 
     @Column(name = "atualizado_em")
     public LocalDateTime atualizadoEm;
+
+    @PrePersist
+    void definirSlugInterno() {
+        if (slug == null) slug = "unidade-" + UUID.randomUUID();
+    }
 }

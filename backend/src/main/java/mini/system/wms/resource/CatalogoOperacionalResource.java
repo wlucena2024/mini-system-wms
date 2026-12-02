@@ -5,6 +5,10 @@ import java.util.List;
 
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.DefaultValue;
+import mini.system.wms.service.DadosMestresService;
+import mini.system.wms.service.DadosMestresService.Papel;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
@@ -31,11 +35,27 @@ public class CatalogoOperacionalResource {
     private final ProdutoService produtos;
     private final UnidadeMedidaService unidades;
     private final PedidoRepository pedidos;
+    @jakarta.inject.Inject DadosMestresService entidades;
 
     public CatalogoOperacionalResource(ProdutoService produtos, UnidadeMedidaService unidades, PedidoRepository pedidos) {
         this.produtos = produtos;
         this.unidades = unidades;
         this.pedidos = pedidos;
+    }
+
+    @GET @Path("/clientes")
+    public List<DadosMestresService.Opcao> clientes(@QueryParam("busca") String busca, @QueryParam("pagina") @DefaultValue("0") int pagina) {
+        return entidades.opcoes(Papel.CLIENTE, busca, pagina);
+    }
+
+    @GET @Path("/fornecedores")
+    public List<DadosMestresService.Opcao> fornecedores(@QueryParam("busca") String busca, @QueryParam("pagina") @DefaultValue("0") int pagina) {
+        return entidades.opcoes(Papel.FORNECEDOR, busca, pagina);
+    }
+
+    @GET @Path("/transportadoras")
+    public List<DadosMestresService.Opcao> transportadoras(@QueryParam("busca") String busca, @QueryParam("pagina") @DefaultValue("0") int pagina) {
+        return entidades.opcoes(Papel.TRANSPORTADORA, busca, pagina);
     }
 
     @GET

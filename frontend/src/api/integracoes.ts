@@ -7,6 +7,8 @@ export const ESCOPOS_INTEGRACAO = {
   ESTOQUE_LEITURA: 'Consultar estoque, inventário e movimentações',
   ESTOQUE_AJUSTE: 'Contar, aprovar e ajustar o estoque',
   EXPEDICAO: 'Criar, consultar e confirmar expedições',
+  DADOS_MESTRES_LEITURA: 'Consultar clientes, fornecedores e transportadoras',
+  DADOS_MESTRES_ESCRITA: 'Cadastrar e atualizar dados mestres',
 } as const
 
 export const EVENTOS_INTEGRACAO = {

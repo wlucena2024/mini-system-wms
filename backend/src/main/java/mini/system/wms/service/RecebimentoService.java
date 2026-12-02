@@ -38,6 +38,7 @@ import mini.system.wms.repository.RecebimentoRepository;
  */
 @ApplicationScoped
 public class RecebimentoService {
+    @jakarta.inject.Inject DadosMestresService entidades;
     @jakarta.inject.Inject
     mini.system.wms.security.ArmazemAutenticado autenticado;
 
@@ -190,11 +191,21 @@ public class RecebimentoService {
 
     private void preencher(Recebimento entity, CadastroRecebimentoRequest request) {
         String fornecedor = request.fornecedor() == null ? "" : request.fornecedor().strip();
+        if (request.fornecedorId() != null) {
+            fornecedor = request.fornecedorId().equals(entity.fornecedorId) ? entity.fornecedor
+                    : entidades.nomeAtivo(request.fornecedorId(), DadosMestresService.Papel.FORNECEDOR);
+        }
+        if (request.fornecedorId() != null || !java.util.Objects.equals(fornecedor, entity.fornecedor)) {
+            entity.fornecedorId = request.fornecedorId();
+        }
         String nota = request.notaFiscal() == null ? entity.notaFiscal : request.notaFiscal().strip().toUpperCase(Locale.ROOT);
         if (nota != null && !nota.isEmpty()) {
             if (fornecedor.isEmpty()) throw new BusinessException("Informe o fornecedor da nota fiscal.");
-            boolean duplicada = repository.find("lower(trim(fornecedor)) = lower(?1) and notaFiscal = ?2",
-                    fornecedor, nota).firstResultOptional().filter(outra -> !outra.id.equals(entity.id)).isPresent();
+            var candidatas = request.fornecedorId() == null
+                    ? repository.find("lower(trim(fornecedor)) = lower(?1) and notaFiscal = ?2", fornecedor, nota)
+                    : repository.find("(fornecedorId = ?1 or lower(trim(fornecedor)) = lower(?2)) and notaFiscal = ?3",
+                            request.fornecedorId(), fornecedor, nota);
+            boolean duplicada = candidatas.list().stream().anyMatch(outra -> !outra.id.equals(entity.id));
             if (duplicada) {
                 throw new ConflictException("Já existe um recebimento para esta nota fiscal e fornecedor.");
             }

@@ -119,6 +119,7 @@ export interface RecebimentoResponse {
   conferenciaObrigatoria?: boolean | null
   id: number
   fornecedor: string | null
+  fornecedorId?: number | null
   notaFiscal: string | null
   motivoDivergencia?: string | null
   divergenciaAprovadaPor?: string | null
@@ -139,6 +140,7 @@ export interface CadastroRecebimentoItemRequest {
 
 export interface CadastroRecebimentoRequest {
   fornecedor?: string
+  fornecedorId?: number
   notaFiscal?: string
   data?: string
   itens: CadastroRecebimentoItemRequest[]
@@ -162,6 +164,7 @@ export interface PedidoResponse {
   plataforma: string | null
   numeroExterno: string | null
   cliente: string | null
+  clienteId?: number | null
   data: string
   status: StatusPedido
   statusOperacional: StatusOperacionalPedido
@@ -181,6 +184,7 @@ export interface CadastroPedidoRequest {
   canalOperacional?: 'BALCAO' | 'ENTREGA'
   tipo: TipoPedido
   cliente?: string
+  clienteId?: number
   plataforma?: string
   numeroExterno?: string
   itens: CadastroPedidoItemRequest[]
@@ -217,6 +221,7 @@ export interface ExpedicaoResponse {
   data: string
   status: StatusExpedicao
   transportadora: string | null
+  transportadoraId?: number | null
   observacao: string | null
   pedidoSeparado: boolean
   checkoutConcluido: boolean
@@ -232,6 +237,7 @@ export interface FaturamentoRequest {
 export interface CadastroExpedicaoRequest {
   pedidoId: number
   transportadora?: string
+  transportadoraId?: number
   observacao?: string
 }
 

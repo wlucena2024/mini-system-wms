@@ -1,4 +1,5 @@
 import { notificarSessaoExpirada, obterToken } from '../auth/authStorage.ts'
+import { slugDaPagina } from '../auth/rotaUnidade'
 import type { ErrorResponse, Violation } from './types'
 
 const BASE_URL =
@@ -37,7 +38,11 @@ export class ApiError extends Error {
 
 export function buildUrl(path: string, params?: QueryParams): string {
   const normalized = path.startsWith('/') ? path : `/${path}`
-  const url = new URL(`${API_PREFIX}${normalized}`, BASE_URL)
+  const global = /^\/(?:admin|auth\/admin)(?:\/|$)/.test(normalized)
+  const prefixo = slugDaPagina && !global ? API_PREFIX + '/' + slugDaPagina : API_PREFIX
+  const rota = slugDaPagina && normalized.startsWith('/integracao/v1')
+    ? normalized.replace('/integracao/v1', '/integracoes/v1') : normalized
+  const url = new URL(prefixo + rota, BASE_URL)
   if (params) {
     for (const [key, value] of Object.entries(params)) {
       if (value !== null && value !== undefined && value !== '') {

@@ -49,6 +49,9 @@ public class Pedido {
     @Column
     public String cliente;
 
+    @Column(name = "cliente_id")
+    public Long clienteId;
+
     @Column(nullable = false)
     public LocalDate data;
 

@@ -5,7 +5,7 @@ export type TipoArmazem = 'ARMAZEM' | 'LOJA'
 export type TipoDocumento = 'CPF' | 'CNPJ'
 export type StatusArmazem = 'ATIVO' | 'INATIVO' | 'SUSPENSO'
 export type PermissaoTela = 'DASHBOARD' | 'ALERTAS' | 'UNIDADES' | 'PRODUTOS' | 'PEDIDOS' | 'RESERVAS'
-  | 'RECEBIMENTOS' | 'EXPEDICOES' | 'ESTOQUE' | 'MOVIMENTACOES' | 'ESTRATEGIAS' | 'ESTRATEGIAS_EDITAR' | 'INTEGRACOES'
+  | 'RECEBIMENTOS' | 'EXPEDICOES' | 'ESTOQUE' | 'MOVIMENTACOES' | 'ESTRATEGIAS' | 'ESTRATEGIAS_EDITAR' | 'INTEGRACOES' | 'DADOS_MESTRES'
 
 export interface UsuarioLogado {
   id: number
@@ -14,6 +14,7 @@ export interface UsuarioLogado {
   perfil: PerfilUsuario
   armazemId: number | null
   armazemNome: string | null
+  armazemSlug?: string | null
   armazemTipo: TipoArmazem | null
   trocaSenhaObrigatoria?: boolean
   gerenciaUsuarios?: boolean
@@ -75,6 +76,7 @@ export interface SupervisorRequest {
 }
 
 export interface ArmazemRequest {
+  slug?: string
   tipo: TipoArmazem
   tipoDocumento: TipoDocumento
   documento: string
@@ -96,6 +98,7 @@ export interface ArmazemRequest {
 }
 
 export interface ArmazemResponse {
+  slug: string
   id: number
   tipo: TipoArmazem
   tipoDocumento: TipoDocumento

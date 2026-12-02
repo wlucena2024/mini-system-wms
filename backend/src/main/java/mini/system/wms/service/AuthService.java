@@ -50,6 +50,11 @@ public class AuthService {
      */
     @Transactional
     public LoginResponse login(LoginRequest request, boolean admin) {
+        return login(request, admin, null);
+    }
+
+    @Transactional
+    public LoginResponse login(LoginRequest request, boolean admin, String slug) {
         String login = normalizarLogin(request.login());
         Usuario usuario = usuarioRepository.findByLogin(login).orElse(null);
 
@@ -62,7 +67,7 @@ public class AuthService {
         }
         // Mesma mensagem genérica: não revela que o login existe em outra área.
         boolean ehMaster = usuario.perfil == PerfilUsuario.MASTER;
-        if (admin != ehMaster) {
+        if (admin != ehMaster || (slug != null && (usuario.armazem == null || !slug.equals(usuario.armazem.slug)))) {
             throw new AutenticacaoException(MSG_CREDENCIAIS);
         }
         validarSituacao(usuario);

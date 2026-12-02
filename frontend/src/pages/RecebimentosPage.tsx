@@ -17,6 +17,7 @@ import type {
   RecebimentoResponse,
   Violation,
 } from '../api/types'
+import { SelecionarEntidade } from '../components/SelecionarEntidade'
 import { Button } from '../components/Button'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { EmptyState } from '../components/EmptyState'
@@ -48,6 +49,7 @@ interface ItemForm {
 
 interface FormState {
   fornecedor: string
+  fornecedorId?: number
   notaFiscal: string
   data: string
   itens: ItemForm[]
@@ -130,6 +132,7 @@ export function RecebimentosPage() {
     setEditing(recebimento)
     setForm({
       fornecedor: recebimento.fornecedor ?? '',
+      fornecedorId: recebimento.fornecedorId ?? undefined,
       notaFiscal: recebimento.notaFiscal ?? '',
       data: recebimento.data,
       itens: recebimento.itens.map((item) => ({
@@ -218,6 +221,7 @@ export function RecebimentosPage() {
     }
 
     const body: CadastroRecebimentoRequest = {
+      fornecedorId: form.fornecedorId,
       fornecedor: form.fornecedor.trim() ? form.fornecedor.trim() : undefined,
       notaFiscal: form.notaFiscal.trim(),
       data: form.data.trim() ? form.data.trim() : undefined,
@@ -455,12 +459,14 @@ export function RecebimentosPage() {
                   aria-describedby={
                     fieldErrors.fornecedor ? 'recebimento-fornecedor-error' : undefined
                   }
-                  onChange={(e) => setForm((f) => ({ ...f, fornecedor: e.target.value }))}
+                  onChange={(e) => setForm((f) => ({ ...f, fornecedor: e.target.value, fornecedorId: undefined }))}
               />
               <FieldError
                   id="recebimento-fornecedor-error"
                   message={fieldErrors.fornecedor}
               />
+            <SelecionarEntidade papel="FORNECEDOR" selecionada={form.fornecedorId} nome={form.fornecedor}
+                onChange={(entidade) => setForm((f) => ({ ...f, fornecedorId: entidade?.id, fornecedor: entidade?.nome ?? f.fornecedor }))} />
             </div>
 
             <div className="field">

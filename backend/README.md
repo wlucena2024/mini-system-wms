@@ -94,6 +94,24 @@ Em **Estoque › Lotes e validade**, acompanhe os saldos e o histórico, mova qu
 - **Devoluções e avarias** mantém o lote em quarentena. A devolução fica limitada à quantidade expedida daquele lote e entra em **Sem endereço** depois da reintegração. A avaria sai do saldo livre da posição e volta à mesma posição se for reintegrada. Lotes vencidos podem ser baixados, e a reintegração exige validade vigente.
 - **Transferências** envia um lote e posição por registro. O destino precisa ter o mesmo SKU cadastrado com controle de lote ativo e confirmar o código em cada recebimento parcial. O destino conserva a validade registrada na origem e recebe em **Sem endereço**. Se a validade vencer durante o trânsito, o recebimento registra o saldo físico. A reserva e a expedição continuam bloqueadas para aquele lote.
 
+### URLs por unidade
+
+Aplique `db/030-slug-unidades.sql` depois da migração 029. A migração preenche o slug das unidades existentes com um nome derivado do cadastro e o ID da unidade. No cadastro de uma nova unidade, informe o slug ou deixe o WMS gerá-lo. O slug é único e permanente.
+
+Para a unidade `loja-centro`, use `/loja-centro/login` no navegador, `/api/loja-centro/pedidos` na API operacional e `/api/loja-centro/integracoes/v1` na API de integração. O contrato OpenAPI desta unidade fica em `/api/loja-centro/integracoes/v1/swagger.json`. As rotas administrativas continuam em `/admin` e `/api/admin`.
+
+As rotas antigas da API continuam disponíveis para integrações existentes. Links operacionais antigos abertos no navegador são direcionados para a URL da unidade autenticada. No proxy, encaminhe todo o prefixo `/api/` ao Quarkus e use o fallback de SPA para as rotas do navegador.
+
+### Cadastro de Dados Mestres
+
+Aplique `db/031-dados-mestres.sql` depois da migração 030. Se o banco usar um papel de execução separado, conceda `SELECT, INSERT, UPDATE` em `entidade_mestre` e `USAGE` em `entidade_mestre_id_seq`.
+
+O menu **Cadastro de Dados Mestres** contém Clientes, Fornecedores e Transportadoras. Uma entidade pode aparecer nas três páginas conforme os papéis atribuídos. CPF ou CNPJ é opcional e, quando informado, deve ser válido e único na unidade. Cadastros inativos ficam no histórico e saem das opções para novos vínculos. Supervisores podem delegar a permissão **Cadastro de Dados Mestres** aos operadores.
+
+Em pedidos, recebimentos, expedições e cargas, selecione um cadastro ou informe o nome. Ao selecionar, o documento armazena o ID e o nome usado na operação. Documentos antigos conservam o texto original.
+
+Na API de integração, use `/api/{slug}/integracoes/v1/dados-mestres`. As consultas usam o escopo `DADOS_MESTRES_LEITURA`, e a criação e atualização usam `DADOS_MESTRES_ESCRITA` com `Idempotency-Key`. Informe `clienteId` no pedido, `fornecedorId` no recebimento ou `transportadoraId` na expedição com os escopos operacionais de cada rota. O Swagger da unidade traz os detalhes e exemplos. Os logs dos endpoints de dados mestres registram o resultado da operação sem copiar o corpo com dados de contato.
+
 ### Central de Alertas
 
 Aplique `db/022-central-de-alertas.sql` após a migração 021. Para ambientes com usuário de execução separado, conceda `SELECT`, `INSERT` e `UPDATE` em `alerta_operacional` e `alerta_operacional_atualizacao`, `SELECT` e `INSERT` em `alerta_operacional_leitura` e `USAGE` na sequência de `alerta_operacional`.
@@ -114,9 +132,9 @@ Em **Configurações › Integrações**, o supervisor titular cadastra destinos
 
 #### API de entrada
 
-O contrato OpenAPI está em `/api/integracao/v1/swagger.json` e no link **Swagger JSON** em **Configurações de integração**. Inclui as rotas de entrada e o formato dos eventos de saída.
+O contrato OpenAPI está em `/api/{slug}/integracoes/v1/swagger.json` e no link **Swagger JSON** em **Configurações de integração**. Inclui as rotas de entrada e o formato dos eventos de saída.
 
-Use o prefixo `/api/integracao/v1` e envie `Authorization: Bearer <token>`. Gere uma UUID por operação e envie em `Idempotency-Key` nas requisições `POST`. Em caso de dúvida sobre a resposta, repita com a mesma chave, rota e corpo. Uma chave já usada com outro corpo ou rota retorna `409`. Alguns `POST` de confirmação aceitam um corpo vazio.
+Use o prefixo `/api/{slug}/integracoes/v1` e envie `Authorization: Bearer <token>`. Gere uma UUID por operação e envie em `Idempotency-Key` nas requisições `POST`. Em caso de dúvida sobre a resposta, repita com a mesma chave, rota e corpo. Uma chave já usada com outro corpo ou rota retorna `409`. Alguns `POST` de confirmação aceitam um corpo vazio.
 
 | Método e rota após o prefixo | Operação | Escopo |
 | --- | --- | --- |

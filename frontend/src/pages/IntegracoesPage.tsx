@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { buscarLog, criarCredencial, ESCOPOS_INTEGRACAO, EVENTOS_INTEGRACAO, excluirDestino, listarCredenciais, listarDestinos, listarLogs, revogarCredencial, salvarDestino } from '../api/integracoes'
+import { buildUrl } from '../api/client'
 import type { CredencialIntegracao, DestinoIntegracao, DestinoIntegracaoRequest, DirecaoIntegracao, EscopoIntegracao, EventoIntegracao } from '../api/integracoes'
 import { useAuth } from '../auth/AuthContext'
 import { ROTA_DOCUMENTACAO_INTEGRACAO, ROTA_INTEGRACOES } from '../auth/permissoesTelas'
@@ -247,7 +248,7 @@ export function ConfiguracoesIntegracaoPage() {
     <section className="panel integracao-painel">
       <CabecalhoPainel title="Credenciais de entrada" icon={<KeyRound size={19} aria-hidden="true" />}
         action={<Button iconLeft={<Plus size={16} aria-hidden="true" />} onClick={() => setAbrirCredencial(true)}>Nova credencial</Button>}>
-        Libere a API <code>/api/integracao/v1</code> para cada sistema e escolha quais operações ele pode executar.
+        Libere a API <code>{new URL(buildUrl('/integracao/v1')).pathname}</code> para cada sistema e escolha quais operações ele pode executar.
       </CabecalhoPainel>
       {credenciais.isLoading && <Spinner label="Carregando credenciais..." />}
       {credenciais.error && <ErrorState message={mensagem(credenciais.error)} onRetry={() => void credenciais.refetch()} />}

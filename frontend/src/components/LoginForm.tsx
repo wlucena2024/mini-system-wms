@@ -6,6 +6,7 @@ import { loginAdmin, loginArmazem } from '../api/auth'
 import { ApiError } from '../api/client'
 import type { LoginResponse } from '../api/authTypes'
 import { useAuth } from '../auth/AuthContext'
+import { slugDaPagina, urlDaUnidade } from '../auth/rotaUnidade'
 import { destinoOperacional } from '../auth/destinoOperacional'
 import { Button } from './Button'
 import { MasterMfaForm } from './MasterMfaForm'
@@ -59,6 +60,10 @@ export function LoginForm({ titulo, subtitulo, modo, linkAlternativo, destinoPad
       }
       entrar(resposta)
       const destino = destinoAposLogin()
+      if (modo === 'armazem' && !slugDaPagina && resposta.usuario.armazemSlug) {
+        window.location.replace(urlDaUnidade(resposta.usuario.armazemSlug, destino))
+        return
+      }
       if (resposta.usuario.trocaSenhaObrigatoria) {
         navigate('/alterar-senha', { replace: true, state: { from: destino } })
       } else {
@@ -131,9 +136,9 @@ export function LoginForm({ titulo, subtitulo, modo, linkAlternativo, destinoPad
           </Button>
         </form>
 
-        <Link className="auth-link" to={linkAlternativo.to}>
-          {linkAlternativo.texto}
-        </Link>
+        {slugDaPagina && linkAlternativo.to === '/admin/login'
+          ? <a className="auth-link" href={linkAlternativo.to}>{linkAlternativo.texto}</a>
+          : <Link className="auth-link" to={linkAlternativo.to}>{linkAlternativo.texto}</Link>}
       </section>
     </main>
   )

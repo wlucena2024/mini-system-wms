@@ -19,7 +19,12 @@ public record CadastroPedidoRequest(
         String plataforma,
         String numeroExterno,
         @NotEmpty @Valid List<ItemRequest> itens,
-        mini.system.wms.entity.enums.CanalPedido canalOperacional) {
+        mini.system.wms.entity.enums.CanalPedido canalOperacional, @Positive Long clienteId) {
+
+    public CadastroPedidoRequest(TipoPedido tipo, String cliente, String plataforma, String numeroExterno,
+            List<ItemRequest> itens, mini.system.wms.entity.enums.CanalPedido canalOperacional) {
+        this(tipo, cliente, plataforma, numeroExterno, itens, canalOperacional, null);
+    }
 
     public CadastroPedidoRequest(TipoPedido tipo, String cliente, String plataforma, String numeroExterno,
             List<ItemRequest> itens) {

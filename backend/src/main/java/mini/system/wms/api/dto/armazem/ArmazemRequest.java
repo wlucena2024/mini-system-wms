@@ -30,7 +30,8 @@ public record ArmazemRequest(
         @NotBlank(message = "Informe o bairro.") @Size(max = 100) String bairro,
         @NotBlank(message = "Informe a cidade.") @Size(max = 100) String cidade,
         @NotBlank(message = "Informe a UF.") @Size(min = 2, max = 2, message = "A UF deve ter 2 letras.") String uf,
-        @Valid SupervisorRequest supervisor) {
+        @Valid SupervisorRequest supervisor,
+        @Size(max = 200) String slug) {
 
     /** Usuario supervisor criado junto com o armazem. */
     public record SupervisorRequest(

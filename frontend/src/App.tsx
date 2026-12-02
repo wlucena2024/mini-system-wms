@@ -1,5 +1,7 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { useAuth } from './auth/AuthContext'
+import { slugDaPagina, urlDaUnidade } from './auth/rotaUnidade'
 import { RequireAuth } from './auth/RequireAuth'
 import {
   ROTA_COLETOR_RECEBIMENTO, ROTA_LOGIN_COLETOR, ROTA_PORTAL_COLETOR, ROTAS_COLETORES_SAIDA,
@@ -14,6 +16,7 @@ import { AdminHistoricoPage } from './pages/AdminHistoricoPage'
 import { AdminUsuariosPage, UsuariosOperacionaisPage } from './pages/AdminUsuariosPage'
 import { AlterarSenhaPage } from './pages/AlterarSenhaPage'
 import { CentralAlertasPage } from './pages/CentralAlertasPage'
+import { DadosMestresPage } from './pages/DadosMestresPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { DashboardEstoquePage } from './pages/DashboardEstoquePage'
 import { DashboardFinanceiroPage } from './pages/DashboardFinanceiroPage'
@@ -51,25 +54,36 @@ function RedirecionarColetor({ destino }: { destino: string }) {
 }
 
 export function App() {
+  const { usuario } = useAuth()
+  const { pathname, search, hash } = useLocation()
+  const global = pathname === '/admin' || pathname.startsWith('/admin/')
+  const canonica = !slugDaPagina && usuario?.armazemSlug && !global
+    ? urlDaUnidade(usuario.armazemSlug, pathname + search + hash) : null
+
+  useEffect(() => {
+    if (canonica) window.location.replace(canonica)
+  }, [canonica])
+
+  if (canonica) return <Spinner label="Abrindo a unidade…" />
   return (
     <Routes>
       {/* Públicas */}
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/admin/login" element={<AdminLoginPage />} />
+      {!slugDaPagina && <Route path="/admin/login" element={<AdminLoginPage />} />}
       <Route path={ROTA_LOGIN_COLETOR} element={<ColetorLoginPage />} />
       <Route path="/recebimentos/coletor" element={<RedirecionarColetor destino={ROTA_COLETOR_RECEBIMENTO} />} />
       <Route path="/expedicoes/coletor/separacao" element={<RedirecionarColetor destino={ROTAS_COLETORES_SAIDA.separacao} />} />
       <Route path="/expedicoes/coletor/expedicao" element={<RedirecionarColetor destino={ROTAS_COLETORES_SAIDA.expedicao} />} />
 
       {/* Área do administrador geral (somente MASTER) */}
-      <Route path="/admin" element={<RequireAuth area="admin" />}>
+      {!slugDaPagina && <Route path="/admin" element={<RequireAuth area="admin" />}>
         <Route element={<AdminLayout />}>
           <Route index element={<AdminArmazensPage />} />
           <Route path="historico" element={<AdminHistoricoPage />} />
           <Route path="transferencias" element={<AdminVinculosTransferenciaPage />} />
           <Route path="unidades/:id/usuarios" element={<AdminUsuariosPage />} />
         </Route>
-      </Route>
+      </Route>}
 
       <Route element={<RequireAuth area="armazem" rotaLogin={ROTA_LOGIN_COLETOR} />}>
         <Route path={ROTA_PORTAL_COLETOR} element={<ColetorLayout />}>
@@ -110,6 +124,9 @@ export function App() {
           <Route path="expedicoes" element={<ExpedicoesPage />} />
           <Route path="cargas" element={<CargasPage />} />
           <Route path="estrategias" element={<EstrategiasPage />} />
+          <Route path="configuracoes/dados-mestres/clientes" element={<DadosMestresPage key="clientes" papel="CLIENTE" />} />
+          <Route path="configuracoes/dados-mestres/fornecedores" element={<DadosMestresPage key="fornecedores" papel="FORNECEDOR" />} />
+          <Route path="configuracoes/dados-mestres/transportadoras" element={<DadosMestresPage key="transportadoras" papel="TRANSPORTADORA" />} />
           <Route path="configuracoes/usuarios" element={<UsuariosOperacionaisPage />} />
           <Route path="configuracoes/integracoes" element={<ConfiguracoesIntegracaoPage />} />
           <Route path="configuracoes/integracoes/logs" element={<LogsIntegracaoPage />} />

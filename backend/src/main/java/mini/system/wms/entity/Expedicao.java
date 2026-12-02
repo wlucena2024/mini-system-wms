@@ -41,6 +41,9 @@ public class Expedicao {
     @Column
     public String transportadora;
 
+    @Column(name = "transportadora_id")
+    public Long transportadoraId;
+
     @Column
     public String observacao;
 

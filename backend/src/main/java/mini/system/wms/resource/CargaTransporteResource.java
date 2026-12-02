@@ -27,11 +27,11 @@ import mini.system.wms.util.HorarioOperacional;
 @Consumes(MediaType.APPLICATION_JSON)
 public class CargaTransporteResource {
     public enum Evento { COLETA, ENTREGA, OCORRENCIA }
-    public record Criacao(@NotBlank @Size(max = 120) String transportadora, @Size(max = 120) String rastreio,
+    public record Criacao(@Size(max = 120) String transportadora, @Positive Long transportadoraId, @Size(max = 120) String rastreio,
             @NotEmpty List<@NotNull Long> expedicoes) {}
     public record Registro(@NotNull Evento evento, @Size(max = 255) String observacao) {}
     public record Carga(long id, String transportadora, String rastreio, String estado, long expedicoes,
-            long volumes, LocalDateTime criadoEm) {}
+            long volumes, LocalDateTime criadoEm, Long transportadoraId) {}
     public record Documento(long id, String pedido, String transportadora, long volumes) {}
     public record Historico(Evento evento, String observacao, LocalDateTime registradoEm, String registradoPor) {}
     public record Detalhe(Carga carga, List<Documento> expedicoes, List<Historico> eventos) {}
@@ -39,7 +39,7 @@ public class CargaTransporteResource {
 
     private static final String RESUMO = """
             select c.id, c.transportadora, c.rastreio, c.estado, count(distinct x.expedicao_id),
-                count(v.id), c.criado_em
+                count(v.id), c.criado_em, c.transportadora_id
             from carga_transporte c left join carga_expedicao x on x.carga_id = c.id
             left join expedicao e on e.id = x.expedicao_id left join volume_checkout v on v.pedido_id = e.pedido_id
             """;
@@ -53,6 +53,7 @@ public class CargaTransporteResource {
     private final EntityManager em;
     private final ArmazemAutenticado autenticado;
     private final OperacaoIdempotente idempotencia;
+    @jakarta.inject.Inject mini.system.wms.service.DadosMestresService entidades;
 
     public CargaTransporteResource(EntityManager em, ArmazemAutenticado autenticado, OperacaoIdempotente idempotencia) {
         this.em = em;
@@ -111,14 +112,17 @@ public class CargaTransporteResource {
     @POST
     public Object criar(@NotNull @Valid Criacao request, @HeaderParam("Idempotency-Key") UUID chave) {
         return idempotencia.executar(chave, List.of("carga-transporte", request), () -> {
-            var transportadora = request.transportadora().strip();
+            String transportadora = request.transportadoraId() == null ? request.transportadora()
+                    : entidades.nomeAtivo(request.transportadoraId(), mini.system.wms.service.DadosMestresService.Papel.TRANSPORTADORA);
+            if (transportadora == null || transportadora.isBlank()) throw new BusinessException("Informe a transportadora.");
+            String nome = transportadora.strip();
             long id = numero(em.createNativeQuery("""
-                    insert into carga_transporte (transportadora, rastreio, criado_em)
-                    values (:transportadora, cast(:rastreio as varchar), :agora) returning id
-                    """).setParameter("transportadora", transportadora)
+                    insert into carga_transporte (transportadora, transportadora_id, rastreio, criado_em)
+                    values (:transportadora, cast(:entidade as bigint), cast(:rastreio as varchar), :agora) returning id
+                    """).setParameter("transportadora", nome).setParameter("entidade", request.transportadoraId())
                     .setParameter("rastreio", request.rastreio() == null ? null : request.rastreio().strip())
                     .setParameter("agora", HorarioOperacional.agora()).getSingleResult());
-            request.expedicoes().stream().distinct().sorted().forEach(expedicao -> incluir(id, expedicao, transportadora));
+            request.expedicoes().stream().distinct().sorted().forEach(expedicao -> incluir(id, expedicao, nome, request.transportadoraId()));
             return id;
         });
     }
@@ -126,7 +130,8 @@ public class CargaTransporteResource {
     @POST
     @Path("/{id}/expedicoes/{expedicao}")
     public void adicionar(@PathParam("id") long id, @PathParam("expedicao") long expedicao) {
-        incluir(id, expedicao, preparada(id));
+        var carga = preparada(id);
+        incluir(id, expedicao, (String) carga[1], carga[2] == null ? null : numero(carga[2]));
     }
 
     @DELETE
@@ -173,12 +178,15 @@ public class CargaTransporteResource {
         });
     }
 
-    private void incluir(long carga, long expedicao, String transportadora) {
+    private void incluir(long carga, long expedicao, String transportadora, Long transportadoraId) {
         var documento = em.find(Expedicao.class, expedicao, LockModeType.PESSIMISTIC_WRITE);
         if (documento == null) throw new EntityNotFoundException("Expedição não encontrada.");
         if (documento.status != StatusExpedicao.EXPEDIDO) throw new ConflictException("Inclua somente expedições concluídas.");
-        if (documento.transportadora != null && !documento.transportadora.isBlank() &&
-                !documento.transportadora.strip().equalsIgnoreCase(transportadora)) {
+        boolean diferente = transportadoraId != null && documento.transportadoraId != null
+                ? !transportadoraId.equals(documento.transportadoraId)
+                : documento.transportadora != null && !documento.transportadora.isBlank()
+                    && !documento.transportadora.strip().equalsIgnoreCase(transportadora);
+        if (diferente) {
             throw new ConflictException("A expedição pertence a outra transportadora.");
         }
         int inseridos = em.createNativeQuery("""
@@ -188,21 +196,21 @@ public class CargaTransporteResource {
         if (inseridos == 0) throw new ConflictException("A expedição já está vinculada a uma carga.");
     }
 
-    private String preparada(long id) {
+    private Object[] preparada(long id) {
         var carga = bloquear(id);
         if (!"PREPARADA".equals(carga[0])) throw new ConflictException("A carga já foi coletada.");
-        return (String) carga[1];
+        return carga;
     }
 
     private Object[] bloquear(long id) {
-        var carga = (Object[]) em.createNativeQuery("select estado, transportadora from carga_transporte where id = :id for update")
+        var carga = (Object[]) em.createNativeQuery("select estado, transportadora, transportadora_id from carga_transporte where id = :id for update")
                 .setParameter("id", id).getSingleResultOrNull();
         if (carga == null) throw new EntityNotFoundException("Carga não encontrada.");
         return carga;
     }
 
     private static Carga carga(Object[] r) {
-        return new Carga(numero(r[0]), (String) r[1], (String) r[2], (String) r[3], numero(r[4]), numero(r[5]), horario(r[6]));
+        return new Carga(numero(r[0]), (String) r[1], (String) r[2], (String) r[3], numero(r[4]), numero(r[5]), horario(r[6]), r[7] == null ? null : numero(r[7]));
     }
 
     private static Documento documento(Object[] r) {

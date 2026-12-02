@@ -8,5 +8,8 @@ import jakarta.validation.constraints.NotNull;
 public record CadastroExpedicaoRequest(
         @NotNull Long pedidoId,
         String transportadora,
-        String observacao) {
+        String observacao, @jakarta.validation.constraints.Positive Long transportadoraId) {
+    public CadastroExpedicaoRequest(Long pedidoId, String transportadora, String observacao) {
+        this(pedidoId, transportadora, observacao, null);
+    }
 }

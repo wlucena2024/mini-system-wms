@@ -1,3 +1,4 @@
+import { normalizarSlug } from '../auth/rotaUnidade'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
@@ -25,6 +26,7 @@ interface FormState {
   tipoDocumento: TipoDocumento
   documento: string
   nome: string
+  slug: string
   nomeFantasia: string
   inscricaoEstadual: string
   inscricaoMunicipal: string
@@ -51,6 +53,7 @@ function formularioInicial(armazem: ArmazemResponse | null): FormState {
       tipoDocumento: 'CNPJ',
       documento: '',
       nome: '',
+      slug: '',
       nomeFantasia: '',
       inscricaoEstadual: '',
       inscricaoMunicipal: '',
@@ -73,6 +76,7 @@ function formularioInicial(armazem: ArmazemResponse | null): FormState {
     tipoDocumento: armazem.tipoDocumento,
     documento: mascararDocumento(armazem.tipoDocumento, armazem.documento),
     nome: armazem.nome,
+    slug: armazem.slug ?? '',
     nomeFantasia: armazem.nomeFantasia ?? '',
     inscricaoEstadual: armazem.inscricaoEstadual ?? '',
     inscricaoMunicipal: armazem.inscricaoMunicipal ?? '',
@@ -115,6 +119,7 @@ export function ArmazemFormModal({ armazem, onClose }: ArmazemFormModalProps) {
   const edicao = armazem !== null
 
   const [form, setForm] = useState<FormState>(() => formularioInicial(armazem))
+  const slugPrevisto = normalizarSlug(form.slug)
   const [erros, setErros] = useState<Record<string, string>>({})
 
   const pj = form.tipoDocumento === 'CNPJ'
@@ -187,6 +192,7 @@ export function ArmazemFormModal({ armazem, onClose }: ArmazemFormModalProps) {
       tipoDocumento: form.tipoDocumento,
       documento: apenasDigitos(form.documento),
       nome: form.nome.trim(),
+      slug: !armazem && form.slug.trim() ? form.slug.trim() : undefined,
       nomeFantasia: pj ? opcional(form.nomeFantasia) : null,
       inscricaoEstadual: pj ? opcional(form.inscricaoEstadual) : null,
       inscricaoMunicipal: pj ? opcional(form.inscricaoMunicipal) : null,
@@ -336,6 +342,15 @@ export function ArmazemFormModal({ armazem, onClose }: ArmazemFormModalProps) {
               />
               <FieldError message={erros.nome} />
             </div>
+            <label className="field field--span">
+              <span className="field__label">Slug da unidade</span>
+              <input className="field__input" value={form.slug} maxLength={63} readOnly={Boolean(armazem)}
+                placeholder="loja-centro" onChange={(e) => campo('slug', e.target.value)} />
+              <span className="field__hint">{slugPrevisto
+                ? 'Link de acesso: /' + slugPrevisto + '/login'
+                : 'Se ficar em branco, o WMS gera o slug pelo nome da unidade.'}</span>
+              {!armazem && <span className="field__hint">O slug é permanente depois do cadastro.</span>}
+            </label>
           </div>
         </fieldset>
 

@@ -14,6 +14,7 @@ import mini.system.wms.entity.enums.StatusRecebimento;
 public record RecebimentoResponse(
         Long id,
         String fornecedor,
+        Long fornecedorId,
         LocalDate data,
         StatusRecebimento status,
         BigDecimal valorTotal,
@@ -65,7 +66,7 @@ public record RecebimentoResponse(
         BigDecimal total = itens.stream()
                 .map(ItemResponse::valorTotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        return new RecebimentoResponse(entity.id, entity.fornecedor, entity.data, entity.status, total, itens,
+        return new RecebimentoResponse(entity.id, entity.fornecedor, entity.fornecedorId, entity.data, entity.status, total, itens,
                 entity.notaFiscal, entity.motivoDivergencia, entity.divergenciaAprovadaPor, entity.conferenciaObrigatoria);
     }
 }

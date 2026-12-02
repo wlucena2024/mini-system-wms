@@ -1,4 +1,5 @@
 import type { UsuarioLogado } from '../api/authTypes'
+import { slugDaPagina } from './rotaUnidade'
 
 /** Chave da sessao no storage do navegador. Removida ao sair ou expirar. */
 export const CHAVE_SESSAO = 'aurax.auth'
@@ -48,7 +49,9 @@ export function limparSessao(): void {
 }
 
 export function obterToken(): string | null {
-  return lerSessao()?.token ?? null
+  const sessao = lerSessao()
+  if (slugDaPagina && sessao?.usuario.armazemSlug && sessao.usuario.armazemSlug !== slugDaPagina) return null
+  return sessao?.token ?? null
 }
 
 /** Avisa a aplicacao que o backend recusou o token (expirado, usuario/armazem bloqueado). */

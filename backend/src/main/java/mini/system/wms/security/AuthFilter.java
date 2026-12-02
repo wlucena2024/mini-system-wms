@@ -33,6 +33,7 @@ public class AuthFilter {
     private final IntegracaoRequisicao integracao;
     private final boolean habilitado;
     @jakarta.inject.Inject VerificacaoBanco banco;
+    @jakarta.inject.Inject RotaUnidade rotaUnidade;
 
     public AuthFilter(
             AuthService authService,
@@ -59,12 +60,16 @@ public class AuthFilter {
             caminho = "/" + caminho;
         }
         if (!caminho.startsWith("/api/")) return;
+        if (rotaUnidade.slug() != null && (caminho.equals("/api/admin") || caminho.startsWith("/api/admin/")
+                || caminho.equals("/api/auth/admin") || caminho.startsWith("/api/auth/admin/"))) {
+            throw new mini.system.wms.exception.EntityNotFoundException("Rota indisponível para a unidade.");
+        }
         if (habilitado && !banco.prontaParaRequisicao()) {
             var status = jakarta.ws.rs.core.Response.Status.SERVICE_UNAVAILABLE;
             contexto.abortWith(jakarta.ws.rs.core.Response.status(status)
                     .type(jakarta.ws.rs.core.MediaType.APPLICATION_JSON)
                     .entity(mini.system.wms.exception.ErrorResponse.of(status,
-                            "Banco indisponível ou com migrações pendentes.", caminho)).build());
+                            "Banco indisponível ou com migrações pendentes.", rotaUnidade.caminho(caminho))).build());
             return;
         }
         if (ehLogin(caminho)) return;
@@ -75,6 +80,7 @@ public class AuthFilter {
 
         if (caminho.equals("/api/integracao/v1") || caminho.startsWith("/api/integracao/v1/")) {
             var acesso = credenciais.autenticar(contexto.getHeaderString(HttpHeaders.AUTHORIZATION));
+            rotaUnidade.exigirAcesso(acesso.unidade());
             integracao.iniciar(acesso);
             Usuario tecnico = new Usuario();
             tecnico.armazem = acesso.unidade();
@@ -83,8 +89,9 @@ public class AuthFilter {
             armazemAutenticado.definir(tecnico);
             return;
         }
-        if (!habilitado) return;
+        if (!habilitado && rotaUnidade.slug() == null) return;
         Usuario usuario = authService.autenticar(contexto.getHeaderString(HttpHeaders.AUTHORIZATION));
+        rotaUnidade.exigirAcesso(usuario.armazem);
 
         if (usuario.trocaSenhaObrigatoria
                 && !caminho.equals("/api/auth/alterar-senha") && !caminho.equals("/api/auth/eu")) {

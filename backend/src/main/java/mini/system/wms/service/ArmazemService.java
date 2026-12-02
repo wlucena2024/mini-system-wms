@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.LockModeType;
@@ -31,6 +32,7 @@ import mini.system.wms.security.ArmazemAutenticado;
 import mini.system.wms.security.SenhaService;
 import mini.system.wms.service.AuditoriaAdminService.Acao;
 import mini.system.wms.util.Documentos;
+import mini.system.wms.security.RotaUnidade;
 
 /**
  * Cadastro e ciclo de vida de armazéns/lojas (área do administrador geral):
@@ -78,6 +80,7 @@ public class ArmazemService {
 
         Armazem armazem = new Armazem();
         aplicar(armazem, request);
+        armazem.slug = gerarSlug(armazem, request.slug());
         armazem.status = StatusArmazem.ATIVO;
         armazem.criadoEm = LocalDateTime.now();
         armazemRepository.persist(armazem);
@@ -98,6 +101,9 @@ public class ArmazemService {
     @Transactional
     public ArmazemResponse atualizar(Long id, ArmazemRequest request) {
         Armazem armazem = obter(id);
+        if (request.slug() != null && !armazem.slug.equals(RotaUnidade.normalizar(request.slug()))) {
+            throw new ConflictException("O slug da unidade é permanente para preservar os links de acesso.");
+        }
         aplicar(armazem, request);
         armazem.atualizadoEm = LocalDateTime.now();
         return paraResposta(armazem);
@@ -305,6 +311,23 @@ public class ArmazemService {
     }
 
     /** Copia e normaliza os dados do request, validando CPF/CNPJ e unicidade. */
+    private String gerarSlug(Armazem armazem, String informado) {
+        if (informado != null && !informado.isBlank()) {
+            String slug = RotaUnidade.normalizar(informado);
+            if (!RotaUnidade.slugDisponivelParaCadastro(slug)) {
+                throw new BusinessException("Informe um slug de 1 a 63 caracteres que não use um nome reservado.");
+            }
+            if (armazemRepository.count("slug", slug) > 0) throw new ConflictException("Este slug já está em uso.");
+            return slug;
+        }
+        String nome = armazem.nomeFantasia == null ? armazem.nome : armazem.nomeFantasia;
+        String base = RotaUnidade.normalizar(nome);
+        if (base.length() > 54) base = base.substring(0, 54).replaceFirst("-+$", "");
+        if (base.isEmpty()) base = "unidade";
+        if (RotaUnidade.slugDisponivelParaCadastro(base) && armazemRepository.count("slug", base) == 0) return base;
+        return base + "-" + UUID.randomUUID().toString().substring(0, 8);
+    }
+
     private void aplicar(Armazem armazem, ArmazemRequest request) {
         String documento = Documentos.apenasDigitos(request.documento());
         if (request.tipoDocumento() == TipoDocumento.CPF) {

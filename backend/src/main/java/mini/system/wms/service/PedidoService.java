@@ -50,6 +50,7 @@ import mini.system.wms.repository.ProdutoRepository;
  */
 @ApplicationScoped
 public class PedidoService {
+    @jakarta.inject.Inject DadosMestresService entidades;
     @jakarta.inject.Inject EnderecamentoService enderecamento;
     @jakarta.inject.Inject LoteEstoqueService lotes;
 
@@ -124,7 +125,9 @@ public class PedidoService {
         entity.criadoEm = HorarioOperacional.agora();
         entity.tipo = tipo;
         entity.numero = numeroGenerator.gerar(estrategia, tipo);
-        entity.cliente = request.cliente();
+        entity.clienteId = request.clienteId();
+        entity.cliente = request.clienteId() == null ? request.cliente()
+                : entidades.nomeAtivo(request.clienteId(), DadosMestresService.Papel.CLIENTE);
         // plataforma/numeroExterno só fazem sentido para pedido virtual.
         entity.plataforma = tipo == TipoPedido.VIRTUAL ? request.plataforma() : null;
         entity.numeroExterno = tipo == TipoPedido.VIRTUAL ? request.numeroExterno() : null;

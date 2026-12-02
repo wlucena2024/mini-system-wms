@@ -36,6 +36,9 @@ public class Recebimento {
     @Column(nullable = false)
     public String fornecedor;
 
+    @Column(name = "fornecedor_id")
+    public Long fornecedorId;
+
     @Column(name = "nota_fiscal", length = 60)
     public String notaFiscal;
 

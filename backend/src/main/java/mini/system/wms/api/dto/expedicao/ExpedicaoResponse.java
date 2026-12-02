@@ -15,6 +15,7 @@ public record ExpedicaoResponse(
         LocalDate data,
         StatusExpedicao status,
         String transportadora,
+        Long transportadoraId,
         String observacao,
         boolean pedidoSeparado,
         boolean checkoutConcluido, mini.system.wms.entity.enums.FluxoSaida fluxoSaida, Faturamento faturamento) {
@@ -30,7 +31,7 @@ public record ExpedicaoResponse(
                 pedidoNumero,
                 entity.data,
                 entity.status,
-                entity.transportadora,
+                entity.transportadora, entity.transportadoraId,
                 entity.observacao,
                 entity.pedido != null && entity.pedido.separadoEm != null,
                 entity.pedido != null && entity.pedido.checkoutEm != null,

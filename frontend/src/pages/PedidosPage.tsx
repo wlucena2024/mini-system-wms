@@ -15,6 +15,7 @@ import type {
   TipoPedido,
   Violation,
 } from '../api/types'
+import { SelecionarEntidade } from '../components/SelecionarEntidade'
 import { Button } from '../components/Button'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ConsultaPedidoDialog } from '../components/ConsultaPedidoDialog'
@@ -57,6 +58,7 @@ interface FormState {
   canalOperacional?: CadastroPedidoRequest["canalOperacional"]
   tipo: TipoPedido
   cliente: string
+  clienteId?: number
   plataforma: string
   numeroExterno: string
   itens: ItemForm[]
@@ -273,6 +275,7 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
     const body: CadastroPedidoRequest = {
       tipo: form.tipo,
       canalOperacional: form.canalOperacional,
+      clienteId: form.clienteId,
       cliente: form.cliente.trim() ? form.cliente.trim() : undefined,
       plataforma:
           isVirtual && form.plataforma.trim() ? form.plataforma.trim() : undefined,
@@ -649,9 +652,11 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
                   value={form.cliente}
                   aria-invalid={Boolean(fieldErrors.cliente)}
                   aria-describedby={fieldErrors.cliente ? 'pedido-cliente-error' : undefined}
-                  onChange={(e) => setForm((f) => ({ ...f, cliente: e.target.value }))}
+                  onChange={(e) => setForm((f) => ({ ...f, cliente: e.target.value, clienteId: undefined }))}
               />
               <FieldError id="pedido-cliente-error" message={fieldErrors.cliente} />
+              <SelecionarEntidade papel="CLIENTE" selecionada={form.clienteId} nome={form.cliente}
+                onChange={(entidade) => setForm((f) => ({ ...f, clienteId: entidade?.id, cliente: entidade?.nome ?? f.cliente }))} />
             </div>
 
             {isVirtualForm && (

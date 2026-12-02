@@ -47,6 +47,7 @@ import mini.system.wms.repository.ExpedicaoRepository;
 import mini.system.wms.repository.ProdutoRepository;
 import mini.system.wms.security.OperacaoArmazem;
 import mini.system.wms.service.ExpedicaoService;
+import mini.system.wms.service.DadosMestresService;
 import mini.system.wms.service.OperacaoIdempotente;
 import mini.system.wms.service.PedidoService;
 import mini.system.wms.service.RecebimentoService;
@@ -61,15 +62,16 @@ public class IntegracaoApiResource {
     public record Item(@Positive Long produtoId, @Size(max = 100) String codigoProduto, @Positive int quantidade,
             @PositiveOrZero @Digits(integer = 12, fraction = 6) BigDecimal custoUnitario,
             @Size(max = 60) String codigoLote, LocalDate validade) {}
-    public record PedidoEntrada(@NotNull TipoPedido tipo, @Size(max = 255) String cliente,
+    public record PedidoEntrada(@NotNull TipoPedido tipo, @Size(max = 255) String cliente, @Positive Long clienteId,
             @Size(max = 255) String plataforma, @Size(max = 255) String numeroExterno,
             CanalPedido canalOperacional, @NotEmpty @Size(max = 500) List<@NotNull @Valid Item> itens) {}
-    public record RecebimentoEntrada(@Size(max = 255) String fornecedor, LocalDate data, @Size(max = 60) String notaFiscal,
+    public record RecebimentoEntrada(@Size(max = 255) String fornecedor, @Positive Long fornecedorId, LocalDate data, @Size(max = 60) String notaFiscal,
             @NotEmpty @Size(max = 500) List<@NotNull @Valid Item> itens) {}
     public record Contagem(@Positive Long produtoId, @Size(max = 100) String codigoProduto,
             @NotNull @PositiveOrZero Integer quantidade, @NotBlank @Size(max = 160) String motivo) {}
 
     @Context UriInfo uri;
+    @jakarta.inject.Inject DadosMestresService entidades;
     private final IntegracaoRequisicao requisicao;
     private final OperacaoIdempotente idempotencia;
     private final ObjectMapper json;
@@ -99,6 +101,31 @@ public class IntegracaoApiResource {
         this.movimentacoes = movimentacoes;
     }
 
+    @GET @Path("/dados-mestres")
+    public List<DadosMestresService.Entidade> listarEntidades(@QueryParam("papel") DadosMestresService.Papel papel,
+            @QueryParam("busca") String busca, @QueryParam("pagina") @DefaultValue("0") int pagina) {
+        requisicao.registrar("CONSULTA_DADOS_MESTRES", null, DADOS_MESTRES_LEITURA);
+        return entidades.listar(papel, busca, pagina);
+    }
+
+    @GET @Path("/dados-mestres/{id}")
+    public DadosMestresService.Entidade consultarEntidade(@PathParam("id") long id) {
+        requisicao.registrar("CONSULTA_ENTIDADE", null, DADOS_MESTRES_LEITURA);
+        return entidades.consultar(id);
+    }
+
+    @POST @Path("/dados-mestres")
+    public Response criarEntidade(@HeaderParam("Idempotency-Key") String chave, String corpo) {
+        return escrever("ENTIDADE_CRIADA", DADOS_MESTRES_ESCRITA, chave, corpo, 201,
+                () -> entidades.salvar(null, interpretar(corpo, DadosMestresService.Cadastro.class)));
+    }
+
+    @PUT @Path("/dados-mestres/{id}")
+    public Response editarEntidade(@PathParam("id") long id, @HeaderParam("Idempotency-Key") String chave, String corpo) {
+        return escrever("ENTIDADE_EDITADA", DADOS_MESTRES_ESCRITA, chave, corpo, 200,
+                () -> entidades.salvar(id, interpretar(corpo, DadosMestresService.Cadastro.class)));
+    }
+
     @POST @Path("/pedidos")
     public Response criarPedido(@HeaderParam("Idempotency-Key") String chave, String corpo) {
         return escrever("PEDIDO_CRIADO", PEDIDOS, chave, corpo, 201, () -> {
@@ -106,7 +133,7 @@ public class IntegracaoApiResource {
             var itens = dados.itens().stream().map(item -> new CadastroPedidoRequest.ItemRequest(
                     produtoId(item.produtoId(), item.codigoProduto()), item.quantidade())).toList();
             return PedidoResponse.from(pedidos.criar(new CadastroPedidoRequest(dados.tipo(), dados.cliente(),
-                    dados.plataforma(), dados.numeroExterno(), itens, dados.canalOperacional())));
+                    dados.plataforma(), dados.numeroExterno(), itens, dados.canalOperacional(), dados.clienteId())));
         });
     }
 
@@ -137,7 +164,7 @@ public class IntegracaoApiResource {
                     produtoId(item.produtoId(), item.codigoProduto()), item.quantidade(), item.custoUnitario(),
                     item.codigoLote(), item.validade())).toList();
             return RecebimentoResponse.from(recebimentos.criar(new CadastroRecebimentoRequest(
-                    dados.fornecedor(), dados.data(), itens, dados.notaFiscal())));
+                    dados.fornecedor(), dados.data(), itens, dados.notaFiscal(), dados.fornecedorId())));
         });
     }
 
