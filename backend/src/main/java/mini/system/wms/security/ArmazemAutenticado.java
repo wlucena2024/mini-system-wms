@@ -30,6 +30,10 @@ public class ArmazemAutenticado {
         return usuario != null && usuario.armazem != null && usuario.armazem.tipo == TipoArmazem.ARMAZEM;
     }
 
+    public boolean ehSupervisor() {
+        return usuario != null && usuario.perfil == mini.system.wms.entity.enums.PerfilUsuario.SUPERVISOR;
+    }
+
     public Long usuarioIdOuNulo() {
         return usuario == null ? null : usuario.id;
     }

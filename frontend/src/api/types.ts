@@ -49,6 +49,7 @@ export interface ProdutoResponse {
   unidadeMedidaId: number
   unidadeSigla: string
   embalagens: ProdutoEmbalagemResponse[]
+  controlaLote?: boolean
   estoqueMinimo: number | null
   saldoFisico: number
   saldoReservado: number
@@ -72,6 +73,7 @@ export interface CadastroProdutoRequest {
   nome: string
   descricao?: string
   unidadeMedidaId: number
+  controlaLote?: boolean
   estoqueMinimo?: number | null
   /** Opcional: ausente/null mantem o valor atual. */
   precoVenda?: number | null
@@ -97,6 +99,8 @@ export interface ProdutoEmbalagemResponse {
 
 // ---------- Recebimentos ----------
 export interface RecebimentoItemResponse {
+  codigoLote?: string | null
+  validade?: string | null
   id: number
   produtoId: number
   produtoCodigo: string
@@ -125,6 +129,8 @@ export interface RecebimentoResponse {
 }
 
 export interface CadastroRecebimentoItemRequest {
+  codigoLote?: string
+  validade?: string
   produtoId: number
   quantidade: number
   /** Custo da nota fiscal por unidade base (R$). */

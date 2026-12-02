@@ -38,15 +38,15 @@ export function obterStatusColetor() {
   return get<{ ativo: boolean }>(`${BASE}/coletor`)
 }
 
-export function conferirItem(id: number, ean13: string, variacao: 1 | -1) {
-  return postIdempotente<RecebimentoResponse>(`${BASE}/${id}/coletor/conferir`, { ean13, variacao })
+export function conferirItem(id: number, ean13: string, variacao: 1 | -1, codigoLote?: string) {
+  return postIdempotente<RecebimentoResponse>(`${BASE}/${id}/coletor/conferir`, { ean13, variacao, codigoLote })
 }
 
 export function concluirColetor(id: number) {
   return post<RecebimentoResponse>(`${BASE}/${id}/coletor/concluir`)
 }
 
-export function desfazerLeitura(id: number, produtoId: number) {
-  return post<RecebimentoResponse>(`${BASE}/${id}/coletor/desfazer/${produtoId}`)
+export function desfazerLeitura(id: number, produtoId: number, codigoLote?: string) {
+  return post<RecebimentoResponse>(`${BASE}/${id}/coletor/desfazer/${produtoId}`, undefined, { codigoLote })
 }
 import { postIdempotente } from './client'

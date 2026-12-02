@@ -28,6 +28,10 @@ public record CadastroRecebimentoRequest(
             @NotNull Long produtoId,
             @Positive int quantidade,
             @com.fasterxml.jackson.annotation.JsonAlias("valorUnitario")
-            @PositiveOrZero @Digits(integer = 12, fraction = 6) BigDecimal custoUnitario) {
+            @PositiveOrZero @Digits(integer = 12, fraction = 6) BigDecimal custoUnitario,
+            @Size(max = 60) String codigoLote, LocalDate validade) {
+        public ItemRequest(Long produtoId, int quantidade, BigDecimal custoUnitario) {
+            this(produtoId, quantidade, custoUnitario, null, null);
+        }
     }
 }

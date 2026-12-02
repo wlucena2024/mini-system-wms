@@ -46,4 +46,9 @@ public class RecebimentoItem {
     /** Valor unitário (R$) do item conforme a nota fiscal. */
     @Column(name = "valor_unitario", precision = 18, scale = 6)
     public BigDecimal custoUnitario;
+
+    @Column(name = "codigo_lote", length = 60)
+    public String codigoLote;
+
+    public java.time.LocalDate validade;
 }

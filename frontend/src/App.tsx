@@ -18,6 +18,13 @@ import { DashboardPage } from './pages/DashboardPage'
 import { DashboardEstoquePage } from './pages/DashboardEstoquePage'
 import { DashboardFinanceiroPage } from './pages/DashboardFinanceiroPage'
 import { DashboardOperacionalPage } from './pages/DashboardOperacionalPage'
+import { LotesEstoquePage } from './pages/LotesEstoquePage'
+import { EnderecamentoPage } from './pages/EnderecamentoPage'
+import { FilaOperacionalPage } from './pages/FilaOperacionalPage'
+import { RetornosEstoquePage } from './pages/RetornosEstoquePage'
+import { TransferenciasPage } from './pages/TransferenciasPage'
+import { AdminVinculosTransferenciaPage } from './pages/AdminVinculosTransferenciaPage'
+import { CargasPage } from './pages/CargasPage'
 import { EstoquePage } from './pages/EstoquePage'
 import { InventarioPage } from './pages/InventarioPage'
 import { EstrategiasPage } from './pages/EstrategiasPage'
@@ -59,6 +66,7 @@ export function App() {
         <Route element={<AdminLayout />}>
           <Route index element={<AdminArmazensPage />} />
           <Route path="historico" element={<AdminHistoricoPage />} />
+          <Route path="transferencias" element={<AdminVinculosTransferenciaPage />} />
           <Route path="unidades/:id/usuarios" element={<AdminUsuariosPage />} />
         </Route>
       </Route>
@@ -89,12 +97,18 @@ export function App() {
           <Route path="unidades" element={<UnidadesPage />} />
           <Route path="produtos" element={<ProdutosPage />} />
           <Route path="estoque" element={<EstoquePage />} />
+          <Route path="estoque/lotes" element={<LotesEstoquePage />} />
+          <Route path="estoque/enderecos" element={<EnderecamentoPage />} />
+          <Route path="estoque/retornos" element={<RetornosEstoquePage />} />
+          <Route path="estoque/transferencias" element={<TransferenciasPage />} />
           <Route path="estoque/inventario" element={<InventarioPage />} />
           <Route path="movimentacoes" element={<MovimentacoesPage />} />
           <Route path="recebimentos" element={<RecebimentosPage />} />
           <Route path="pedidos" element={<PedidosPage />} />
           <Route path="pedidos/reservas" element={<PedidosPage somenteReservas />} />
+          <Route path="fila-operacional" element={<FilaOperacionalPage />} />
           <Route path="expedicoes" element={<ExpedicoesPage />} />
+          <Route path="cargas" element={<CargasPage />} />
           <Route path="estrategias" element={<EstrategiasPage />} />
           <Route path="configuracoes/usuarios" element={<UsuariosOperacionaisPage />} />
           <Route path="configuracoes/integracoes" element={<ConfiguracoesIntegracaoPage />} />

@@ -31,6 +31,9 @@ import mini.system.wms.util.HorarioOperacional;
 
 @ApplicationScoped
 public class ColetorSaidaService {
+    @jakarta.inject.Inject EnderecamentoService enderecamento;
+    @jakarta.inject.Inject LoteEstoqueService lotes;
+    @jakarta.inject.Inject FilaOperacionalService fila;
     @jakarta.inject.Inject
     mini.system.wms.security.ArmazemAutenticado autenticado;
 
@@ -83,7 +86,13 @@ public class ColetorSaidaService {
 
     @Transactional
     public ColetorSaidaResponse ler(EtapaSaida etapa, Long id, String codigo, String operador) {
+        return ler(etapa, id, codigo, operador, null, null);
+    }
+
+    @Transactional
+    public ColetorSaidaResponse ler(EtapaSaida etapa, Long id, String codigo, String operador, Long enderecoId, Long saldoLoteId) {
         Alvo alvo = alvo(etapa, id, true);
+        if (fila != null) fila.exigirResponsavel(alvo.pedido.id, FilaOperacionalService.Etapa.valueOf(etapa.name()));
         if (etapa == EtapaSaida.EXPEDICAO && checkout.obrigatorio(alvo.pedido)) {
             checkout.lerVolume(alvo.pedido, codigo, operador);
             return montarResposta(etapa, alvo);
@@ -100,12 +109,22 @@ public class ColetorSaidaService {
             throw new ConflictException("Esta leitura soma " + embalagem.fatorConversao + " "
                     + embalagem.produto.unidadeMedida.sigla + ", mas faltam apenas " + (previsto - conferido) + " no pedido.");
         }
+        if (etapa == EtapaSaida.SEPARACAO) {
+            if (embalagem.produto.controlaLote) {
+                lotes.validarSeparacao(alvo.pedido.id, embalagem.produto.id, saldoLoteId, enderecoId, embalagem.fatorConversao);
+            } else if (enderecamento != null) {
+                enderecamento.validarLeitura(alvo.pedido.id, embalagem.produto.id, enderecoId,
+                        embalagem.fatorConversao, previsto, conferido);
+            }
+        }
         LeituraSaida leitura = new LeituraSaida();
         leitura.pedido = alvo.pedido;
         leitura.produto = embalagem.produto;
         leitura.etapa = etapa;
         leitura.quantidade = embalagem.fatorConversao;
         leitura.lidoEm = HorarioOperacional.agora();
+        leitura.enderecoId = etapa == EtapaSaida.SEPARACAO ? enderecoId : null;
+        leitura.saldoLoteId = etapa == EtapaSaida.SEPARACAO && embalagem.produto.controlaLote ? saldoLoteId : null;
         leituras.persist(leitura);
         return montarResposta(etapa, alvo);
     }
@@ -113,6 +132,7 @@ public class ColetorSaidaService {
     @Transactional
     public ColetorSaidaResponse desfazer(EtapaSaida etapa, Long id, Long produtoId) {
         Alvo alvo = alvo(etapa, id, true);
+        if (fila != null) fila.exigirResponsavel(alvo.pedido.id, FilaOperacionalService.Etapa.valueOf(etapa.name()));
         if (etapa == EtapaSaida.EXPEDICAO && checkout.obrigatorio(alvo.pedido)) {
             throw new ConflictException("Esta expedição é conferida por volumes.");
         }
@@ -127,6 +147,7 @@ public class ColetorSaidaService {
     @Transactional
     public void concluirSeparacao(Long pedidoId) {
         Pedido pedido = alvo(EtapaSaida.SEPARACAO, pedidoId, true).pedido;
+        if (fila != null) fila.exigirResponsavel(pedido.id, FilaOperacionalService.Etapa.SEPARACAO);
         exigirSemDivergencia(pedido);
         exigirCompleta(pedido, EtapaSaida.SEPARACAO);
         pedido.separadoEm = HorarioOperacional.agora();
@@ -187,6 +208,8 @@ public class ColetorSaidaService {
             item.quantidadeSolicitada = item.quantidade;
             item.quantidade = aceita;
         }
+        if (enderecamento != null) enderecamento.ajustarReservaParcial(pedido.id);
+        if (lotes != null) lotes.preservarLeituras(pedido.id);
         pedido.separadoEm = HorarioOperacional.agora();
         pedido.separadoPorId = autenticado.usuarioIdOuNulo();
     }
@@ -250,7 +273,11 @@ public class ColetorSaidaService {
             Produto produto = item.produto;
             return new Item(produto.id, produto.codigo, produto.nome, produto.unidadeMedida.sigla,
                     item.quantidade, quantidades.getOrDefault(produto.id, 0L),
-                    produto.embalagens.stream().map(ProdutoEmbalagemResponse::from).toList());
+                    produto.embalagens.stream().map(ProdutoEmbalagemResponse::from).toList(),
+                    etapa == EtapaSaida.SEPARACAO && enderecamento != null
+                            ? enderecamento.sugestoes(alvo.pedido.id, produto.id) : List.of(),
+                    etapa == EtapaSaida.SEPARACAO && produto.controlaLote
+                            ? lotes.separar(alvo.pedido.id, produto.id) : List.of());
         }).toList();
         var divergencia = etapa == EtapaSaida.SEPARACAO ? pendente(alvo.pedido) : null;
         return new ColetorSaidaResponse(documento(alvo.pedido, alvo.expedicao), itens,

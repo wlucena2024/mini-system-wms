@@ -70,6 +70,26 @@ Depois da migração 016, aplique `db/017-checkout-caixas-e-expedicao.sql`. No m
 
 A migração `db/018-fluxos-e-historico-de-estrategias.sql` registra o fluxo dos documentos existentes. Novos pedidos guardam o modo de saída e novos recebimentos guardam a exigência de conferência. A permissão **Estratégias** permite consultar e **Alterar estratégias** libera alterações em conjunto com a permissão de consulta. Conceda à conta de execução leitura e inserção na nova tabela de histórico e uso da sua sequência.
 
+### Endereçamento e operações entre unidades
+
+Aplique as migrações `023-enderecamento.sql` a `027-cargas.sql` em ordem antes de iniciar a versão. Em ambientes com papéis separados, conceda ao papel de execução acesso às novas tabelas e às sequências usadas nas inserções. As tabelas operacionais continuam protegidas por RLS. A transferência e seu histórico de recebimentos ficam visíveis às duas unidades participantes.
+
+- **Estoque › Endereçamento** cadastra posições e transfere unidades livres. Entradas e saldos anteriores ficam em **Sem endereço** até a armazenagem. Reservas novas direcionam o coletor às posições com saldo. A confirmação da expedição consome as quantidades reservadas na posição. Contagens por posição usam a aprovação do inventário e verificam se a posição mudou desde a contagem.
+- **Saída › Fila operacional** ordena pedidos por prioridade e prazo. O supervisor atribui tarefas a usuários com acesso à expedição e, quando necessário, função de separador ou conferente.
+- **Estoque › Devoluções e avarias** mantém itens em quarentena até a decisão do supervisor. Avarias deixam o disponível ao entrar na quarentena. Devoluções ficam vinculadas a um pedido expedido e limitadas ao que foi enviado.
+- **Estoque › Transferências** envia itens para destinos habilitados em **Administração geral › Transferências**. O vínculo é direcional. O destino recebe o mesmo SKU em parcelas e pode encerrar diferenças mediante justificativa.
+- **Saída › Cargas e entregas** agrupa expedições concluídas e registra coleta, entrega e ocorrências. Os eventos são registrados na própria operação. O tracking dos expedidos abre a carga vinculada.
+
+`GET /q/health/ready` verifica o esquema e as proteções de acesso. A API operacional responde HTTP 503 quando o banco está indisponível ou o esquema exigido ainda não foi aplicado.
+
+### Controle de lote e validade
+
+Aplique `db/028-lotes-validade.sql` após a migração 027. Quando o papel de execução for separado, conceda acesso às tabelas `lote_estoque`, `saldo_lote`, `reserva_lote` e `movimento_lote` e uso às sequências das tabelas que geram IDs. As tabelas usam isolamento por unidade via RLS.
+
+No cadastro do produto, ative **Controlar lote e validade** com os saldos físico e reservado zerados. A entrada passa a exigir lote e validade por item. A separação confirma o lote reservado no coletor. A reserva usa primeiro o lote válido com vencimento mais próximo, e a expedição bloqueia lotes que venceram após a reserva.
+
+Em **Estoque › Lotes e validade**, acompanhe os saldos e o histórico, mova quantidades livres entre posições e faça baixas com perfil de supervisor. A contagem com ajuste, a reintegração de devoluções, a quarentena de avarias e a transferência entre unidades ainda precisam de fluxos próprios por lote. Os ajustes genéricos ficam bloqueados para produtos controlados.
+
 ### Central de Alertas
 
 Aplique `db/022-central-de-alertas.sql` após a migração 021. Para ambientes com usuário de execução separado, conceda `SELECT`, `INSERT` e `UPDATE` em `alerta_operacional` e `alerta_operacional_atualizacao`, `SELECT` e `INSERT` em `alerta_operacional_leitura` e `USAGE` na sequência de `alerta_operacional`.
@@ -114,7 +134,7 @@ Use o prefixo `/api/integracao/v1` e envie `Authorization: Bearer <token>`. Gere
 | `POST /expedicoes/{id}/faturamento` | Vincula uma NF-e de saída à expedição pendente do armazém | `FATURAMENTO` |
 | `POST /expedicoes/{id}/confirmar` | Expede respeitando separação, checkout e leituras da unidade | `EXPEDICAO` |
 
-Em pedidos e recebimentos, os itens aceitam `codigoProduto` ou `produtoId` e a `quantidade` na unidade base. Pedidos levam `tipo` (`FISICO` ou `VIRTUAL`) e podem incluir `numeroExterno`, `plataforma`, `cliente` e `canalOperacional` (`BALCAO` ou `ENTREGA`). Recebimentos podem incluir `fornecedor`, `data`, `notaFiscal` e `custoUnitario` por item. Contagens usam `codigoProduto` ou `produtoId`, `quantidade` total contada e `motivo`.
+Em pedidos e recebimentos, os itens aceitam `codigoProduto` ou `produtoId` e a `quantidade` na unidade base. Pedidos levam `tipo` (`FISICO` ou `VIRTUAL`) e podem incluir `numeroExterno`, `plataforma`, `cliente` e `canalOperacional` (`BALCAO` ou `ENTREGA`). Recebimentos podem incluir `fornecedor`, `data`, `notaFiscal` e `custoUnitario` por item. Para produtos controlados, informe também `codigoLote` e `validade` no formato `AAAA-MM-DD`. Contagens usam `codigoProduto` ou `produtoId`, `quantidade` total contada e `motivo`.
 
 O faturamento recebe `numero`, `serie` e `chaveAcesso` de 44 dígitos. O ERP ou sistema fiscal faz a emissão e autorização da NF-e. O PonteWMS registra a nota vinculada à expedição.
 

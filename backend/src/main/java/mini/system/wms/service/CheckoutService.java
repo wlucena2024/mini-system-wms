@@ -23,6 +23,7 @@ import mini.system.wms.util.HorarioOperacional;
 
 @ApplicationScoped
 public class CheckoutService {
+    @jakarta.inject.Inject FilaOperacionalService fila;
     @jakarta.inject.Inject
     mini.system.wms.security.ArmazemAutenticado autenticado;
 
@@ -198,7 +199,7 @@ public class CheckoutService {
     }
 
     public CheckoutResponse reabrir(Long pedidoId) {
-        Pedido pedido = pedido(pedidoId, true);
+        Pedido pedido = pedido(pedidoId, true, !autenticado.ehSupervisor());
         pedido.checkoutEm = null;
         pedido.checkoutPorId = null;
         limparLeituras(pedido);
@@ -248,12 +249,19 @@ public class CheckoutService {
     }
 
     private Pedido pedido(Long id, boolean bloquear) {
+        return pedido(id, bloquear, true);
+    }
+
+    private Pedido pedido(Long id, boolean bloquear, boolean exigirAtribuicao) {
         Pedido pedido = bloquear ? em.find(Pedido.class, id, LockModeType.PESSIMISTIC_WRITE) : em.find(Pedido.class, id);
         if (pedido == null) throw new EntityNotFoundException("Pedido não encontrado.");
         if (!ABERTOS.contains(pedido.status) || pedido.separadoEm == null) {
             throw new ConflictException("O checkout exige um pedido em aberto com separação concluída.");
         }
         if (!obrigatorio(pedido)) throw new ConflictException("Ative o checkout nas estratégias da unidade.");
+        if (bloquear && exigirAtribuicao && fila != null) {
+            fila.exigirResponsavel(pedido.id, FilaOperacionalService.Etapa.CONFERENCIA);
+        }
         return pedido;
     }
 

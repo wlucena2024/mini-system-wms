@@ -140,7 +140,7 @@ public class DashboardService {
                 from (
                     select distinct on (produto_id) saldoanterior, quantidadecontada
                     from inventario
-                    where aprovadoem is not null and canceladoem is null
+                    where aprovadoem is not null and canceladoem is null and endereco_id is null
                     order by produto_id, contadoem desc, id desc
                 ) ultimas
                 """).getSingleResult();

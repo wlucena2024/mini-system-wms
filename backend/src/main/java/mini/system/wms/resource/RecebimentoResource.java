@@ -63,7 +63,7 @@ public class RecebimentoResource {
 
     public record ConferirItem(
             @NotNull @Pattern(regexp = "[0-9]{1,32}", message = "Informe um código de barras numérico de até 32 dígitos.") String ean13,
-            @Min(-1) @Max(1) int variacao) {}
+            @Min(-1) @Max(1) int variacao, @jakarta.validation.constraints.Size(max = 60) String codigoLote) {}
 
     @GET
     @Path("/coletor")
@@ -78,7 +78,7 @@ public class RecebimentoResource {
         exigirColetorAtivo();
         if (request.variacao() == 0) throw new BusinessException("Informe uma leitura ou um desfazimento.");
         return idempotencia.executar(chave, List.of("recebimento", id, request), () ->
-                RecebimentoResponse.from(service.conferir(id, request.ean13(), request.variacao())));
+                RecebimentoResponse.from(service.conferir(id, request.ean13(), request.variacao(), request.codigoLote())));
     }
 
     @POST
@@ -90,9 +90,10 @@ public class RecebimentoResource {
 
     @POST
     @Path("/{id}/coletor/desfazer/{produtoId}")
-    public RecebimentoResponse desfazerLeitura(@PathParam("id") Long id, @PathParam("produtoId") Long produtoId) {
+    public RecebimentoResponse desfazerLeitura(@PathParam("id") Long id, @PathParam("produtoId") Long produtoId,
+            @jakarta.ws.rs.QueryParam("codigoLote") String codigoLote) {
         exigirColetorAtivo();
-        return RecebimentoResponse.from(service.desfazerLeitura(id, produtoId));
+        return RecebimentoResponse.from(service.desfazerLeitura(id, produtoId, codigoLote));
     }
 
     private void exigirColetorAtivo() {

@@ -36,4 +36,10 @@ public class LeituraSaida {
 
     @Column(name = "lido_em")
     public java.time.LocalDateTime lidoEm;
+
+    @Column(name = "endereco_id")
+    public Long enderecoId;
+
+    @Column(name = "saldo_lote_id")
+    public Long saldoLoteId;
 }

@@ -17,14 +17,15 @@ import { invalidarRecebimentos, useRecebimentos, useStatusColetor } from '../hoo
 import { useToast } from '../hooks/useToast'
 
 function agruparProdutos(nota: RecebimentoResponse) {
-  const produtos = new Map<number, RecebimentoResponse['itens'][number]>()
+  const produtos = new Map<string, RecebimentoResponse['itens'][number]>()
   for (const item of nota.itens) {
-    const produto = produtos.get(item.produtoId)
+    const chave = JSON.stringify([item.produtoId, item.codigoLote ?? null])
+    const produto = produtos.get(chave)
     if (produto) {
       produto.quantidade += item.quantidade
       produto.quantidadeConferida += item.quantidadeConferida
     } else {
-      produtos.set(item.produtoId, { ...item })
+      produtos.set(chave, { ...item })
     }
   }
   return [...produtos.values()]
@@ -55,6 +56,7 @@ function Coletor() {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
   const [params, setParams] = useSearchParams()
+  const [lote, setLote] = useState('')
   const [ean13, setEan13] = useState('')
   const [erro, setErro] = useState<string>()
   const [pendente, setPendente] = useState(false)
@@ -110,7 +112,7 @@ function Coletor() {
       return
     }
     setEan13('')
-    void operar(() => conferirItem(nota.id, codigo, 1), 'Leitura registrada.')
+    void operar(() => conferirItem(nota.id, codigo, 1, lote || undefined), 'Leitura registrada.')
   }
 
   if (query.isLoading) return <Spinner label="Carregando notas fiscais..." />
@@ -132,6 +134,7 @@ function Coletor() {
                   setParams(selecionada ? { nota: selecionada } : {})
                   setErro(undefined)
                   setEan13('')
+                  setLote('')
                   setLeitura('')
                 }}>
               <option value="">Selecione a nota fiscal</option>
@@ -146,6 +149,14 @@ function Coletor() {
               <progress aria-label="Progresso da conferência" value={conferido} max={previsto || 1} />
             </div>
             <form className="filters" onSubmit={registrar}>
+              {nota.itens.some((item) => item.codigoLote) && <label className="field">
+                <span className="field__label">Lote da leitura</span>
+                <select className="field__input" value={lote} onChange={(e) => setLote(e.target.value)} disabled={pendente}>
+                  <option value="">Sem lote selecionado</option>
+                  {[...new Set(nota.itens.flatMap((item) => item.codigoLote ? [item.codigoLote] : []))]
+                    .map((codigo) => <option key={codigo} value={codigo}>{codigo}</option>)}
+                </select>
+              </label>}
               <div className="field">
                 <label className="field__label" htmlFor="coletor-ean">Ler código de barras</label>
                 <input ref={input} id="coletor-ean" className="field__input" inputMode="numeric" autoComplete="off"
@@ -174,8 +185,10 @@ function Coletor() {
               </tr></thead>
               <tbody>
                 {produtos.map((item) => (
-                  <tr key={item.produtoId}>
-                    <td><strong>{item.produtoNome}</strong><br />{item.produtoCodigo}</td>
+                  <tr key={JSON.stringify([item.produtoId, item.codigoLote ?? null])}>
+                    <td><strong>{item.produtoNome}</strong><br />{item.produtoCodigo}
+                      {item.codigoLote && <span className="cell-sub">Lote {item.codigoLote} · validade {item.validade?.split('-').reverse().join('/')}</span>}
+                    </td>
                     <td>
                       {item.embalagens.length ? item.embalagens.map((embalagem) => (
                         <div key={embalagem.unidadeMedidaId}>
@@ -190,7 +203,7 @@ function Coletor() {
                       {item.quantidadeConferida > 0 && (
                         <button type="button" className="icon-btn" disabled={pendente || !item.quantidadeConferida}
                             title="Desfazer uma leitura" aria-label={'Desfazer leitura de ' + item.produtoNome}
-                            onClick={() => { void operar(() => desfazerLeitura(nota.id, item.produtoId), 'Última leitura desfeita.') }}>
+                            onClick={() => { void operar(() => desfazerLeitura(nota.id, item.produtoId, item.codigoLote ?? undefined), 'Última leitura desfeita.') }}>
                           <Minus size={16} aria-hidden="true" />
                         </button>
                       )}

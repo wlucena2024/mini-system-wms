@@ -39,6 +39,8 @@ import { useToast } from '../hooks/useToast'
 import { formatarMoeda, paraNumero } from '../utils/moeda'
 
 interface ItemForm {
+  codigoLote: string
+  validade: string
   produtoId: string
   quantidade: string
   custoUnitario: string
@@ -51,7 +53,7 @@ interface FormState {
   itens: ItemForm[]
 }
 
-const EMPTY_ITEM: ItemForm = { produtoId: '', quantidade: '', custoUnitario: '' }
+const EMPTY_ITEM: ItemForm = { produtoId: '', quantidade: '', custoUnitario: '', codigoLote: '', validade: '' }
 
 const EMPTY_FORM: FormState = {
   fornecedor: '',
@@ -103,6 +105,7 @@ export function RecebimentosPage() {
     if (!produtosSelecionaveis.has(item.produtoId)) {
       produtosSelecionaveis.set(item.produtoId, {
         id: item.produtoId,
+        controlaLote: Boolean(item.codigoLote),
         nome: item.produtoNome,
         codigo: item.produtoCodigo,
       })
@@ -131,6 +134,8 @@ export function RecebimentosPage() {
       data: recebimento.data,
       itens: recebimento.itens.map((item) => ({
         produtoId: String(item.produtoId),
+        codigoLote: item.codigoLote ?? '',
+        validade: item.validade ?? '',
         quantidade: String(item.quantidade),
         custoUnitario: String(item.custoUnitario ?? '').replace('.', ','),
       })),
@@ -197,6 +202,8 @@ export function RecebimentosPage() {
     const itensValidos = itensPreenchidos
         .map((item) => ({
           produtoId: Number(item.produtoId),
+          codigoLote: item.codigoLote.trim(),
+          validade: item.validade,
           quantidade: Number(item.quantidade),
           custoUnitario: paraNumero(item.custoUnitario),
         }))
@@ -216,6 +223,8 @@ export function RecebimentosPage() {
       data: form.data.trim() ? form.data.trim() : undefined,
       itens: itensValidos.map((item) => ({
         produtoId: item.produtoId,
+        codigoLote: item.codigoLote || undefined,
+        validade: item.validade || undefined,
         quantidade: item.quantidade,
         custoUnitario: item.custoUnitario ?? 0,
       })),
@@ -496,7 +505,7 @@ export function RecebimentosPage() {
                         className="field__input"
                         aria-label={`Produto do item ${index + 1}`}
                         value={item.produtoId}
-                        onChange={(e) => updateItem(index, { produtoId: e.target.value })}
+                        onChange={(e) => updateItem(index, { produtoId: e.target.value, codigoLote: '', validade: '' })}
                     >
                       <option value="" disabled>
                         {produtosQuery.isLoading
@@ -537,6 +546,20 @@ export function RecebimentosPage() {
                     >
                       <Trash2 size={16} aria-hidden="true" />
                     </button>
+                    {(produtosSelecionaveis.get(Number(item.produtoId))?.controlaLote || item.codigoLote) && (
+                      <div className="filters" style={{ gridColumn: '1 / -1' }}>
+                        <label className="field">
+                          <span className="field__label">Lote</span>
+                          <input className="field__input" value={item.codigoLote} required maxLength={60}
+                            onChange={(e) => updateItem(index, { codigoLote: e.target.value })} />
+                        </label>
+                        <label className="field">
+                          <span className="field__label">Validade</span>
+                          <input className="field__input" type="date" value={item.validade} required
+                            onChange={(e) => updateItem(index, { validade: e.target.value })} />
+                        </label>
+                      </div>
+                    )}
                   </div>
               ))}
               <Button

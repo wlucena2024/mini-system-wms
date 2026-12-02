@@ -18,7 +18,7 @@ export function useProdutosParaPedido(enabled: boolean) {
 
 export function useProdutosParaRecebimento() {
   return useQuery({ queryKey: ['produtos', 'opcoes', 'recebimentos'],
-    queryFn: () => get<ProdutoOpcao[]>('/catalogo/produtos-recebimento') })
+    queryFn: () => get<(ProdutoOpcao & Pick<ProdutoResponse, 'controlaLote'>)[]>('/catalogo/produtos-recebimento') })
 }
 
 export function useUnidadesParaProduto() {

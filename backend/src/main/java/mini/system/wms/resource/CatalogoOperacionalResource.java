@@ -24,7 +24,7 @@ public class CatalogoOperacionalResource {
         @com.fasterxml.jackson.annotation.JsonProperty("valorUnitario")
         public BigDecimal valorUnitario() { return precoVenda; }
     }
-    public record ProdutoRecebimento(Long id, String codigo, String nome) {}
+    public record ProdutoRecebimento(Long id, String codigo, String nome, boolean controlaLote) {}
     public record UnidadeProduto(Long id, String sigla, String descricao) {}
     public record PedidoExpedicao(Long id, String numero, String cliente) {}
 
@@ -47,7 +47,7 @@ public class CatalogoOperacionalResource {
     @GET
     @Path("/produtos-recebimento")
     public List<ProdutoRecebimento> produtosRecebimento() {
-        return produtos.listar(true).stream().map(p -> new ProdutoRecebimento(p.id, p.codigo, p.nome)).toList();
+        return produtos.listar(true).stream().map(p -> new ProdutoRecebimento(p.id, p.codigo, p.nome, p.controlaLote)).toList();
     }
 
     @GET

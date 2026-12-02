@@ -59,7 +59,8 @@ import mini.system.wms.service.RecebimentoService;
 @Tag(name = "Integração v1")
 public class IntegracaoApiResource {
     public record Item(@Positive Long produtoId, @Size(max = 100) String codigoProduto, @Positive int quantidade,
-            @PositiveOrZero @Digits(integer = 12, fraction = 6) BigDecimal custoUnitario) {}
+            @PositiveOrZero @Digits(integer = 12, fraction = 6) BigDecimal custoUnitario,
+            @Size(max = 60) String codigoLote, LocalDate validade) {}
     public record PedidoEntrada(@NotNull TipoPedido tipo, @Size(max = 255) String cliente,
             @Size(max = 255) String plataforma, @Size(max = 255) String numeroExterno,
             CanalPedido canalOperacional, @NotEmpty @Size(max = 500) List<@NotNull @Valid Item> itens) {}
@@ -133,7 +134,8 @@ public class IntegracaoApiResource {
         return escrever("RECEBIMENTO_CRIADO", RECEBIMENTOS, chave, corpo, 201, () -> {
             var dados = interpretar(corpo, RecebimentoEntrada.class);
             var itens = dados.itens().stream().map(item -> new CadastroRecebimentoRequest.ItemRequest(
-                    produtoId(item.produtoId(), item.codigoProduto()), item.quantidade(), item.custoUnitario())).toList();
+                    produtoId(item.produtoId(), item.codigoProduto()), item.quantidade(), item.custoUnitario(),
+                    item.codigoLote(), item.validade())).toList();
             return RecebimentoResponse.from(recebimentos.criar(new CadastroRecebimentoRequest(
                     dados.fornecedor(), dados.data(), itens, dados.notaFiscal())));
         });

@@ -122,6 +122,8 @@ function Conferencia({ etapa, id, onOcupado, onConcluir }: ConferenciaProps) {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
   const [codigo, setCodigo] = useState('')
+  const [saldoLote, setSaldoLote] = useState('')
+  const [endereco, setEndereco] = useState('')
   const [erro, setErro] = useState<string>()
   const [mensagem, setMensagem] = useState('')
   const [pendente, setPendente] = useState(false)
@@ -174,7 +176,10 @@ function Conferencia({ etapa, id, onOcupado, onConcluir }: ConferenciaProps) {
       return
     }
     setCodigo('')
-    void operar(() => registrarLeituraSaida(etapa, id, leitura), 'Leitura registrada.')
+    const lote = query.data?.itens.flatMap((item) => item.lotes ?? [])
+      .find((posicao) => String(posicao.saldoId) === saldoLote)
+    const enderecoLido = lote ? lote.enderecoId ?? undefined : endereco ? Number(endereco) : undefined
+    void operar(() => registrarLeituraSaida(etapa, id, leitura, enderecoLido, lote?.saldoId), 'Leitura registrada.')
   }
 
   if (query.isLoading) return <Spinner label="Carregando itens do pedido..." />
@@ -229,6 +234,9 @@ function Conferencia({ etapa, id, onOcupado, onConcluir }: ConferenciaProps) {
     )
   }
   const itens = query.data?.itens ?? []
+  const lotes = itens.flatMap((item) => (item.lotes ?? []).map((lote) => ({ ...lote, sku: item.produtoCodigo })))
+  const enderecos = [...new Map(itens.flatMap((item) => item.enderecos ?? [])
+    .map((posicao) => [posicao.enderecoId, posicao])).values()]
   const previsto = itens.reduce((total, item) => total + item.quantidade, 0)
   const conferido = itens.reduce((total, item) => total + item.quantidadeConferida, 0)
   const completo = itens.length > 0 && itens.every((item) => item.quantidadeConferida === item.quantidade)
@@ -250,6 +258,22 @@ function Conferencia({ etapa, id, onOcupado, onConcluir }: ConferenciaProps) {
           <progress aria-label="Progresso da conferência" value={conferido} max={previsto || 1} />
         </div>
         <form className="filters" onSubmit={ler}>
+          {lotes.length > 0 && <label className="field">
+            <span className="field__label">Lote da retirada</span>
+            <select className="field__input" value={saldoLote} onChange={(e) => setSaldoLote(e.target.value)} disabled={pendente}>
+              <option value="">Sem lote selecionado</option>
+              {lotes.map((lote) => <option key={lote.saldoId} value={lote.saldoId}>
+                {lote.sku} · {lote.lote} · {lote.endereco ?? 'Sem endereço'} · {lote.separadas}/{lote.quantidade}
+              </option>)}
+            </select>
+          </label>}
+          {enderecos.length > 0 && !saldoLote && <label className="field">
+            <span className="field__label">Endereço da retirada</span>
+            <select className="field__input" value={endereco} onChange={(e) => setEndereco(e.target.value)} disabled={pendente}>
+              <option value="">Sem endereço</option>
+              {enderecos.map((posicao) => <option key={posicao.enderecoId} value={posicao.enderecoId}>{posicao.codigo}</option>)}
+            </select>
+          </label>}
           <div className="field">
             <label className="field__label" htmlFor="coletor-saida-codigo">Ler código de barras</label>
             <input ref={input} id="coletor-saida-codigo" className="field__input" inputMode="numeric"
@@ -277,7 +301,14 @@ function Conferencia({ etapa, id, onOcupado, onConcluir }: ConferenciaProps) {
           <tbody>
             {itens.map((item) => (
               <tr key={item.produtoId}>
-                <td><strong>{item.produtoNome}</strong><br />{item.produtoCodigo}</td>
+                <td><strong>{item.produtoNome}</strong><br />{item.produtoCodigo}
+                  {item.lotes?.map((lote) => <span className="cell-sub" key={lote.saldoId}>
+                    Lote {lote.lote} · {lote.validade.split('-').reverse().join('/')} · {lote.endereco ?? 'Sem endereço'} · {lote.separadas}/{lote.quantidade}
+                  </span>)}
+                  {item.enderecos?.map((posicao) => <span className="cell-sub" key={posicao.enderecoId}>
+                    {posicao.codigo} · {posicao.separadas} de {posicao.quantidade} separadas
+                  </span>)}
+                </td>
                 <td>
                   {item.embalagens.length ? item.embalagens.map((embalagem) => (
                     <div key={embalagem.unidadeMedidaId}>

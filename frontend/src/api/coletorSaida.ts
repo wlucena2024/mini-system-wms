@@ -24,6 +24,8 @@ export interface ConferenciaSaida {
     quantidade: number
     quantidadeConferida: number
     embalagens: ProdutoEmbalagemResponse[]
+    lotes?: { saldoId: number; lote: string; validade: string; enderecoId: number | null; endereco: string | null; quantidade: number; separadas: number }[]
+    enderecos?: { enderecoId: number; codigo: string; quantidade: number; separadas: number }[]
   }[]
 }
 
@@ -41,8 +43,8 @@ export function obterConferenciaSaida(etapa: EtapaSaida, id: number) {
   return get<ConferenciaSaida>(`${BASE}/${etapa}/${id}`)
 }
 
-export function registrarLeituraSaida(etapa: EtapaSaida, id: number, codigo: string) {
-  return postIdempotente<ConferenciaSaida>(`${BASE}/${etapa}/${id}/ler`, { codigo })
+export function registrarLeituraSaida(etapa: EtapaSaida, id: number, codigo: string, enderecoId?: number, saldoLoteId?: number) {
+  return postIdempotente<ConferenciaSaida>(`${BASE}/${etapa}/${id}/ler`, { codigo, enderecoId, saldoLoteId })
 }
 
 export function desfazerLeituraSaida(etapa: EtapaSaida, id: number, produtoId: number) {

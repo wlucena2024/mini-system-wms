@@ -162,7 +162,7 @@ public class RecebimentoService {
         for (RecebimentoItem item : entity.itens) {
             if (item.quantidadeEfetiva() > 0) {
                 movimentacaoService.estornarRecebimento(item.produto.id, item.quantidadeEfetiva(),
-                        entity.id, entity.notaFiscal, autorizacao, transacaoId, item.custoUnitario);
+                        entity.id, entity.notaFiscal, autorizacao, transacaoId, item.custoUnitario, item.codigoLote);
             }
             item.quantidadeRecebida = null;
             item.quantidadeConferida = 0;
@@ -214,12 +214,20 @@ public class RecebimentoService {
             item.quantidade = itemReq.quantidade();
             // Valor da nota; se não vier, usa o valor unitário atual do produto.
             item.custoUnitario = itemReq.custoUnitario();
+            item.codigoLote = LoteEstoqueService.normalizar(itemReq.codigoLote());
+            item.validade = itemReq.validade();
+            LoteEstoqueService.validarRastreio(produto.controlaLote, item.codigoLote, item.validade);
             entity.itens.add(item);
         }
     }
 
     @Transactional
     public Recebimento conferir(Long id, String ean13, int variacao) {
+        return conferir(id, ean13, variacao, null);
+    }
+
+    @Transactional
+    public Recebimento conferir(Long id, String ean13, int variacao, String codigoLote) {
         Recebimento entity = bloquearNota(id);
         ProdutoEmbalagem embalagem = entity.itens.stream()
                 .flatMap(item -> item.produto.embalagens.stream())
@@ -227,11 +235,13 @@ public class RecebimentoService {
                 .findFirst().orElseThrow(() ->
                     new BusinessException("Este código de barras não corresponde a um produto da nota fiscal."));
         if (variacao == -1) {
-            desfazerLeitura(entity, embalagem.produto.id);
+            desfazerLeitura(entity, embalagem.produto.id, LoteEstoqueService.normalizar(codigoLote));
             return entity;
         }
         int quantidade = embalagem.fatorConversao;
-        List<RecebimentoItem> linhas = linhasDoProduto(entity, embalagem.produto.id);
+        String lote = LoteEstoqueService.normalizar(codigoLote);
+        List<RecebimentoItem> linhas = linhasDoProduto(entity, embalagem.produto.id, lote);
+        if (linhas.isEmpty()) throw new ConflictException("Confirme o lote registrado nesta linha da nota.");
         long faltam = linhas.stream().mapToLong(linha -> linha.quantidade - linha.quantidadeConferida).sum();
         if (faltam < quantidade) {
             throw new ConflictException("Esta leitura soma " + quantidade + " " + embalagem.produto.unidadeMedida.sigla
@@ -243,21 +253,27 @@ public class RecebimentoService {
         leitura.produto = embalagem.produto;
         leitura.quantidade = quantidade;
         leitura.lidoEm = HorarioOperacional.agora();
+        leitura.codigoLote = lote;
         entity.leituras.add(leitura);
         return entity;
     }
 
     @Transactional
     public Recebimento desfazerLeitura(Long id, Long produtoId) {
+        return desfazerLeitura(id, produtoId, null);
+    }
+
+    @Transactional
+    public Recebimento desfazerLeitura(Long id, Long produtoId, String codigoLote) {
         Recebimento entity = bloquearNota(id);
-        desfazerLeitura(entity, produtoId);
+        desfazerLeitura(entity, produtoId, LoteEstoqueService.normalizar(codigoLote));
         return entity;
     }
 
-    private void desfazerLeitura(Recebimento entity, Long produtoId) {
-        List<RecebimentoItem> linhas = linhasDoProduto(entity, produtoId);
+    private void desfazerLeitura(Recebimento entity, Long produtoId, String codigoLote) {
+        List<RecebimentoItem> linhas = linhasDoProduto(entity, produtoId, codigoLote);
         var ultimaLeitura = entity.leituras.reversed().stream()
-                .filter(leitura -> leitura.produto.id.equals(produtoId))
+                .filter(leitura -> leitura.produto.id.equals(produtoId) && java.util.Objects.equals(leitura.codigoLote, codigoLote))
                 .findFirst().orElse(null);
         int quantidade = ultimaLeitura == null ? 1 : ultimaLeitura.quantidade;
         if (linhas.stream().mapToLong(linha -> linha.quantidadeConferida).sum() < quantidade) {
@@ -267,8 +283,9 @@ public class RecebimentoService {
         if (ultimaLeitura != null) entity.leituras.remove(ultimaLeitura);
     }
 
-    private List<RecebimentoItem> linhasDoProduto(Recebimento entity, Long produtoId) {
-        return entity.itens.stream().filter(item -> item.produto.id.equals(produtoId)).toList();
+    private List<RecebimentoItem> linhasDoProduto(Recebimento entity, Long produtoId, String codigoLote) {
+        return entity.itens.stream().filter(item -> item.produto.id.equals(produtoId)
+                && java.util.Objects.equals(item.codigoLote, codigoLote)).toList();
     }
 
     private void ajustarConferencia(List<RecebimentoItem> linhas, int quantidade, boolean somar) {
@@ -337,7 +354,7 @@ public class RecebimentoService {
                         + " | " + entity.divergenciaAprovadaPor + " | " + entity.motivoDivergencia;
             }
             movimentacaoService.registrarRecebimento(item.produto.id, item.quantidadeEfetiva(), item.custoUnitario,
-                    entity.id, entity.notaFiscal, observacao, transacaoId);
+                    entity.id, entity.notaFiscal, observacao, transacaoId, item.codigoLote, item.validade);
         }
         entity.status = StatusRecebimento.CONFIRMADO;
         entity.confirmadoEm = HorarioOperacional.agora();

@@ -33,6 +33,7 @@ interface FormState {
   nome: string
   descricao: string
   unidadeMedidaId: string
+  controlaLote: boolean
   estoqueMinimo: string
   precoVenda: string
 }
@@ -44,6 +45,7 @@ const EMPTY_FORM: FormState = {
   nome: '',
   descricao: '',
   unidadeMedidaId: '',
+  controlaLote: false,
   estoqueMinimo: '',
   precoVenda: '',
 }
@@ -158,6 +160,7 @@ export function ProdutosPage() {
       nome: produto.nome,
       descricao: produto.descricao ?? '',
       unidadeMedidaId: String(produto.unidadeMedidaId),
+      controlaLote: produto.controlaLote ?? false,
       estoqueMinimo: produto.estoqueMinimo === null ? '' : String(produto.estoqueMinimo),
       precoVenda: produto.precoVenda ? String(produto.precoVenda) : '',
     })
@@ -246,6 +249,7 @@ export function ProdutosPage() {
       nome: form.nome.trim(),
       descricao: form.descricao.trim() ? form.descricao.trim() : undefined,
       unidadeMedidaId: Number(form.unidadeMedidaId),
+      controlaLote: form.controlaLote,
       estoqueMinimo: estoqueMinimoTrim === '' ? null : Number(estoqueMinimoTrim),
       // Vazio = mantem o valor atual (o recebimento tambem atualiza este valor).
       precoVenda: paraNumero(form.precoVenda),
@@ -592,6 +596,12 @@ export function ProdutosPage() {
                   id="produto-estoque-minimo-error"
                   message={fieldErrors.estoqueMinimo}
               />
+              <label className="field__hint">
+                <input type="checkbox" checked={form.controlaLote}
+                  onChange={(e) => setForm((f) => ({ ...f, controlaLote: e.target.checked }))} />{' '}
+                Controlar lote e validade
+              </label>
+              <FieldError message={fieldErrors.controlaLote} />
               <p className="field__hint">{form.estoqueMinimo === ''
                 ? 'Ao salvar em branco, será aplicado o mínimo padrão da unidade.'
                 : 'Mínimo informado para este produto: ' + form.estoqueMinimo}</p>

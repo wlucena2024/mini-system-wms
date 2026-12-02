@@ -29,4 +29,7 @@ public class LeituraRecebimento {
 
     @Column(name = "lido_em")
     public java.time.LocalDateTime lidoEm;
+
+    @Column(name = "codigo_lote", length = 60)
+    public String codigoLote;
 }

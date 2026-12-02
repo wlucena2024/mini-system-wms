@@ -287,6 +287,60 @@ class IsolamentoArmazemResourceTest {
     }
 
     @Test
+    @EnabledIfEnvironmentVariable(named = "WMS_TESTE_MVP_DESCARTAVEL", matches = "true")
+    void transferenciaConfereNaUnidadeDeDestinoComRecebimentoParcial() {
+        String origem = tokenDeTeste("WMS_TESTE_UNIDADE_COM_PRODUTOS");
+        String destino = tokenDeTeste("WMS_TESTE_OUTRA_UNIDADE");
+        long origemId = Long.parseLong(System.getenv("WMS_TESTE_UNIDADE_COM_PRODUTOS"));
+        long destinoId = Long.parseLong(System.getenv("WMS_TESTE_OUTRA_UNIDADE"));
+        QuarkusTransaction.requiringNew().run(() -> em.createNativeQuery("""
+                insert into vinculo_transferencia (origem_id,destino_id,ativo,criado_em)
+                values (:origem,:destino,true,localtimestamp)
+                on conflict (origem_id,destino_id) do update set ativo = true
+                """).setParameter("origem", origemId).setParameter("destino", destinoId).executeUpdate());
+        String sku = "TR-" + UUID.randomUUID().toString().substring(0, 8);
+        int origemProduto = criarProdutoTransferivel(origem, sku);
+        int destinoProduto = criarProdutoTransferivel(destino, sku);
+        int contagem = given().auth().oauth2(origem).contentType(ContentType.JSON)
+                .body(Map.of("produtoId", origemProduto, "quantidade", 3, "motivo", "Estoque de teste"))
+                .post("/api/inventarios").then().statusCode(200).extract().path("id");
+        given().auth().oauth2(origem).post("/api/inventarios/{id}/aprovar", contagem).then().statusCode(200);
+        given().auth().oauth2(origem).get("/api/transferencias/destinos").then().statusCode(200)
+                .body("id", hasItem((int) destinoId));
+        int id = given().auth().oauth2(origem).contentType(ContentType.JSON)
+                .body(Map.of("destinoId", destinoId, "produtoId", origemProduto, "quantidade", 3))
+                .post("/api/transferencias").then().statusCode(200).extract().as(Integer.class);
+        given().auth().oauth2(origem).get("/api/produtos/{id}", origemProduto).then().statusCode(200)
+                .body("saldoFisico", equalTo(0));
+        String rota = "/api/transferencias/" + id + "/receber";
+        given().auth().oauth2(origem).contentType(ContentType.JSON).body(Map.of("quantidade", 1))
+                .post(rota).then().statusCode(404);
+        String chave = UUID.randomUUID().toString();
+        for (int tentativa = 0; tentativa < 2; tentativa++) {
+            given().auth().oauth2(destino).contentType(ContentType.JSON).header("Idempotency-Key", chave)
+                    .body(Map.of("quantidade", 1)).post(rota).then().statusCode(200);
+        }
+        given().auth().oauth2(destino).get("/api/produtos/{id}", destinoProduto).then().statusCode(200)
+                .body("saldoFisico", equalTo(1));
+        given().auth().oauth2(destino).contentType(ContentType.JSON).body(Map.of("quantidade", 2))
+                .post(rota).then().statusCode(200);
+        given().auth().oauth2(destino).get("/api/produtos/{id}", destinoProduto).then().statusCode(200)
+                .body("saldoFisico", equalTo(3));
+        given().auth().oauth2(origem).get("/api/transferencias/{id}/recebimentos", id).then().statusCode(200)
+                .body("quantidade", equalTo(List.of(1, 2)));
+    }
+
+    private int criarProdutoTransferivel(String token, String sku) {
+        String sigla = "U" + UUID.randomUUID().toString().substring(0, 6);
+        int medida = given().auth().oauth2(token).contentType(ContentType.JSON)
+                .body(Map.of("sigla", sigla, "descricao", "Unidade QA"))
+                .post("/api/unidades").then().statusCode(201).extract().path("id");
+        return given().auth().oauth2(token).contentType(ContentType.JSON)
+                .body(Map.of("codigo", sku, "nome", sku, "unidadeMedidaId", medida))
+                .post("/api/produtos").then().statusCode(201).extract().path("id");
+    }
+
+    @Test
     void relatorioDePedidosRetornaContagensParaUsuarioAutenticado() {
         String supervisor = tokenDeTeste("WMS_TESTE_UNIDADE_COM_PRODUTOS");
         String hoje = HorarioOperacional.hoje().toString();
@@ -303,6 +357,97 @@ class IsolamentoArmazemResourceTest {
         given().auth().oauth2(supervisor).queryParam("inicio", hoje).queryParam("fim", hoje)
                 .get("/api/financeiro/resumo").then().statusCode(200)
                 .body("entradas", notNullValue()).body("vendas", notNullValue()).body("totalMovimentado", notNullValue());
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "WMS_TESTE_MVP_DESCARTAVEL", matches = "true")
+    void loteMantemRastreioDoRecebimentoAExpedicao() {
+        String supervisor = tokenDeTeste("WMS_TESTE_UNIDADE_COM_PRODUTOS");
+        String outraUnidade = tokenDeTeste("WMS_TESTE_OUTRA_UNIDADE");
+        int medida = given().auth().oauth2(supervisor).get("/api/unidades")
+                .then().statusCode(200).extract().path("[0].id");
+        String sku = "LOTE-" + UUID.randomUUID().toString().substring(0, 8);
+        String baseEan = "%012d".formatted(ThreadLocalRandom.current().nextLong(1_000_000_000_000L));
+        int soma = java.util.stream.IntStream.range(0, 12)
+                .map(i -> (baseEan.charAt(i) - '0') * (i % 2 == 0 ? 1 : 3)).sum();
+        String ean = baseEan + ((10 - soma % 10) % 10);
+        int produto = given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .body(Map.of("codigo", sku, "nome", "Produto com lotes", "unidadeMedidaId", medida,
+                        "ean13", ean, "controlaLote", true))
+                .post("/api/produtos").then().statusCode(201).body("controlaLote", equalTo(true))
+                .extract().path("id");
+
+        String validadeCurta = HorarioOperacional.hoje().plusDays(7).toString();
+        String validadeLonga = HorarioOperacional.hoje().plusDays(30).toString();
+        int nota = given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .body(Map.of("fornecedor", "Teste", "notaFiscal", sku, "itens", List.of(
+                        Map.of("produtoId", produto, "quantidade", 1, "custoUnitario", 10,
+                                "codigoLote", "LONGO", "validade", validadeLonga),
+                        Map.of("produtoId", produto, "quantidade", 1, "custoUnitario", 10,
+                                "codigoLote", "CURTO", "validade", validadeCurta))))
+                .post("/api/recebimentos").then().statusCode(201).extract().path("id");
+        String conferencia = "/api/recebimentos/" + nota + "/coletor";
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .body(Map.of("ean13", ean, "variacao", 1))
+                .post(conferencia + "/conferir").then().statusCode(409);
+        for (String lote : List.of("LONGO", "CURTO")) {
+            given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                    .body(Map.of("ean13", ean, "variacao", 1, "codigoLote", lote))
+                    .post(conferencia + "/conferir").then().statusCode(200)
+                    .body("itens.find { it.codigoLote == '" + lote + "' }.quantidadeConferida", equalTo(1));
+        }
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .post(conferencia + "/concluir").then().statusCode(200);
+
+        int saldoCurto = given().auth().oauth2(supervisor).queryParam("produtoId", produto).get("/api/lotes")
+                .then().statusCode(200).body("lote", equalTo(List.of("CURTO", "LONGO"))).extract().path("[0].saldoId");
+        given().auth().oauth2(outraUnidade).queryParam("produtoId", produto).get("/api/lotes")
+                .then().statusCode(200).body("size()", equalTo(0));
+        int endereco = given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .body(Map.of("codigo", sku)).post("/api/enderecos").then().statusCode(200).extract().path("id");
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .body(Map.of("saldoId", saldoCurto, "destinoId", endereco, "quantidade", 1, "motivo", "Armazenagem QA"))
+                .post("/api/lotes/movimentar").then().statusCode(200);
+        int pedido = given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .body(Map.of("tipo", "FISICO", "itens", List.of(Map.of("produtoId", produto, "quantidade", 1))))
+                .post("/api/pedidos").then().statusCode(201).extract().path("id");
+        int expedicao = given().auth().oauth2(supervisor).contentType(ContentType.JSON).body(Map.of("pedidoId", pedido))
+                .post("/api/expedicoes").then().statusCode(201).extract().path("id");
+        String separacao = "/api/expedicoes/coletor/separacao/" + pedido;
+        int saldoReservado = given().auth().oauth2(supervisor).get(separacao).then().statusCode(200)
+                .body("itens[0].lotes[0].lote", equalTo("CURTO")).body("itens[0].lotes[0].enderecoId", equalTo(endereco))
+                .extract().path("itens[0].lotes[0].saldoId");
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .body(Map.of("codigo", ean, "enderecoId", endereco)).post(separacao + "/ler").then().statusCode(409);
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .body(Map.of("codigo", ean, "enderecoId", endereco, "saldoLoteId", saldoReservado))
+                .post(separacao + "/ler").then().statusCode(200).body("itens[0].lotes[0].separadas", equalTo(1));
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .post(separacao + "/concluir").then().statusCode(204);
+
+        String checkout = "/api/expedicoes/checkout/" + pedido;
+        var volume = given().auth().oauth2(supervisor).contentType(ContentType.JSON).body(Map.of())
+                .post(checkout + "/volumes").then().statusCode(200).extract();
+        int volumeId = volume.path("volumes[0].id");
+        String etiqueta = volume.path("volumes[0].codigo");
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON).body(Map.of("codigo", ean, "embalagens", 1))
+                .post(checkout + "/volumes/" + volumeId + "/itens").then().statusCode(200);
+        given().auth().oauth2(supervisor).post(checkout + "/concluir").then().statusCode(200);
+        String saida = "/api/expedicoes/coletor/expedicao/" + expedicao;
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON).body(Map.of("codigo", etiqueta))
+                .post(saida + "/ler").then().statusCode(200);
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .post(saida + "/concluir").then().statusCode(204);
+        var estoque = given().auth().oauth2(supervisor).queryParam("produtoId", produto).get("/api/lotes")
+                .then().statusCode(200).body("lote", equalTo(List.of("LONGO"))).extract();
+        given().auth().oauth2(supervisor).get("/api/lotes/historico").then().statusCode(200)
+                .body("find { it.saldoId == " + saldoReservado + " && it.tipo == 'EXPEDICAO' }.quantidade", equalTo(-1));
+        int saldoLongo = estoque.path("[0].saldoId");
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .body(Map.of("saldoId", saldoLongo, "quantidade", 1, "motivo", "Baixa de teste"))
+                .post("/api/lotes/baixar").then().statusCode(200);
+        given().auth().oauth2(supervisor).get("/api/produtos/{id}", produto).then().statusCode(200)
+                .body("saldoFisico", equalTo(0)).body("saldoReservado", equalTo(0));
     }
 
     @Test
@@ -375,14 +520,39 @@ class IsolamentoArmazemResourceTest {
     }
 
     private void conferirSaidaPorVolumes(String supervisor, String operador, String outraUnidade, int produto, String ean) {
+        int endereco = given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .body(Map.of("codigo", "A-" + UUID.randomUUID().toString().substring(0, 8)))
+                .post("/api/enderecos").then().statusCode(200).extract().path("id");
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .body(Map.of("produtoId", produto, "destinoId", endereco, "quantidade", 3, "motivo", "Armazenagem de teste"))
+                .post("/api/enderecos/movimentar").then().statusCode(204);
+        for (int contada : List.of(2, 3)) {
+            int contagem = given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                    .body(Map.of("produtoId", produto, "enderecoId", endereco, "quantidade", contada, "motivo", "Contagem por posição"))
+                    .post("/api/inventarios").then().statusCode(200).body("enderecoId", equalTo(endereco)).extract().path("id");
+            given().auth().oauth2(supervisor).post("/api/inventarios/{id}/aprovar", contagem).then().statusCode(200);
+            given().auth().oauth2(supervisor).get("/api/enderecos/produtos/{id}", produto).then().statusCode(200)
+                    .body("find { it.enderecoId == " + endereco + " }.quantidade", equalTo(contada));
+        }
         int pedido = given().auth().oauth2(supervisor).contentType(ContentType.JSON)
                 .body(Map.of("tipo", "FISICO", "itens", List.of(Map.of("produtoId", produto, "quantidade", 3))))
                 .post("/api/pedidos").then().statusCode(201).extract().path("id");
         int expedicao = given().auth().oauth2(supervisor).contentType(ContentType.JSON).body(Map.of("pedidoId", pedido))
                 .post("/api/expedicoes").then().statusCode(201).extract().path("id");
         String separacao = "/api/expedicoes/coletor/separacao/" + pedido;
+        int responsavel = given().auth().oauth2(supervisor).get("/api/auth/eu").then().statusCode(200).extract().path("id");
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .body(Map.of("usuarioId", responsavel, "prioridade", 2))
+                .put("/api/fila-operacional/{pedido}/SEPARACAO", pedido).then().statusCode(204);
+        given().auth().oauth2(supervisor).queryParam("minhas", true).get("/api/fila-operacional")
+                .then().statusCode(200).body("find { it.pedidoId == " + pedido + " }.prioridade", equalTo(2));
+        given().auth().oauth2(supervisor).get(separacao).then().statusCode(200)
+                .body("itens[0].enderecos[0].quantidade", equalTo(3));
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON).body(Map.of("codigo", ean))
+                .post(separacao + "/ler").then().statusCode(409);
         for (int i = 0; i < 3; i++) {
-            given().auth().oauth2(supervisor).contentType(ContentType.JSON).body(Map.of("codigo", ean))
+            given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                    .body(Map.of("codigo", ean, "enderecoId", endereco))
                     .post(separacao + "/ler").then().statusCode(200);
         }
         given().auth().oauth2(supervisor).get("/api/dashboard/pedidos").then().statusCode(200)
@@ -439,12 +609,46 @@ class IsolamentoArmazemResourceTest {
                 .body("pedidos.find { it.id == " + pedido + " }.status", equalTo("EXPEDIDO"));
         given().auth().oauth2(supervisor).get("/api/dashboard/pedidos").then().statusCode(200)
                 .body("conferidos", equalTo(conferidosAntes - 1)).body("expedidos", equalTo(expedidosAntes + 1));
+        given().auth().oauth2(supervisor).get("/api/enderecos/produtos/{id}", produto).then().statusCode(200)
+                .body("find { it.enderecoId == " + endereco + " }.quantidade", equalTo(0))
+                .body("find { it.enderecoId == " + endereco + " }.reservado", equalTo(0));
         given().auth().oauth2(supervisor).get("/api/produtos/{id}", produto).then().statusCode(200).body("saldoFisico", equalTo(0));
         given().auth().oauth2(supervisor).queryParam("inicio", hoje).queryParam("fim", hoje)
                 .get("/api/dashboard/operacional").then().statusCode(200)
                 .body("etapa", hasItem("SEPARACAO"))
                 .body("etapa", hasItem("CONFERENCIA"))
                 .body(totalVolumes, equalTo(volumesAntes + 1));
+        validarPosExpedicao(supervisor, outraUnidade, pedido, expedicao, produto);
+    }
+
+    private void validarPosExpedicao(String supervisor, String outraUnidade, int pedido, int expedicao, int produto) {
+        int carga = given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .body(Map.of("transportadora", "Transportadora QA", "rastreio", "QA-01", "expedicoes", List.of(expedicao)))
+                .post("/api/cargas").then().statusCode(200).extract().as(Integer.class);
+        given().auth().oauth2(outraUnidade).get("/api/cargas/{id}", carga).then().statusCode(404);
+        given().auth().oauth2(supervisor).get("/api/cargas/pedidos/{id}", pedido).then().statusCode(200)
+                .body("cargaId", equalTo(carga));
+        for (String evento : List.of("COLETA", "OCORRENCIA", "ENTREGA")) {
+            given().auth().oauth2(supervisor).contentType(ContentType.JSON).body(Map.of("evento", evento, "observacao", "Registro QA"))
+                    .post("/api/cargas/{id}/eventos", carga).then().statusCode(200);
+        }
+        given().auth().oauth2(supervisor).get("/api/cargas/{id}", carga).then().statusCode(200)
+                .body("carga.estado", equalTo("ENTREGUE")).body("carga.volumes", equalTo(1)).body("eventos.size()", equalTo(3));
+
+        int retorno = given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .body(Map.of("pedidoId", pedido, "produtoId", produto, "quantidade", 1, "motivo", "Devolução QA"))
+                .post("/api/retornos").then().statusCode(200).extract().as(Integer.class);
+        given().auth().oauth2(supervisor).get("/api/produtos/{id}", produto).then().statusCode(200)
+                .body("saldoFisico", equalTo(0));
+        for (int tentativa = 0; tentativa < 2; tentativa++) {
+            given().auth().oauth2(supervisor).contentType(ContentType.JSON).body(Map.of("destino", "REINTEGRADA"))
+                    .post("/api/retornos/{id}/decidir", retorno).then().statusCode(204);
+        }
+        given().auth().oauth2(supervisor).get("/api/produtos/{id}", produto).then().statusCode(200)
+                .body("saldoFisico", equalTo(1));
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .body(Map.of("pedidoId", pedido, "produtoId", produto, "quantidade", 3, "motivo", "Quantidade excessiva"))
+                .post("/api/retornos").then().statusCode(409);
     }
 
     private String criarOperadorLocal(String token, String login, boolean delegar) {

@@ -20,6 +20,11 @@ public class Inventario {
 
     @Column(nullable = false)
     public int saldoAnterior;
+
+    @Column(name = "endereco_id")
+    public Long enderecoId;
+    @Column(name = "ultima_movimentacao_endereco_id")
+    public Long ultimaMovimentacaoEnderecoId;
     @Column(nullable = false)
     public int quantidadeContada;
     @Column(nullable = false, length = 160)

@@ -25,7 +25,13 @@ public record CadastroProdutoRequest(
         @com.fasterxml.jackson.annotation.JsonAlias("valorUnitario")
         @PositiveOrZero @Digits(integer = 12, fraction = 2) BigDecimal precoVenda,
         String ean13,
-        List<@NotNull @Valid EmbalagemRequest> embalagens) {
+        List<@NotNull @Valid EmbalagemRequest> embalagens,
+        Boolean controlaLote) {
+
+    public CadastroProdutoRequest(String codigo, String nome, String descricao, Long unidadeMedidaId,
+            Integer estoqueMinimo, BigDecimal precoVenda, String ean13, List<EmbalagemRequest> embalagens) {
+        this(codigo, nome, descricao, unidadeMedidaId, estoqueMinimo, precoVenda, ean13, embalagens, null);
+    }
 
     public record EmbalagemRequest(
             @NotNull Long unidadeMedidaId, @NotBlank String ean13,

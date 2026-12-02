@@ -8,5 +8,8 @@ public enum OrigemDocumento {
     RECEBIMENTO,
     PEDIDO,
     EXPEDICAO,
-    AJUSTE
+    AJUSTE,
+    DEVOLUCAO,
+    AVARIA,
+    TRANSFERENCIA
 }

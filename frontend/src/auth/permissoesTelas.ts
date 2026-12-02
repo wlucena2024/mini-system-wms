@@ -52,6 +52,21 @@ export function identificarTela(rota: string) {
   if (normalizada === ROTA_DOCUMENTACAO_INTEGRACAO) {
     return { permissao: 'INTEGRACOES', rota: normalizada, nome: 'Documentação da API' } as const
   }
+  if (normalizada === '/cargas') {
+    return { permissao: 'EXPEDICOES', rota: normalizada, nome: 'Cargas e entregas' } as const
+  }
+  if (normalizada === '/fila-operacional') {
+    return { permissao: 'EXPEDICOES', rota: normalizada, nome: 'Fila operacional' } as const
+  }
+  if (normalizada === '/estoque/transferencias') {
+    return { permissao: 'ESTOQUE', rota: normalizada, nome: 'Transferências' } as const
+  }
+  if (normalizada === '/estoque/retornos') {
+    return { permissao: 'ESTOQUE', rota: normalizada, nome: 'Devoluções e avarias' } as const
+  }
+  if (normalizada === '/estoque/enderecos' || normalizada === '/estoque/lotes') {
+    return { permissao: 'ESTOQUE', rota: normalizada, nome: 'Endereçamento' } as const
+  }
   if (normalizada === '/estoque/inventario') {
     return { permissao: 'ESTOQUE', rota: normalizada, nome: 'Inventário' } as const
   }

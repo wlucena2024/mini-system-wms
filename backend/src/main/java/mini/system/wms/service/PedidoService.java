@@ -50,6 +50,8 @@ import mini.system.wms.repository.ProdutoRepository;
  */
 @ApplicationScoped
 public class PedidoService {
+    @jakarta.inject.Inject EnderecamentoService enderecamento;
+    @jakarta.inject.Inject LoteEstoqueService lotes;
 
     private final PedidoRepository repository;
     private final ProdutoRepository produtoRepository;
@@ -147,6 +149,11 @@ public class PedidoService {
             // Snapshot do valor unitário vigente do produto.
             item.valorUnitario = produto.precoVenda;
             entity.itens.add(item);
+        }
+        if (entity.fluxoSaida != mini.system.wms.entity.enums.FluxoSaida.BALCAO
+                && entity.itens.stream().anyMatch(item -> item.produto.controlaLote)) {
+            entity.modoBaixa = ModoBaixa.RESERVA;
+            entity.status = StatusPedido.RESERVADO;
         }
         repository.persist(entity);
 
@@ -315,6 +322,8 @@ public class PedidoService {
                         "Cancelamento do pedido " + entity.numero, transacaoId);
             }
         }
+        if (enderecamento != null) enderecamento.cancelarReserva(entity.id);
+        if (lotes != null) lotes.liberar(entity.id);
         entity.status = StatusPedido.CANCELADO;
         return entity;
     }

@@ -1,5 +1,8 @@
 import { Boxes, ChartColumn, CircleCheck, Clock3, ListChecks, PackageOpen, ScanBarcode, Truck } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useAuth } from '../auth/AuthContext'
+import { temPermissaoTela } from '../auth/permissoesTelas'
 import { Button } from '../components/Button'
 import { DashboardCanaisPedidos } from '../components/DashboardCanaisPedidos'
 import { EmptyState } from '../components/EmptyState'
@@ -96,6 +99,8 @@ function PedidosDoIndicador({ grupo, pagina, mudarPagina, onClose }: {
   onClose: () => void
 }) {
   const consulta = usePedidosDoTracking(grupo, pagina)
+  const { usuario } = useAuth()
+  const podeVerCarga = grupo === 'EXPEDIDOS' && temPermissaoTela(usuario, 'EXPEDICOES')
   const selecionado = grupos.find(({ id }) => id === grupo)
   const progresso = selecionado && 'progresso' in selecionado ? selecionado.progresso : undefined
   return (
@@ -113,7 +118,7 @@ function PedidosDoIndicador({ grupo, pagina, mudarPagina, onClose }: {
           <p className="field__hint">Página {pagina + 1}</p>
           <div className="dashboard-tabela tracking-modal-tabela">
             <table className="table">
-              <thead><tr><th>Pedido / cliente</th><th>Criado em</th><th>Prazo</th><th>Status</th>{progresso && <th>{progresso}</th>}</tr></thead>
+              <thead><tr><th>Pedido / cliente</th><th>Criado em</th><th>Prazo</th><th>Status</th>{progresso && <th>{progresso}</th>}{podeVerCarga && <th>Transporte</th>}</tr></thead>
               <tbody>{consulta.data.pedidos.map((pedido) => (
                 <tr key={pedido.id}>
                   <td><strong>{pedido.numero}</strong>{pedido.cliente && <span className="cell-sub">{pedido.cliente}</span>}</td>
@@ -122,6 +127,7 @@ function PedidosDoIndicador({ grupo, pagina, mudarPagina, onClose }: {
                   <td data-label="Status"><StatusBadge status={grupo === 'CONFERIDOS' ? 'CONFERIDO' : pedido.status} /></td>
                   {progresso && <td className="tracking-modal-progresso" data-label={progresso}><ProgressoIndicador parte={pedido.processadas} total={pedido.previstas}
                     rotulo={`${progresso} no pedido ${pedido.numero}`} /></td>}
+                  {podeVerCarga && <td data-label="Transporte"><Link to={'/cargas?pedido=' + pedido.id}>Ver transporte</Link></td>}
                 </tr>
               ))}</tbody>
             </table>

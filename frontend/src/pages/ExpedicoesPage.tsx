@@ -1,6 +1,7 @@
 import { TablePanel } from '../components/TablePanel'
 import { PageHeader } from '../components/PageHeader'
 import { Truck, FileText, Pencil, Plus, RotateCcw, ScanBarcode } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -74,6 +75,9 @@ export function ExpedicoesPage() {
   const usarCheckout = (expedicao: ExpedicaoResponse) =>
     expedicao.fluxoSaida ? expedicao.fluxoSaida === 'CHECKOUT_VOLUMES' : estadoColetores.data?.checkoutAtivo
   const query = useExpedicoes()
+  const [params, setParams] = useSearchParams()
+  const documento = params.get('documento')
+  const expedicoes = (query.data ?? []).filter((item) => !documento || String(item.id) === documento)
   const pedidosQuery = usePedidosParaExpedicao()
   const criar = useCriarExpedicao()
   const editar = useEditarExpedicao()
@@ -181,6 +185,7 @@ export function ExpedicoesPage() {
 
   return (
     <section className="page">
+      {documento && <Button variant="secondary" size="sm" onClick={() => setParams({})}>Ver todas as expedições</Button>}
       <PageHeader title="Expedições" icon={Truck}>
         <Button
           variant="primary"
@@ -200,7 +205,7 @@ export function ExpedicoesPage() {
         />
       )}
 
-      {query.isSuccess && query.data.length === 0 && (
+      {query.isSuccess && expedicoes.length === 0 && (
         <EmptyState
           title="Nenhuma expedicao"
           message="Crie a primeira expedicao a partir de um pedido."
@@ -216,8 +221,8 @@ export function ExpedicoesPage() {
         />
       )}
 
-      {query.isSuccess && query.data.length > 0 && (
-        <TablePanel title="Expedições registradas" count={query.data.length}>
+      {query.isSuccess && expedicoes.length > 0 && (
+        <TablePanel title="Expedições registradas" count={expedicoes.length}>
           <table className="table">
             <thead>
               <tr>
@@ -232,7 +237,7 @@ export function ExpedicoesPage() {
               </tr>
             </thead>
             <tbody>
-              {query.data.map((expedicao) => (
+              {expedicoes.map((expedicao) => (
                 <tr key={expedicao.id}>
                   <td className="table__num">{expedicao.id}</td>
                   <td>{expedicao.pedidoNumero}</td>

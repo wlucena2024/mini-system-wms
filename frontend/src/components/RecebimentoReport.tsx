@@ -45,7 +45,11 @@ export function RecebimentoReport({ recebimento, onClose }: RecebimentoReportPro
             {recebimento.itens.map((item) => (
               <tr key={item.id}>
                 <td>{item.produtoCodigo}</td>
-                <td>{item.produtoNome}</td>
+                <td>{item.produtoNome}
+                  {item.codigoLote && <span className="cell-sub">
+                    Lote {item.codigoLote} · validade {item.validade?.split('-').reverse().join('/')}
+                  </span>}
+                </td>
                 <td className="table__num">{item.quantidade} {item.unidadeSigla}</td>
                 <td className="table__num">{item.quantidadeRecebida ?? item.quantidade} {item.unidadeSigla}</td>
                 <td className="table__num">{(item.quantidadeRecebida ?? item.quantidade) - item.quantidade}</td>

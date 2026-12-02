@@ -1,0 +1,77 @@
+package mini.system.wms.service;
+
+import java.sql.SQLException;
+import java.time.Duration;
+import javax.sql.DataSource;
+
+import jakarta.enterprise.context.ApplicationScoped;
+
+@ApplicationScoped
+public class VerificacaoBanco {
+    private static final String ESQUEMA = """
+            select not exists (
+                select 1 from (values ('produto'), ('inventario'), ('operacao_idempotente'), ('divergencia_separacao'),
+                    ('volume_checkout'), ('volume_checkout_item'), ('historico_estrategia'),
+                    ('integracao_chave'), ('integracao_destino'), ('integracao_entrega'), ('integracao_log'),
+                    ('alerta_operacional'), ('alerta_operacional_leitura'), ('alerta_operacional_atualizacao'),
+                    ('endereco_estoque'), ('saldo_endereco'), ('reserva_endereco'), ('movimento_endereco'),
+                    ('tarefa_pedido'), ('retorno_estoque'), ('transferencia_estoque'), ('recebimento_transferencia'),
+                    ('carga_transporte'), ('carga_expedicao'), ('carga_evento'),
+                    ('lote_estoque'), ('saldo_lote'), ('reserva_lote'), ('movimento_lote')) as esperada(nome)
+                where not exists (
+                    select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                    where n.nspname = 'public' and c.relname = esperada.nome and c.relrowsecurity
+                        and c.relforcerowsecurity and has_table_privilege(current_user, c.oid, 'SELECT')
+                )
+            ) and not exists (
+                select 1 from (values ('produto','custo_medio_unitario'), ('volume_checkout','caixa_fechada'),
+                    ('integracao_destino','excluido_em'), ('usuario','funcao_separador'), ('usuario','funcao_conferente'),
+                    ('estrategia_pedido','prazo_expedicao_dashboard'), ('pedido','criado_em'),
+                    ('pedido','separado_por_id'), ('pedido','checkout_por_id'), ('expedicao','expedido_em'),
+                    ('expedicao','expedido_por_id'), ('recebimento','confirmado_em'), ('recebimento','confirmado_por_id'),
+                    ('leitura_saida','lido_em'), ('leitura_saida','endereco_id'), ('leitura_recebimento','lido_em'),
+                    ('inventario','endereco_id'), ('inventario','ultima_movimentacao_endereco_id'),
+                    ('vinculo_transferencia','ativo'), ('produto','controla_lote'), ('recebimento_item','codigo_lote'),
+                    ('recebimento_item','validade'), ('leitura_recebimento','codigo_lote'), ('leitura_saida','saldo_lote_id'))
+                    as esperada(tabela,coluna)
+                where not exists (select 1 from information_schema.columns c where c.table_schema = 'public'
+                    and c.table_name = esperada.tabela and c.column_name = esperada.coluna)
+            )
+            """;
+
+    private record Resultado(boolean pronto, long verificadoEm) {}
+    private final DataSource datasource;
+    private volatile Resultado ultimo;
+
+    public VerificacaoBanco(DataSource datasource) {
+        this.datasource = datasource;
+    }
+
+    public boolean prontaParaRequisicao() {
+        var atual = ultimo;
+        if (atual != null && System.nanoTime() - atual.verificadoEm() < validade(atual)) return atual.pronto();
+        synchronized (this) {
+            atual = ultimo;
+            if (atual != null && System.nanoTime() - atual.verificadoEm() < validade(atual)) return atual.pronto();
+            return verificar();
+        }
+    }
+
+    public boolean verificar() {
+        boolean pronta = false;
+        try (var conexao = datasource.getConnection(); var consulta = conexao.createStatement()) {
+            consulta.setQueryTimeout(3);
+            try (var resultado = consulta.executeQuery(ESQUEMA)) {
+                pronta = resultado.next() && resultado.getBoolean(1);
+            }
+        } catch (SQLException erro) {
+            pronta = false;
+        }
+        ultimo = new Resultado(pronta, System.nanoTime());
+        return pronta;
+    }
+
+    private static long validade(Resultado resultado) {
+        return Duration.ofSeconds(resultado.pronto() ? 20 : 2).toNanos();
+    }
+}

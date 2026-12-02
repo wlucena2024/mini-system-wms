@@ -25,6 +25,7 @@ public record ProdutoResponse(
         BigDecimal custoMedioUnitario,
         BigDecimal valorEstoque,
         boolean ativo,
+        boolean controlaLote,
         String ean13,
         List<ProdutoEmbalagemResponse> embalagens) {
 
@@ -49,6 +50,7 @@ public record ProdutoResponse(
                 entity.custoMedioUnitario,
                 valorEstoque,
                 entity.ativo,
+                entity.controlaLote,
                 entity.ean13Base(),
                 entity.embalagens.stream().map(ProdutoEmbalagemResponse::from).toList());
     }

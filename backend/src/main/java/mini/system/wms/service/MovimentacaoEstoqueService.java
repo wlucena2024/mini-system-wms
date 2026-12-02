@@ -43,6 +43,8 @@ public class MovimentacaoEstoqueService {
     private final MovimentacaoEstoqueRepository movimentacaoRepository;
     private final AlertaEstoqueService alertaService;
     @Inject IntegracaoEventos integracoes;
+    @Inject EnderecamentoService enderecamento;
+    @Inject LoteEstoqueService lotes;
 
     public MovimentacaoEstoqueService(ProdutoRepository produtoRepository,
             MovimentacaoEstoqueRepository movimentacaoRepository,
@@ -93,6 +95,10 @@ public class MovimentacaoEstoqueService {
             OrigemDocumento origemTipo, Long origemId, String origemNumero, String observacao,
             UUID transacaoId) {
         Produto produto = lock(produtoId);
+        if (produto.controlaLote) {
+            if (origemTipo != OrigemDocumento.PEDIDO) throw exigirLote();
+            lotes.restaurar(origemId, produto.id, quantidade, null, "SAIDA_PEDIDO", "ESTORNO_PEDIDO");
+        }
         BigDecimal custo = origemTipo == OrigemDocumento.PEDIDO
                 ? custoDaSaida(produto, origemTipo, origemId) : produto.custoMedioUnitario;
         return entrada(produto, quantidade, custo, origemTipo, origemId, origemNumero, observacao, transacaoId);
@@ -101,8 +107,26 @@ public class MovimentacaoEstoqueService {
     @Transactional
     public void registrarRecebimento(Long produtoId, int quantidade, BigDecimal custoUnitario,
             Long recebimentoId, String notaFiscal, String observacao, UUID transacaoId) {
-        entrada(lock(produtoId), quantidade, custoUnitario, OrigemDocumento.RECEBIMENTO, recebimentoId,
+        registrarRecebimento(produtoId, quantidade, custoUnitario, recebimentoId, notaFiscal, observacao, transacaoId, null, null);
+    }
+
+    @Transactional
+    public void registrarRecebimento(Long produtoId, int quantidade, BigDecimal custoUnitario, Long recebimentoId,
+            String notaFiscal, String observacao, UUID transacaoId, String codigoLote, java.time.LocalDate validade) {
+        Produto produto = lock(produtoId);
+        LoteEstoqueService.validarRastreio(produto.controlaLote, codigoLote, validade);
+        if (produto.controlaLote) lotes.receber(produto.id, codigoLote, validade, quantidade, recebimentoId);
+        entrada(produto, quantidade, custoUnitario, OrigemDocumento.RECEBIMENTO, recebimentoId,
                 notaFiscal, observacao, transacaoId);
+    }
+
+    @Transactional
+    public void registrarEntradaCusteada(Long produtoId, int quantidade, BigDecimal custo,
+            OrigemDocumento origem, Long documentoId, String observacao) {
+        Produto produto = lock(produtoId);
+        if (produto.controlaLote) throw exigirLote();
+        entrada(produto, quantidade, custo, origem, documentoId, documentoId.toString(),
+                observacao, UUID.randomUUID());
     }
 
     private MovimentacaoEstoque entrada(Produto produto, int quantidade, BigDecimal custo,
@@ -139,6 +163,10 @@ public class MovimentacaoEstoqueService {
                     "Saldo disponível insuficiente para reserva do produto " + produto.codigo
                             + " (disponível " + dispAntes + ", solicitado " + quantidade + ")");
         }
+        if (origemTipo == OrigemDocumento.PEDIDO) {
+            if (produto.controlaLote) lotes.reservar(origemId, produto.id, quantidade);
+            else if (enderecamento != null) enderecamento.reservar(origemId, produto.id, quantidade);
+        }
         produto.saldoReservado += quantidade;
         MovimentacaoEstoque mov = gravar(produto, TipoMovimentacao.RESERVA, quantidade,
                 origemTipo, origemId, origemNumero, observacao, transacaoId);
@@ -165,12 +193,38 @@ public class MovimentacaoEstoqueService {
     public MovimentacaoEstoque registrarSaida(Long produtoId, int quantidade,
             OrigemDocumento origemTipo, Long origemId, String origemNumero, String observacao,
             UUID transacaoId) {
+        return registrarSaida(produtoId, quantidade, origemTipo, origemId, origemNumero, observacao, transacaoId, null);
+    }
+
+    @Transactional
+    public MovimentacaoEstoque registrarSaida(Long produtoId, int quantidade, OrigemDocumento origemTipo,
+            Long origemId, String origemNumero, String observacao, UUID transacaoId, Long enderecoId) {
+        return saida(produtoId, quantidade, origemTipo, origemId, origemNumero, observacao, transacaoId, enderecoId, false);
+    }
+
+    @Transactional
+    public void baixarLote(LoteEstoqueService.Baixa request) {
+        long produto = lotes.baixar(request);
+        saida(produto, request.quantidade(), OrigemDocumento.AJUSTE, null, null, request.motivo().strip(),
+                UUID.randomUUID(), null, true);
+    }
+
+    private MovimentacaoEstoque saida(Long produtoId, int quantidade, OrigemDocumento origemTipo,
+            Long origemId, String origemNumero, String observacao, UUID transacaoId, Long enderecoId, boolean baixaLote) {
         Produto produto = lock(produtoId);
         int dispAntes = produto.saldoFisico - produto.saldoReservado;
         if (dispAntes < quantidade) {
             throw new SaldoInsuficienteException(
                     "Saldo disponível insuficiente para saída do produto " + produto.codigo
                             + " (disponível " + dispAntes + ", solicitado " + quantidade + ")");
+        }
+        if (produto.controlaLote) {
+            if (origemTipo == OrigemDocumento.PEDIDO) lotes.baixarDireto(origemId, produtoId, quantidade);
+            else if (origemTipo != OrigemDocumento.EXPEDICAO && !baixaLote) throw exigirLote();
+        } else if (enderecamento != null && enderecoId != null) {
+            enderecamento.ajustar(produtoId, enderecoId, -quantidade);
+        } else if (enderecamento != null && origemTipo != OrigemDocumento.EXPEDICAO) {
+            enderecamento.baixarDisponivel(produto, dispAntes, quantidade, "Baixa de estoque");
         }
         produto.saldoFisico -= quantidade;
         MovimentacaoEstoque mov = gravar(produto, TipoMovimentacao.SAIDA, quantidade,
@@ -231,6 +285,12 @@ public class MovimentacaoEstoqueService {
     @Transactional
     public void estornarRecebimento(Long produtoId, int quantidade, Long recebimentoId,
             String notaFiscal, String observacao, UUID transacaoId, BigDecimal custoNota) {
+        estornarRecebimento(produtoId, quantidade, recebimentoId, notaFiscal, observacao, transacaoId, custoNota, null);
+    }
+
+    @Transactional
+    public void estornarRecebimento(Long produtoId, int quantidade, Long recebimentoId,
+            String notaFiscal, String observacao, UUID transacaoId, BigDecimal custoNota, String codigoLote) {
         Produto produto = lock(produtoId);
         int disponivel = produto.saldoFisico - produto.saldoReservado;
         if (disponivel < quantidade) {
@@ -240,6 +300,12 @@ public class MovimentacaoEstoqueService {
         }
         BigDecimal custoEstorno = produto.custoMedioUnitario;
         int saldoAnterior = produto.saldoFisico;
+        if (produto.controlaLote) {
+            if (codigoLote == null) throw exigirLote();
+            lotes.estornarRecebimento(produto.id, codigoLote, quantidade, recebimentoId);
+        } else if (enderecamento != null) {
+            enderecamento.baixarDisponivel(produto, disponivel, quantidade, "Estorno de recebimento");
+        }
         produto.saldoFisico -= quantidade;
         if (custoNota != null && custoEstorno != null && produto.saldoFisico > 0
                 && podeReverterCustoDaNota(produtoId, recebimentoId)) {
@@ -266,6 +332,11 @@ public class MovimentacaoEstoqueService {
             String pedidoNumero, String observacao, UUID transacaoId) {
         Produto produto = lock(produtoId);
         var saida = ultimaSaida(produto.id, OrigemDocumento.EXPEDICAO, expedicaoId);
+        if (produto.controlaLote) {
+            if (saida != null) lotes.restaurar(expedicaoId, produto.id, quantidade, pedidoId, "EXPEDICAO", "ESTORNO_EXPEDICAO");
+            else if (pedidoId != null) lotes.restaurar(pedidoId, produto.id, quantidade, pedidoId, "SAIDA_PEDIDO", "ESTORNO_PEDIDO");
+            else throw exigirLote();
+        }
         BigDecimal custo = saida != null ? saida.custoUnitario
                 : pedidoId == null ? produto.custoMedioUnitario : custoDaSaida(produto, OrigemDocumento.PEDIDO, pedidoId);
         acrescentar(produto, quantidade, custo);
@@ -273,6 +344,10 @@ public class MovimentacaoEstoqueService {
         MovimentacaoEstoque mov = gravar(produto, TipoMovimentacao.ESTORNO_EXPEDICAO, quantidade, OrigemDocumento.EXPEDICAO,
                 expedicaoId, pedidoNumero, observacao, transacaoId);
         mov.custoUnitario = custo;
+    }
+
+    private static ConflictException exigirLote() {
+        return new ConflictException("A operação precisa identificar o lote para movimentar este produto.");
     }
 
     private boolean podeReverterCustoDaNota(Long produtoId, Long recebimentoId) {

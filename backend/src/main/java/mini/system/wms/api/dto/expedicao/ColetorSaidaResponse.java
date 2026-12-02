@@ -13,5 +13,7 @@ public record ColetorSaidaResponse(Documento documento, List<Item> itens, String
     }
 
     public record Item(Long produtoId, String produtoCodigo, String produtoNome, String unidadeSigla,
-            long quantidade, long quantidadeConferida, List<ProdutoEmbalagemResponse> embalagens) {}
+            long quantidade, long quantidadeConferida, List<ProdutoEmbalagemResponse> embalagens,
+            List<mini.system.wms.service.EnderecamentoService.Sugestao> enderecos,
+            List<mini.system.wms.service.LoteEstoqueService.Separacao> lotes) {}
 }

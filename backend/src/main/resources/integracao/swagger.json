@@ -1534,6 +1534,16 @@
             "minimum": 1,
             "description": "Quantidade na unidade base do produto."
           },
+          "codigoLote": {
+            "type": ["string", "null"],
+            "maxLength": 60,
+            "description": "Código do lote, obrigatório quando o produto usa controle de lote."
+          },
+          "validade": {
+            "type": ["string", "null"],
+            "format": "date",
+            "description": "Validade do lote, obrigatória quando o produto usa controle de lote."
+          },
           "custoUnitario": {
             "anyOf": [
               {

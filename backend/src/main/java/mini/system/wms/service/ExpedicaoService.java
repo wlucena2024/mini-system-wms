@@ -38,6 +38,9 @@ import mini.system.wms.security.ArmazemAutenticado;
  */
 @ApplicationScoped
 public class ExpedicaoService {
+    @Inject EnderecamentoService enderecamento;
+    @Inject LoteEstoqueService lotes;
+    @Inject FilaOperacionalService fila;
     @jakarta.inject.Inject
     mini.system.wms.security.ArmazemAutenticado autenticado;
 
@@ -103,6 +106,7 @@ public class ExpedicaoService {
         if (pedido.status != StatusPedido.RESERVADO && pedido.status != StatusPedido.BAIXADO) {
             throw new ConflictException("Pedido não pode ser expedido no status " + pedido.status);
         }
+        if (fila != null) fila.exigirResponsavel(pedido.id, FilaOperacionalService.Etapa.EXPEDICAO);
         coletor.exigirSemDivergencia(pedido);
         if (checkout.obrigatorio(pedido)) {
             checkout.exigirConferencia(pedido);
@@ -115,6 +119,10 @@ public class ExpedicaoService {
 
         lockItens(pedido);
         if (pedido.status == StatusPedido.RESERVADO) {
+            if (enderecamento != null) enderecamento.expedir(pedido.id);
+            var rastreados = pedido.itens.stream().filter(i -> i.produto.controlaLote && i.quantidade > 0)
+                    .collect(java.util.stream.Collectors.toMap(i -> i.produto.id, i -> i.quantidade, Math::addExact));
+            rastreados.forEach((produto, quantidade) -> lotes.expedir(pedido.id, entity.id, produto, quantidade));
             UUID transacaoId = UUID.randomUUID();
             for (PedidoItem item : pedido.itens) {
                 if (item.quantidade == 0) continue;
@@ -197,6 +205,14 @@ public class ExpedicaoService {
     public Expedicao reabrir(Long id, String autorizacao) {
         Expedicao entity = bloquear(id);
         Pedido pedido = bloquearPedido(entity);
+        if (!repository.getEntityManager().createNativeQuery("select carga_id from carga_expedicao where expedicao_id = :id")
+                .setParameter("id", entity.id).setMaxResults(1).getResultList().isEmpty()) {
+            throw new ConflictException("Retire a expedição da carga preparada antes de reabrir.");
+        }
+        if (!repository.getEntityManager().createNativeQuery("select id from retorno_estoque where pedido_id = :id")
+                .setParameter("id", pedido.id).setMaxResults(1).getResultList().isEmpty()) {
+            throw new ConflictException("A expedição tem devolução registrada e não pode ser reaberta.");
+        }
         if (entity.status != StatusExpedicao.EXPEDIDO || pedido.status != StatusPedido.EXPEDIDO) {
             throw new ConflictException("Apenas expedições concluídas podem ser reabertas.");
         }

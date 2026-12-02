@@ -65,6 +65,9 @@ public class Produto {
     @Column(nullable = false)
     public boolean ativo = true;
 
+    @Column(name = "controla_lote", nullable = false)
+    public boolean controlaLote;
+
     @OneToMany(mappedBy = "produto", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id")
     public List<ProdutoEmbalagem> embalagens = new ArrayList<>();

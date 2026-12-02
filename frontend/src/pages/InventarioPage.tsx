@@ -12,6 +12,7 @@ import { useSaldosEstoque } from '../hooks/useConsultasOperacionais'
 
 interface Registro {
   id: number
+  enderecoId: number | null
   produtoCodigo: string
   produtoNome: string
   unidade: string
@@ -36,13 +37,16 @@ export function InventarioPage() {
   const [produtoId, selecionar] = useState('')
   const [quantidade, contar] = useState('')
   const [motivo, justificar] = useState('')
+  const [endereco, setEndereco] = useState('')
+  const enderecos = useQuery({ queryKey: ['enderecos', 'cadastro'],
+    queryFn: () => get<{ id: number; codigo: string }[]>('/enderecos') })
   const produtos = useSaldosEstoque()
   const registros = useQuery({
     queryKey: ['inventarios', consultaDireta ? { contagemId } : { pagina }],
     queryFn: async () => consultaDireta ? [await get<Registro>(BASE + '/' + contagemId)] : get<Registro[]>(BASE, { pagina }),
   })
   const salvar = useMutation({
-    mutationFn: (dados: { produtoId: number; quantidade: number; motivo: string }) =>
+    mutationFn: (dados: { produtoId: number; quantidade: number; motivo: string; enderecoId: number | null }) =>
       post<Registro>(BASE, dados),
     onSuccess: () => {
       contar('')
@@ -61,7 +65,8 @@ export function InventarioPage() {
   function registrar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
     decidir.reset()
-    salvar.mutate({ produtoId: Number(produtoId), quantidade: Number(quantidade), motivo: motivo.trim() })
+    salvar.mutate({ produtoId: Number(produtoId), quantidade: Number(quantidade), motivo: motivo.trim(),
+      enderecoId: endereco ? Number(endereco) : null })
   }
 
   return (
@@ -80,6 +85,13 @@ export function InventarioPage() {
             ))}
           </select>
         </div>
+        <label className="field">
+          <span className="field__label">Posição</span>
+          <select className="field__input" value={endereco} onChange={(e) => setEndereco(e.target.value)}>
+            <option value="">Produto inteiro</option>
+            {enderecos.data?.map((item) => <option key={item.id} value={item.id}>{item.codigo}</option>)}
+          </select>
+        </label>
         <div className="field">
           <label className="field__label" htmlFor="contagem-quantidade">Quantidade física na unidade base</label>
           <input required id="contagem-quantidade" className="field__input" type="number" min={0} max={2147483647}
@@ -106,7 +118,11 @@ export function InventarioPage() {
           <tbody>
             {registros.data?.map((registro) => (
               <tr key={registro.id}>
-                <td>{registro.produtoCodigo} — {registro.produtoNome}</td>
+                <td>{registro.produtoCodigo} — {registro.produtoNome}
+                  {registro.enderecoId && <span className="cell-sub">
+                    {enderecos.data?.find((item) => item.id === registro.enderecoId)?.codigo ?? 'Endereço #' + registro.enderecoId}
+                  </span>}
+                </td>
                 <td>{registro.saldoAnterior} {registro.unidade}</td>
                 <td>{registro.quantidadeContada} {registro.unidade}</td>
                 <td>{registro.quantidadeContada - registro.saldoAnterior}</td>

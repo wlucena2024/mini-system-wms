@@ -15,6 +15,7 @@ import mini.system.wms.exception.AcessoNegadoException;
 import mini.system.wms.integracao.IntegracaoCredenciais;
 import mini.system.wms.integracao.IntegracaoRequisicao;
 import mini.system.wms.service.AuthService;
+import mini.system.wms.service.VerificacaoBanco;
 
 /**
  * Exige token JWT em todos os endpoints /api (exceto os de login) e separa as
@@ -31,6 +32,7 @@ public class AuthFilter {
     private final IntegracaoCredenciais credenciais;
     private final IntegracaoRequisicao integracao;
     private final boolean habilitado;
+    @jakarta.inject.Inject VerificacaoBanco banco;
 
     public AuthFilter(
             AuthService authService,
@@ -56,9 +58,16 @@ public class AuthFilter {
         if (!caminho.startsWith("/")) {
             caminho = "/" + caminho;
         }
-        if (!caminho.startsWith("/api/") || ehLogin(caminho)) {
+        if (!caminho.startsWith("/api/")) return;
+        if (habilitado && !banco.prontaParaRequisicao()) {
+            var status = jakarta.ws.rs.core.Response.Status.SERVICE_UNAVAILABLE;
+            contexto.abortWith(jakarta.ws.rs.core.Response.status(status)
+                    .type(jakarta.ws.rs.core.MediaType.APPLICATION_JSON)
+                    .entity(mini.system.wms.exception.ErrorResponse.of(status,
+                            "Banco indisponível ou com migrações pendentes.", caminho)).build());
             return;
         }
+        if (ehLogin(caminho)) return;
         if (caminho.equals("/api/integracao/v1/swagger.json")
                 && (HttpMethod.GET.equals(contexto.getMethod()) || HttpMethod.HEAD.equals(contexto.getMethod()))) {
             return;

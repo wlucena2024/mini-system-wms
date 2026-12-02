@@ -35,7 +35,7 @@ public record RecebimentoResponse(
             String ean13,
             int quantidadeConferida,
             String unidadeSigla,
-            List<ProdutoEmbalagemResponse> embalagens) {
+            List<ProdutoEmbalagemResponse> embalagens, String codigoLote, LocalDate validade) {
         @com.fasterxml.jackson.annotation.JsonProperty("valorUnitario")
         public BigDecimal valorUnitario() { return custoUnitario; }
     }
@@ -59,7 +59,7 @@ public record RecebimentoResponse(
                             item.produto != null ? item.produto.unidadeMedida.sigla : null,
                             item.produto != null
                                     ? item.produto.embalagens.stream().map(ProdutoEmbalagemResponse::from).toList()
-                                    : List.of());
+                                    : List.of(), item.codigoLote, item.validade);
                 })
                 .toList();
         BigDecimal total = itens.stream()

@@ -21,10 +21,11 @@ final class AcessoTelas {
             case "unidades" -> UNIDADES.permite(usuario);
             case "produtos" -> PRODUTOS.permite(usuario);
             case "estoque" -> leitura && ESTOQUE.permite(usuario);
+            case "enderecos", "retornos", "transferencias", "lotes" -> ESTOQUE.permite(usuario);
             case "inventarios" -> ESTOQUE.permite(usuario);
             case "movimentacoes" -> MOVIMENTACOES.permite(usuario);
             case "recebimentos" -> RECEBIMENTOS.permite(usuario);
-            case "expedicoes" -> EXPEDICOES.permite(usuario);
+            case "expedicoes", "fila-operacional", "cargas" -> EXPEDICOES.permite(usuario);
             case "estrategias" -> ESTRATEGIAS.permite(usuario) && (leitura || ESTRATEGIAS_EDITAR.permite(usuario));
             case "integracoes" -> (rota.equals("/api/integracoes/logs") || rota.startsWith("/api/integracoes/logs/"))
                     ? leitura && INTEGRACOES.permite(usuario) : usuario.perfil == PerfilUsuario.SUPERVISOR;

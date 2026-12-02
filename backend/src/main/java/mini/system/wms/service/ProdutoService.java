@@ -84,6 +84,7 @@ public class ProdutoService {
         entity.saldoFisico = 0;
         entity.saldoReservado = 0;
         entity.ativo = true;
+        entity.controlaLote = Boolean.TRUE.equals(request.controlaLote());
         salvarEmbalagens(entity, request, null, null);
         repository.persist(entity);
         return entity;
@@ -117,6 +118,15 @@ public class ProdutoService {
         entity.unidadeMedida = unidade;
         entity.estoqueMinimo = resolverEstoqueMinimo(request.estoqueMinimo());
         entity.precoVenda = resolverValor(request.precoVenda(), entity.precoVenda);
+        if (request.controlaLote() != null && request.controlaLote() != entity.controlaLote) {
+            if (entity.saldoFisico != 0 || entity.saldoReservado != 0
+                    || (!request.controlaLote() && !repository.getEntityManager().createNativeQuery(
+                        "select id from lote_estoque where produto_id = :produto")
+                        .setParameter("produto", id).setMaxResults(1).getResultList().isEmpty())) {
+                throw new ConflictException("Altere o controle de lote com o saldo zerado e antes de registrar lotes.");
+            }
+            entity.controlaLote = request.controlaLote();
+        }
         salvarEmbalagens(entity, request, baseAnterior, eanAnterior);
         // Saldos nunca são alterados via CRUD (AC-3).
         return entity;

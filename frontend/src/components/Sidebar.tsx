@@ -71,11 +71,17 @@ const GRUPOS: { id: string; label: string; icon: LucideIcon; secoes: { titulo?: 
   ] }] },
   { id: 'saida', label: 'Saída', icon: Truck, secoes: [{ items: [
     { to: ROTAS_COLETORES_SAIDA.separacao, label: 'Coletor de separação', icon: ScanBarcode },
+    { to: '/fila-operacional', label: 'Fila operacional', icon: ClipboardList },
     { to: '/expedicoes', label: 'Expedição', icon: Truck },
+    { to: '/cargas', label: 'Cargas e entregas', icon: Truck },
     { to: ROTAS_COLETORES_SAIDA.expedicao, label: 'Coletor de expedição', icon: ScanBarcode },
   ] }] },
   { id: 'estoque', label: 'Estoque', icon: Boxes, secoes: [{ items: [
     { to: '/estoque', label: 'Saldo de estoque', icon: Boxes },
+    { to: '/estoque/enderecos', label: 'Endereçamento', icon: Boxes },
+    { to: '/estoque/lotes', label: 'Lotes e validade', icon: Boxes },
+    { to: '/estoque/retornos', label: 'Devoluções e avarias', icon: ArrowLeftRight },
+    { to: '/estoque/transferencias', label: 'Transferências', icon: ArrowLeftRight },
     { to: '/estoque/inventario', label: 'Inventário', icon: Boxes },
     { to: '/movimentacoes', label: 'Movimentações', icon: ArrowLeftRight },
   ] }] },

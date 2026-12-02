@@ -47,7 +47,7 @@ public class ColetorSaidaResource {
     }
 
     public record Status(boolean ativo, boolean checkoutAtivo, boolean checkoutDisponivel) {}
-    public record Leitura(@NotNull @Pattern(regexp = "[0-9]{1,32}|V[0-9]{1,19}") String codigo) {}
+    public record Leitura(@NotNull @Pattern(regexp = "[0-9]{1,32}|V[0-9]{1,19}") String codigo, Long enderecoId, Long saldoLoteId) {}
 
     @GET
     @Path("/status")
@@ -74,7 +74,7 @@ public class ColetorSaidaResource {
             @NotNull @Valid Leitura leitura, @jakarta.ws.rs.HeaderParam("Idempotency-Key") java.util.UUID chave) {
         var etapaValidada = etapaAtiva(etapa);
         return idempotencia.executar(chave, List.of("saida", etapaValidada, id, leitura), () ->
-                coletor.ler(etapaValidada, id, leitura.codigo(), autenticado.exigirUsuario().login));
+                coletor.ler(etapaValidada, id, leitura.codigo(), autenticado.exigirUsuario().login, leitura.enderecoId(), leitura.saldoLoteId()));
     }
 
     @POST
