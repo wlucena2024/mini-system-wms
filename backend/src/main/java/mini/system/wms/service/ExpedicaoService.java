@@ -12,6 +12,7 @@ import mini.system.wms.api.dto.expedicao.CadastroExpedicaoRequest;
 import mini.system.wms.api.dto.expedicao.ExpedicaoResponse;
 import mini.system.wms.api.dto.expedicao.FaturamentoRequest;
 import mini.system.wms.entity.Expedicao;
+import mini.system.wms.util.HorarioOperacional;
 import mini.system.wms.entity.Pedido;
 import mini.system.wms.entity.PedidoItem;
 import mini.system.wms.api.dto.expedicao.EdicaoExpedicaoRequest;
@@ -37,6 +38,9 @@ import mini.system.wms.security.ArmazemAutenticado;
  */
 @ApplicationScoped
 public class ExpedicaoService {
+    @jakarta.inject.Inject
+    mini.system.wms.security.ArmazemAutenticado autenticado;
+
 
     private final ExpedicaoRepository repository;
     private final PedidoRepository pedidoRepository;
@@ -123,6 +127,8 @@ public class ExpedicaoService {
             }
         }
         entity.status = StatusExpedicao.EXPEDIDO;
+        entity.expedidoEm = HorarioOperacional.agora();
+        entity.expedidoPorId = autenticado.usuarioIdOuNulo();
         pedido.status = StatusPedido.EXPEDIDO;
         integracoes.emitir(Evento.EXPEDICAO_CONFIRMADA, ExpedicaoResponse.from(entity));
         return entity;
@@ -204,6 +210,8 @@ public class ExpedicaoService {
         }
         pedido.status = StatusPedido.RESERVADO;
         entity.status = StatusExpedicao.PENDENTE;
+        entity.expedidoEm = null;
+        entity.expedidoPorId = null;
         coletor.limparExpedicao(pedido.id);
         checkout.limparLeituras(pedido);
         return entity;

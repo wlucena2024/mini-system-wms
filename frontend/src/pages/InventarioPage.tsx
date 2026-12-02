@@ -1,5 +1,6 @@
 import { ClipboardList } from 'lucide-react'
 import { useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import type { FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { get, post } from '../api/client'
@@ -29,13 +30,16 @@ export function InventarioPage() {
   const { usuario } = useAuth()
   const cache = useQueryClient()
   const [pagina, setPagina] = useState(0)
+  const [params] = useSearchParams()
+  const contagemId = Number(params.get('contagem'))
+  const consultaDireta = Number.isSafeInteger(contagemId) && contagemId > 0
   const [produtoId, selecionar] = useState('')
   const [quantidade, contar] = useState('')
   const [motivo, justificar] = useState('')
   const produtos = useSaldosEstoque()
   const registros = useQuery({
-    queryKey: ['inventarios', pagina],
-    queryFn: () => get<Registro[]>(BASE, { pagina }),
+    queryKey: ['inventarios', consultaDireta ? { contagemId } : { pagina }],
+    queryFn: async () => consultaDireta ? [await get<Registro>(BASE + '/' + contagemId)] : get<Registro[]>(BASE, { pagina }),
   })
   const salvar = useMutation({
     mutationFn: (dados: { produtoId: number; quantidade: number; motivo: string }) =>
@@ -45,6 +49,7 @@ export function InventarioPage() {
       justificar('')
       setPagina(0)
       void cache.invalidateQueries({ queryKey: ['inventarios'] })
+      void cache.invalidateQueries({ queryKey: ['alertas'] })
     },
   })
   const decidir = useMutation({
@@ -61,7 +66,9 @@ export function InventarioPage() {
 
   return (
     <section className="page">
-      <PageHeader title="Inventário" icon={ClipboardList} />
+      <PageHeader title="Inventário" icon={ClipboardList}>
+        {consultaDireta && <Link to="/estoque/inventario" className="btn btn--secondary">Ver todas as contagens</Link>}
+      </PageHeader>
       <form className="filters" onSubmit={registrar}>
         <div className="field">
           <label className="field__label" htmlFor="contagem-produto">Produto</label>
@@ -122,12 +129,12 @@ export function InventarioPage() {
         {registros.isLoading && <p role="status">Carregando contagens…</p>}
         {registros.data?.length === 0 && <p>Nenhuma contagem nesta página.</p>}
       </TablePanel>
-      <div className="filters__actions">
+      {!consultaDireta && <div className="filters__actions">
         <Button type="button" variant="secondary" disabled={pagina === 0}
           onClick={() => setPagina(pagina - 1)}>Anterior</Button>
         <Button type="button" variant="secondary" disabled={registros.data?.length !== 50}
           onClick={() => setPagina(pagina + 1)}>Próxima</Button>
-      </div>
+      </div>}
     </section>
   )
 }

@@ -53,6 +53,8 @@ export interface UsuarioUnidade {
   gerenciaUsuarios: boolean
   motivoSuspensao: string | null
   permissoesTelas: PermissaoTela[]
+  funcaoSeparador: boolean
+  funcaoConferente: boolean
 }
 
 export interface EventoAdmin {

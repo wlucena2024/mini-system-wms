@@ -18,6 +18,8 @@ export interface CadastroOperador {
   login: string
   gerenciaUsuarios?: boolean
   permissoesTelas?: PermissaoTela[]
+  funcaoSeparador?: boolean
+  funcaoConferente?: boolean
 }
 
 export function criarOperador(unidadeId: number | undefined, cadastro: CadastroOperador) {

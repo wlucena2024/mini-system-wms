@@ -229,6 +229,7 @@ function PedidoArea() {
   const [numeroInicialFisico, setNumeroInicialFisico] = useState('')
   const [numeroInicialVirtual, setNumeroInicialVirtual] = useState('')
   const [incremento, setIncremento] = useState('')
+  const [prazoExpedicao, setPrazoExpedicao] = useState('')
 
   useEffect(() => {
     if (query.data) {
@@ -238,6 +239,7 @@ function PedidoArea() {
       setNumeroInicialFisico(String(query.data.numeroInicialFisico))
       setNumeroInicialVirtual(String(query.data.numeroInicialVirtual))
       setIncremento(String(query.data.incremento))
+      setPrazoExpedicao(String(query.data.prazoExpedicaoDashboard ?? 2))
     }
   }, [query.data])
 
@@ -270,6 +272,7 @@ function PedidoArea() {
       numeroInicialFisico: inicialFisico,
       numeroInicialVirtual: inicialVirtual,
       incremento: incr,
+      prazoExpedicaoDashboard: Number(prazoExpedicao),
       numeracaoAutomaticaAtiva: true,
     }
     await salvar(body)
@@ -283,6 +286,16 @@ function PedidoArea() {
           saving={mutation.isPending}
           onSubmit={handleSubmit}
       >
+        <div className="field">
+          <label className="field__label" htmlFor="pedido-prazo-dashboard">Prazo de expedição em dias corridos</label>
+          <input id="pedido-prazo-dashboard" className="field__input" type="number" min={1} max={365} required
+            value={prazoExpedicao} onChange={(e) => setPrazoExpedicao(e.target.value)}
+            aria-invalid={Boolean(fieldErrors.prazoExpedicaoDashboard)} aria-describedby="pedido-prazo-dashboard-ajuda" />
+          <p className="field__hint" id="pedido-prazo-dashboard-ajuda">
+            O dashboard sinaliza os pedidos em aberto a partir do dia seguinte ao vencimento.
+          </p>
+          <FieldError message={fieldErrors.prazoExpedicaoDashboard} />
+        </div>
         {armazem ? (
           <RegraFixa title="Reserva obrigatória" description="O estoque fica reservado até a expedição." />
         ) : <div className="field">
@@ -520,7 +533,7 @@ const CAMPOS_HISTORICO: Record<string, string> = {
   coletoresAtivos: 'Coletores de saída', checkoutAtivo: 'Checkout', autoConfirmar: 'Confirmação automática',
   prefixoFisico: 'Prefixo físico', prefixoVirtual: 'Prefixo virtual', incremento: 'Incremento',
   numeroInicialFisico: 'Número inicial físico', numeroInicialVirtual: 'Número inicial virtual',
-  numeracaoAutomaticaAtiva: 'Numeração automática', diasSemanaDashboard: 'Dias da janela do dashboard',
+  numeracaoAutomaticaAtiva: 'Numeração automática', diasSemanaDashboard: 'Dias da janela do dashboard', prazoExpedicaoDashboard: 'Prazo de expedição',
   observacoes: 'Observações',
 }
 

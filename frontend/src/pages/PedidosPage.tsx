@@ -1,4 +1,6 @@
 import { useAuth } from '../auth/AuthContext'
+import { useQuery } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
 import { TablePanel } from '../components/TablePanel'
 import { PageHeader } from '../components/PageHeader'
 import { ChartColumn, ChevronDown, ClipboardList, Eye, Plus, Trash2, Upload } from 'lucide-react'
@@ -32,6 +34,7 @@ import {
 import { useProdutosParaPedido } from '../hooks/useConsultasOperacionais'
 import { formatarMoeda } from '../utils/moeda'
 import { useToast } from '../hooks/useToast'
+import { obterPedido } from '../api/pedidos'
 import type { ListarPedidosFiltro } from '../api/pedidos'
 
 const MODO_BAIXA_LABEL: Record<ModoBaixa, string> = {
@@ -132,6 +135,23 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
   const [filtro, setFiltro] = useState<FiltroState>(EMPTY_FILTRO)
   const [busca, setBusca] = useState('')
   const [pedidoConsultado, setPedidoConsultado] = useState<PedidoResponse | null>(null)
+  const [params, setParams] = useSearchParams()
+  const pedidoId = Number(params.get('pedido'))
+  const pedidoDireto = useQuery({
+    queryKey: ['pedidos', 'detalhe', pedidoId],
+    queryFn: () => obterPedido(pedidoId),
+    enabled: !somenteReservas && Number.isSafeInteger(pedidoId) && pedidoId > 0,
+  })
+  const pedidoAberto = pedidoConsultado ?? (!somenteReservas ? pedidoDireto.data : undefined)
+
+  function fecharConsulta() {
+    setPedidoConsultado(null)
+    if (params.has('pedido')) {
+      const atualizados = new URLSearchParams(params)
+      atualizados.delete('pedido')
+      setParams(atualizados, { replace: true })
+    }
+  }
   const listarFiltro: ListarPedidosFiltro = {
     tipo: filtro.tipo === '' ? undefined : filtro.tipo,
     inicio: filtro.inicio.trim() ? filtro.inicio.trim() : undefined,
@@ -570,7 +590,9 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
             </TablePanel>
         )}
 
-        {pedidoConsultado && <ConsultaPedidoDialog pedido={pedidoConsultado} onClose={() => setPedidoConsultado(null)} />}
+        {pedidoDireto.isLoading && <Spinner label="Carregando pedido..." />}
+        {pedidoDireto.isError && <ErrorState message="Não foi possível abrir o pedido." onRetry={() => pedidoDireto.refetch()} />}
+        {pedidoAberto && <ConsultaPedidoDialog pedido={pedidoAberto} onClose={fecharConsulta} />}
 
         {/* ---------- Modal de criacao ---------- */}
         <Modal

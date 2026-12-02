@@ -53,6 +53,7 @@ export function useCancelarPedido(somenteReserva = false) {
   return useMutation({
     mutationFn: (id: number) => cancelarPedido(id, somenteReserva),
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['alertas'] })
       queryClient.invalidateQueries({ queryKey: PEDIDOS_KEY })
       queryClient.invalidateQueries({ queryKey: ['produtos'] })
       queryClient.invalidateQueries({ queryKey: ['coletor-saida'] })

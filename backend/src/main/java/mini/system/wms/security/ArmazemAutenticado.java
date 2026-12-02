@@ -29,4 +29,8 @@ public class ArmazemAutenticado {
     public boolean ehArmazem() {
         return usuario != null && usuario.armazem != null && usuario.armazem.tipo == TipoArmazem.ARMAZEM;
     }
+
+    public Long usuarioIdOuNulo() {
+        return usuario == null ? null : usuario.id;
+    }
 }

@@ -1,9 +1,11 @@
 import {
+  Activity,
   ArrowLeftRight,
   BellRing,
   BookOpen,
   Boxes,
   ChevronDown,
+  ClipboardCheck,
   ClipboardList,
   LayoutDashboard,
   LogOut,
@@ -19,6 +21,7 @@ import {
   SlidersHorizontal,
   Truck,
   Users,
+  Wallet,
   Warehouse,
   X,
 } from 'lucide-react'
@@ -29,9 +32,9 @@ import { podeGerenciarUsuarios } from '../api/authTypes'
 import { useAuth } from '../auth/AuthContext'
 import {
   podeAcessarRota, ROTA_COLETOR_RECEBIMENTO, ROTA_DOCUMENTACAO_INTEGRACAO, ROTA_INTEGRACOES,
-  ROTAS_COLETORES_SAIDA, temPermissaoTela,
+  ROTAS_COLETORES_SAIDA, TELAS_DASHBOARD, temPermissaoTela,
 } from '../auth/permissoesTelas'
-import { useAlertas } from '../hooks/useAlertas'
+import { useResumoAlertas } from '../hooks/useAlertas'
 import { useStatusColetor } from '../hooks/useRecebimentos'
 import { useStatusColetoresSaida } from '../hooks/useExpedicoes'
 
@@ -45,11 +48,15 @@ interface NavItem {
 }
 
 const ACESSO_RAPIDO: NavItem[] = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/alertas', label: 'Central de Alertas', icon: BellRing, alertBadge: true },
 ]
 
 const GRUPOS: { id: string; label: string; icon: LucideIcon; secoes: { titulo?: string; items: NavItem[] }[] }[] = [
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, secoes: [{ items:
+    TELAS_DASHBOARD.map(({ rota, nome }, index) => ({
+      to: rota, label: nome, icon: [ClipboardList, Wallet, ClipboardCheck, Activity][index], end: true,
+    })),
+  }] },
   { id: 'cadastro', label: 'Cadastro de produto', icon: Package, secoes: [{ items: [
     { to: '/unidades', label: 'Unidades de medida', icon: Ruler },
     { to: '/produtos', label: 'Produtos', icon: Package },
@@ -143,8 +150,8 @@ export function Sidebar({ open = false, collapsed = false, onToggleCollapse, onN
     if (item.bottom > viewport.bottom - 4) nav.scrollTop += item.bottom - viewport.bottom + 4
     else if (item.top < viewport.top + 4) nav.scrollTop -= viewport.top - item.top + 4
   }, [ativo, compacto, grupoAberto, open, pathname])
-  const alertasQuery = useAlertas(temPermissaoTela(usuario, 'ALERTAS'))
-  const naoLidos = alertasQuery.data?.length ?? 0
+  const alertasQuery = useResumoAlertas(temPermissaoTela(usuario, 'ALERTAS'))
+  const naoLidos = alertasQuery.data?.naoLidos ?? 0
   const papel = usuario && (usuario.perfil === 'OPERADOR' && gestor ? 'Supervisor delegado' : ROTULO_PERFIL[usuario.perfil])
 
   function link({ to, label, icon: Icon, end, alertBadge }: NavItem) {

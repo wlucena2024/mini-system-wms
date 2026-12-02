@@ -20,6 +20,7 @@ import mini.system.wms.api.dto.pedido.PedidoResponse;
 import mini.system.wms.api.dto.pedido.RelatorioPedidoResponse;
 import mini.system.wms.entity.EstrategiaPedido;
 import mini.system.wms.entity.Pedido;
+import mini.system.wms.util.HorarioOperacional;
 import mini.system.wms.entity.PedidoItem;
 import mini.system.wms.entity.Produto;
 import mini.system.wms.entity.enums.ModoBaixa;
@@ -118,13 +119,14 @@ public class PedidoService {
         TipoPedido tipo = request.tipo();
 
         Pedido entity = new Pedido();
+        entity.criadoEm = HorarioOperacional.agora();
         entity.tipo = tipo;
         entity.numero = numeroGenerator.gerar(estrategia, tipo);
         entity.cliente = request.cliente();
         // plataforma/numeroExterno só fazem sentido para pedido virtual.
         entity.plataforma = tipo == TipoPedido.VIRTUAL ? request.plataforma() : null;
         entity.numeroExterno = tipo == TipoPedido.VIRTUAL ? request.numeroExterno() : null;
-        entity.data = LocalDate.now();
+        entity.data = entity.criadoEm.toLocalDate();
         entity.canalOperacional = request.canalOperacional();
         entity.modoBaixa = estrategiaService.modoBaixa(estrategia.modoBaixa, request.canalOperacional());
         entity.fluxoSaida = estrategiaService.fluxoSaida(request.canalOperacional());

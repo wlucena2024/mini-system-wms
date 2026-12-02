@@ -1,6 +1,5 @@
 package mini.system.wms.service;
 
-import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,9 +19,13 @@ import mini.system.wms.exception.BusinessException;
 import mini.system.wms.exception.ConflictException;
 import mini.system.wms.exception.EntityNotFoundException;
 import mini.system.wms.repository.ExpedicaoRepository;
+import mini.system.wms.util.HorarioOperacional;
 
 @ApplicationScoped
 public class CheckoutService {
+    @jakarta.inject.Inject
+    mini.system.wms.security.ArmazemAutenticado autenticado;
+
     private static final List<StatusPedido> ABERTOS = List.of(StatusPedido.RESERVADO, StatusPedido.BAIXADO);
 
     private final EntityManager em;
@@ -75,7 +78,7 @@ public class CheckoutService {
         var volume = new VolumeCheckout();
         volume.pedido = pedido;
         volume.caixaFechada = caixaFechada;
-        volume.criadoEm = LocalDateTime.now();
+        volume.criadoEm = HorarioOperacional.agora();
         em.persist(volume);
         return volume;
     }
@@ -178,7 +181,8 @@ public class CheckoutService {
                         quantidades.getOrDefault(e.getKey(), 0L) != e.getValue().quantidade())) {
             throw new ConflictException("Distribua todas as unidades do pedido e retire os volumes vazios.");
         }
-        pedido.checkoutEm = LocalDateTime.now();
+        pedido.checkoutEm = HorarioOperacional.agora();
+        pedido.checkoutPorId = autenticado.usuarioIdOuNulo();
         garantirExpedicao(pedido);
         return resposta(pedido);
     }
@@ -196,6 +200,7 @@ public class CheckoutService {
     public CheckoutResponse reabrir(Long pedidoId) {
         Pedido pedido = pedido(pedidoId, true);
         pedido.checkoutEm = null;
+        pedido.checkoutPorId = null;
         limparLeituras(pedido);
         return resposta(pedido);
     }
@@ -205,7 +210,7 @@ public class CheckoutService {
         var volume = volumes(pedido).stream().filter(v -> v.codigo().equals(codigo)).findFirst()
                 .orElseThrow(() -> new BusinessException("Este código não identifica um volume deste pedido."));
         if (volume.lidoEm == null) {
-            volume.lidoEm = LocalDateTime.now();
+            volume.lidoEm = HorarioOperacional.agora();
             volume.lidoPor = operador;
         }
     }

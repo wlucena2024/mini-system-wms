@@ -1,7 +1,7 @@
 import { TablePanel } from '../components/TablePanel'
 import { PageHeader } from '../components/PageHeader'
 import { Boxes, ScrollText } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { temPermissaoTela } from '../auth/permissoesTelas'
 import { EmptyState } from '../components/EmptyState'
@@ -21,12 +21,17 @@ export function EstoquePage() {
     const { usuario } = useAuth()
     const podeVerMovimentacoes = temPermissaoTela(usuario, 'MOVIMENTACOES')
     const query = useSaldosEstoque()
+    const [params] = useSearchParams()
+    const produtoId = params.get('produto')
+    const saldos = (query.data ?? []).filter((produto) => !produtoId || String(produto.id) === produtoId)
     const semCusto = (query.data ?? []).filter((produto) => produto.valorEstoque == null).length
     const valorTotal = (query.data ?? []).reduce((soma, p) => soma + (p.valorEstoque ?? 0), 0)
 
     return (
         <section className="page">
-            <PageHeader title="Estoque" icon={Boxes} />
+            <PageHeader title="Estoque" icon={Boxes}>
+                {produtoId && <Link to="/estoque" className="btn btn--secondary">Ver todos os produtos</Link>}
+            </PageHeader>
 
             {query.isLoading && <Spinner label="Carregando saldos..." />}
 
@@ -37,10 +42,10 @@ export function EstoquePage() {
                 />
             )}
 
-            {query.isSuccess && query.data.length === 0 && (
+            {query.isSuccess && saldos.length === 0 && (
                 <EmptyState
-                    title="Nenhum produto"
-                    message="Cadastre um produto para acompanhar seus saldos de estoque."
+                    title={produtoId ? 'Produto indisponível' : 'Nenhum produto'}
+                    message={produtoId ? 'O saldo deste produto não está disponível.' : 'Cadastre um produto para acompanhar seus saldos de estoque.'}
                 />
             )}
 
@@ -54,8 +59,8 @@ export function EstoquePage() {
                 </div>
             )}
 
-            {query.isSuccess && query.data.length > 0 && (
-                <TablePanel title="Saldos por produto" count={query.data.length}>
+            {query.isSuccess && saldos.length > 0 && (
+                <TablePanel title="Saldos por produto" count={saldos.length}>
                     <table className="table">
                         <thead>
                         <tr>
@@ -72,7 +77,7 @@ export function EstoquePage() {
                         </tr>
                         </thead>
                         <tbody>
-                        {query.data.map((produto) => {
+                        {saldos.map((produto) => {
                             const baixo = isEstoqueBaixo(produto)
                             return (
                                 <tr key={produto.id} className={baixo ? 'row--alert' : undefined}>

@@ -171,6 +171,9 @@ public class EstrategiaService {
         if(dto.diasSemanaDashboard() != null){
             entity.diasSemanaDashboard = dto.diasSemanaDashboard();
         }
+        if (dto.prazoExpedicaoDashboard() != null) {
+            entity.prazoExpedicaoDashboard = dto.prazoExpedicaoDashboard();
+        }
         return EstrategiaPedidoDto.from(entity);
     }
 

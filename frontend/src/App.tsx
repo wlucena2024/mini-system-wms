@@ -15,6 +15,9 @@ import { AdminUsuariosPage, UsuariosOperacionaisPage } from './pages/AdminUsuari
 import { AlterarSenhaPage } from './pages/AlterarSenhaPage'
 import { CentralAlertasPage } from './pages/CentralAlertasPage'
 import { DashboardPage } from './pages/DashboardPage'
+import { DashboardEstoquePage } from './pages/DashboardEstoquePage'
+import { DashboardFinanceiroPage } from './pages/DashboardFinanceiroPage'
+import { DashboardOperacionalPage } from './pages/DashboardOperacionalPage'
 import { EstoquePage } from './pages/EstoquePage'
 import { InventarioPage } from './pages/InventarioPage'
 import { EstrategiasPage } from './pages/EstrategiasPage'
@@ -74,7 +77,14 @@ export function App() {
       <Route element={<RequireAuth area="armazem" />}>
         <Route path="alterar-senha" element={<AlterarSenhaPage />} />
         <Route element={<Layout />}>
-          <Route index element={<DashboardPage />} />
+          <Route index element={<Navigate to="/dashboard/pedidos" replace />} />
+          <Route path="dashboard">
+            <Route index element={<Navigate to="pedidos" replace />} />
+            <Route path="pedidos" element={<DashboardPage />} />
+            <Route path="financeiro" element={<DashboardFinanceiroPage />} />
+            <Route path="estoque" element={<DashboardEstoquePage />} />
+            <Route path="operacional" element={<DashboardOperacionalPage />} />
+          </Route>
           <Route path="alertas" element={<CentralAlertasPage />} />
           <Route path="unidades" element={<UnidadesPage />} />
           <Route path="produtos" element={<ProdutosPage />} />

@@ -238,6 +238,8 @@ public class ArmazemService {
     }
 
     private void aplicarCadastroOperador(Gestao gestao, Usuario operador, OperadorRequest request) {
+        if (request.funcaoSeparador() != null) operador.funcaoSeparador = request.funcaoSeparador();
+        if (request.funcaoConferente() != null) operador.funcaoConferente = request.funcaoConferente();
         String login = AuthService.normalizarLogin(request.login());
         validarLogin(login);
         usuarioRepository.findByLogin(login).filter(outro -> !outro.id.equals(operador.id)).ifPresent(outro -> {

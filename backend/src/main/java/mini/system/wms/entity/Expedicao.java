@@ -55,4 +55,10 @@ public class Expedicao {
 
     @Column(name = "faturado_em")
     public java.time.Instant faturadoEm;
+
+    @Column(name = "expedido_em")
+    public java.time.LocalDateTime expedidoEm;
+
+    @Column(name = "expedido_por_id")
+    public Long expedidoPorId;
 }

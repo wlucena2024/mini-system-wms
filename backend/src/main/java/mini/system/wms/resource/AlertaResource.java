@@ -3,11 +3,13 @@ package mini.system.wms.resource;
 import java.util.List;
 
 import jakarta.transaction.Transactional;
+import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 
 import org.eclipse.microprofile.openapi.annotations.Operation;
@@ -17,6 +19,7 @@ import mini.system.wms.security.OperacaoArmazem;
 import mini.system.wms.api.dto.alerta.AlertaResponse;
 import mini.system.wms.api.dto.alerta.ProdutoBaixoEstoqueResponse;
 import mini.system.wms.service.AlertaEstoqueService;
+import mini.system.wms.service.CentralAlertasService;
 
 /**
  * Endpoints de alertas de estoque baixo e consulta de produtos em estoque baixo.
@@ -30,8 +33,32 @@ public class AlertaResource {
 
     private final AlertaEstoqueService service;
 
-    public AlertaResource(AlertaEstoqueService service) {
+    private final CentralAlertasService central;
+
+    public AlertaResource(AlertaEstoqueService service, CentralAlertasService central) {
         this.service = service;
+        this.central = central;
+    }
+
+    @GET
+    @Path("/central/resumo")
+    public CentralAlertasService.Resumo resumo() {
+        return central.resumo();
+    }
+
+    @GET
+    @Path("/central")
+    public CentralAlertasService.Pagina central(
+            @QueryParam("estado") @DefaultValue("ABERTOS") CentralAlertasService.Estado estado,
+            @QueryParam("tipo") CentralAlertasService.Tipo tipo,
+            @QueryParam("pagina") @DefaultValue("0") int pagina) {
+        return central.listar(estado, tipo, pagina);
+    }
+
+    @POST
+    @Path("/central/{id}/marcar-lido")
+    public void marcarLidoCentral(@PathParam("id") long id) {
+        central.marcarLido(id);
     }
 
     @GET

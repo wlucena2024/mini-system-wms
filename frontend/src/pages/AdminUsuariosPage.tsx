@@ -48,6 +48,8 @@ function UsuariosDaUnidade({ id }: { id?: number }) {
   const [nome, setNome] = useState('')
   const [login, setLogin] = useState('')
   const [gestao, setGestao] = useState(false)
+  const [separador, setSeparador] = useState(false)
+  const [conferente, setConferente] = useState(false)
   const [telas, setTelas] = useState<PermissaoTela[]>([])
   const [motivo, setMotivo] = useState('')
 
@@ -57,6 +59,8 @@ function UsuariosDaUnidade({ id }: { id?: number }) {
     setNome(editando?.nome ?? '')
     setLogin(editando?.login ?? '')
     setGestao(editando?.gerenciaUsuarios ?? false)
+    setSeparador(editando?.funcaoSeparador ?? false)
+    setConferente(editando?.funcaoConferente ?? false)
     setTelas(editando?.permissoesTelas ?? [])
     setMotivo(novaAcao.tipo === 'situacao' ? novaAcao.usuario.motivoSuspensao ?? '' : '')
     setResultado(null)
@@ -89,7 +93,7 @@ function UsuariosDaUnidade({ id }: { id?: number }) {
     setEnviando(true)
     try {
       const cadastro = { nome: nome.trim(), login: login.trim(), gerenciaUsuarios: podeDelegar ? gestao : undefined,
-        permissoesTelas: podeDelegar ? telas : undefined }
+        permissoesTelas: podeDelegar ? telas : undefined, funcaoSeparador: separador, funcaoConferente: conferente }
       switch (acao.tipo) {
         case 'criar':
           setResultado(await criarOperador(id, cadastro))
@@ -153,6 +157,9 @@ function UsuariosDaUnidade({ id }: { id?: number }) {
                   {usuario.perfil === 'SUPERVISOR' ? 'Supervisor titular' : usuario.gerenciaUsuarios ? 'Supervisor delegado' : 'Operador'}
                   <span className="cell-sub">{usuario.perfil === 'SUPERVISOR' ? 'Todas as telas operacionais'
                     : `${usuario.permissoesTelas?.length ?? 0} de ${PERMISSOES_OPERACIONAIS.length} permissões`}</span>
+                  {(usuario.funcaoSeparador || usuario.funcaoConferente) && <span className="cell-sub">
+                    {[usuario.funcaoSeparador && 'Separador', usuario.funcaoConferente && 'Conferente'].filter(Boolean).join(' · ')}
+                  </span>}
                 </td>
                 <td data-label="Situação">
                   <span className={`badge ${usuario.ativo ? 'badge--success' : usuario.motivoSuspensao ? 'badge--warning' : 'badge--neutral'}`}>
@@ -203,6 +210,20 @@ function UsuariosDaUnidade({ id }: { id?: number }) {
               <input className="field__input" id="operador-nome" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={150} required /></div>
             <div className="field"><label className="field__label" htmlFor="operador-login">Login</label>
               <input className="field__input" id="operador-login" value={login} onChange={(e) => setLogin(e.target.value)} minLength={3} maxLength={60} required /></div>
+            <fieldset className="admin-screen-permissions">
+              <legend>Funções operacionais</legend>
+              <p className="field__hint">Incluem o operador nos rankings do dashboard.</p>
+              <div className="admin-screen-permissions__grid">
+                <label className="admin-screen-permissions__option">
+                  <input type="checkbox" checked={separador} onChange={(e) => setSeparador(e.target.checked)} />
+                  <span>Separador</span>
+                </label>
+                <label className="admin-screen-permissions__option">
+                  <input type="checkbox" checked={conferente} onChange={(e) => setConferente(e.target.checked)} />
+                  <span>Conferente</span>
+                </label>
+              </div>
+            </fieldset>
             {podeDelegar && <label className="admin-permission-option">
               <input type="checkbox" checked={gestao} onChange={(e) => setGestao(e.target.checked)} />
               <span><strong>Permitir gestão de usuários</strong><span className="cell-sub">A pessoa poderá administrar os operadores comuns desta unidade.</span></span>

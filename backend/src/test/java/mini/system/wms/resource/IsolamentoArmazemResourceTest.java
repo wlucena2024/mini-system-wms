@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.notNullValue;
 
 import java.time.LocalDateTime;
 import java.time.Instant;
@@ -43,6 +44,7 @@ import mini.system.wms.security.JwtService;
 import mini.system.wms.security.SenhaService;
 import mini.system.wms.security.Totp;
 import mini.system.wms.service.ArmazemService;
+import mini.system.wms.util.HorarioOperacional;
 
 @QuarkusTest
 @TestProfile(IsolamentoArmazemResourceTest.Autenticado.class)
@@ -196,15 +198,128 @@ class IsolamentoArmazemResourceTest {
 
     @Test
     @EnabledIfEnvironmentVariable(named = "WMS_TESTE_MVP_DESCARTAVEL", matches = "true")
+    void centralDeAlertasAcompanhaPendenciasELeituraPorUsuario() {
+        String supervisor = tokenDeTeste("WMS_TESTE_UNIDADE_COM_PRODUTOS");
+        String outraUnidade = tokenDeTeste("WMS_TESTE_OUTRA_UNIDADE");
+        String login = "alertas-" + UUID.randomUUID();
+        String temporaria = given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .body(Map.of("nome", "Conferência de alertas", "login", login, "permissoesTelas", List.of("ALERTAS", "ESTOQUE")))
+                .post("/api/usuarios").then().statusCode(201).extract().path("senhaTemporaria");
+        String operador = completarTrocaSenha(login, temporaria, senhas.gerarTemporaria() + "!");
+        int medida = given().auth().oauth2(supervisor).get("/api/unidades").then().statusCode(200).extract().path("[0].id");
+        String codigo = "ALERTA-" + UUID.randomUUID().toString().substring(0, 8);
+        int produto = given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .body(Map.of("codigo", codigo, "nome", codigo, "unidadeMedidaId", medida, "estoqueMinimo", 1))
+                .post("/api/produtos").then().statusCode(201).extract().path("id");
+        int contagem = given().auth().oauth2(operador).contentType(ContentType.JSON)
+                .body(Map.of("produtoId", produto, "quantidade", 6, "motivo", "Contagem para regularização"))
+                .post("/api/inventarios").then().statusCode(200).extract().path("id");
+        given().auth().oauth2(operador).get("/api/inventarios/{id}", contagem).then().statusCode(200)
+                .body("quantidadeContada", equalTo(6));
+        given().auth().oauth2(outraUnidade).get("/api/inventarios/{id}", contagem).then().statusCode(404);
+
+        liberarAtualizacaoDeAlertas();
+        int alertaEstoque = idAlerta(supervisor, "ESTOQUE_BAIXO", produto);
+        int alertaInventario = idAlerta(supervisor, "DIVERGENCIA_INVENTARIO", contagem);
+        given().auth().oauth2(supervisor).get("/api/alertas/central/resumo").then().statusCode(200)
+                .body("criticos", greaterThan(0)).body("atencao", greaterThan(0));
+        given().auth().oauth2(outraUnidade).post("/api/alertas/central/{id}/marcar-lido", alertaEstoque)
+                .then().statusCode(404);
+        for (int tentativa = 0; tentativa < 2; tentativa++) {
+            given().auth().oauth2(supervisor).post("/api/alertas/central/{id}/marcar-lido", alertaEstoque)
+                    .then().statusCode(204);
+        }
+        String leitura = "alertas.find { it.id == " + alertaEstoque + " }.lido";
+        given().auth().oauth2(supervisor).queryParam("estado", "CRITICOS").queryParam("tipo", "ESTOQUE_BAIXO")
+                .get("/api/alertas/central").then().statusCode(200).body(leitura, equalTo(true));
+        given().auth().oauth2(operador).queryParam("estado", "CRITICOS").queryParam("tipo", "ESTOQUE_BAIXO")
+                .get("/api/alertas/central").then().statusCode(200).body(leitura, equalTo(false));
+
+        given().auth().oauth2(supervisor).post("/api/inventarios/{id}/aprovar", contagem).then().statusCode(200);
+        int pedido = given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .body(Map.of("tipo", "FISICO", "itens", List.of(Map.of("produtoId", produto, "quantidade", 2))))
+                .post("/api/pedidos").then().statusCode(201).extract().path("id");
+        QuarkusTransaction.requiringNew().run(() -> {
+            definirUnidadeDosAlertas();
+            em.createQuery("update Pedido set data = :data where id = :pedido")
+                    .setParameter("data", HorarioOperacional.hoje().minusDays(366)).setParameter("pedido", (long) pedido)
+                    .executeUpdate();
+        });
+        String divergencia = "/api/expedicoes/coletor/separacao/" + pedido + "/divergencia";
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON).body(Map.of("motivo", "Falta na separação"))
+                .post(divergencia).then().statusCode(200);
+        liberarAtualizacaoDeAlertas();
+        int alertaAtraso = idAlerta(supervisor, "PEDIDO_ATRASADO", pedido);
+        int alertaSeparacao = idAlerta(supervisor, "DIVERGENCIA_SEPARACAO", pedido);
+        given().auth().oauth2(operador).queryParam("tipo", "DIVERGENCIA_SEPARACAO")
+                .get("/api/alertas/central").then().statusCode(200).body("alertas.size()", equalTo(0));
+        given().auth().oauth2(supervisor).get("/api/dashboard/pedidos/ATRASADOS").then().statusCode(200)
+                .body("pedidos.id", hasItem(pedido));
+        given().auth().oauth2(supervisor).queryParam("estado", "RESOLVIDOS")
+                .get("/api/alertas/central").then().statusCode(200).body("alertas.id", hasItem(alertaEstoque))
+                .body("alertas.id", hasItem(alertaInventario));
+
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON).body(Map.of("acao", "CANCELAR"))
+                .post(divergencia + "/decidir").then().statusCode(204);
+        liberarAtualizacaoDeAlertas();
+        given().auth().oauth2(supervisor).queryParam("estado", "RESOLVIDOS")
+                .get("/api/alertas/central").then().statusCode(200).body("alertas.id", hasItem(alertaAtraso))
+                .body("alertas.id", hasItem(alertaSeparacao));
+    }
+
+    private int idAlerta(String token, String tipo, int destinoId) {
+        return given().auth().oauth2(token).queryParam("tipo", tipo)
+                .get("/api/alertas/central").then().statusCode(200)
+                .extract().path("alertas.find { it.destinoId == " + destinoId + " }.id");
+    }
+
+    private void liberarAtualizacaoDeAlertas() {
+        QuarkusTransaction.requiringNew().run(() -> {
+            definirUnidadeDosAlertas();
+            em.createNativeQuery("update alerta_operacional_atualizacao set atualizado_em = clock_timestamp() - interval '1 minute'")
+                    .executeUpdate();
+        });
+    }
+
+    private void definirUnidadeDosAlertas() {
+        long unidade = Long.parseLong(System.getenv("WMS_TESTE_UNIDADE_COM_PRODUTOS"));
+        em.createNativeQuery("select wms_definir_unidade(?1)").setParameter(1, unidade).getSingleResult();
+    }
+
+    @Test
+    void relatorioDePedidosRetornaContagensParaUsuarioAutenticado() {
+        String supervisor = tokenDeTeste("WMS_TESTE_UNIDADE_COM_PRODUTOS");
+        String hoje = HorarioOperacional.hoje().toString();
+        given().auth().oauth2(supervisor).queryParam("inicio", hoje).queryParam("fim", hoje)
+                .get("/api/pedidos/relatorio").then().statusCode(200)
+                .body("qtdFisico", notNullValue()).body("qtdVirtual", notNullValue())
+                .body("totalUnidadesFisico", notNullValue()).body("totalUnidadesVirtual", notNullValue());
+    }
+
+    @Test
+    void resumoFinanceiroRetornaValoresPorUnidade() {
+        String supervisor = tokenDeTeste("WMS_TESTE_UNIDADE_COM_PRODUTOS");
+        String hoje = HorarioOperacional.hoje().toString();
+        given().auth().oauth2(supervisor).queryParam("inicio", hoje).queryParam("fim", hoje)
+                .get("/api/financeiro/resumo").then().statusCode(200)
+                .body("entradas", notNullValue()).body("vendas", notNullValue()).body("totalMovimentado", notNullValue());
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "WMS_TESTE_MVP_DESCARTAVEL", matches = "true")
     void doisOperadoresCompartilhamConferenciaComRepeticaoEInventarioIsolado() {
         String supervisor = tokenDeTeste("WMS_TESTE_UNIDADE_COM_PRODUTOS");
         String outraUnidade = tokenDeTeste("WMS_TESTE_OUTRA_UNIDADE");
         given().get("/q/health/ready").then().statusCode(200).body("status", equalTo("UP"));
         String login = "mvp-operador-" + UUID.randomUUID();
         String temporaria = given().auth().oauth2(supervisor).contentType(ContentType.JSON)
-                .body(Map.of("nome", "Operador QA", "login", login, "permissoesTelas", List.of("RECEBIMENTOS", "ESTOQUE")))
+                .body(Map.of("nome", "Operador QA", "login", login, "permissoesTelas", List.of("RECEBIMENTOS", "ESTOQUE"),
+                        "funcaoSeparador", true, "funcaoConferente", true))
                 .post("/api/usuarios").then().statusCode(201).extract().path("senhaTemporaria");
         String operador = completarTrocaSenha(login, temporaria, senhas.gerarTemporaria() + "!");
+        given().auth().oauth2(supervisor).get("/api/usuarios").then().statusCode(200)
+                .body("find { it.login == '" + login + "' }.funcaoSeparador", equalTo(true))
+                .body("find { it.login == '" + login + "' }.funcaoConferente", equalTo(true));
         int medida = given().auth().oauth2(supervisor).get("/api/unidades")
                 .then().statusCode(200).extract().path("[0].id");
         String codigo = "MVP-" + UUID.randomUUID().toString().substring(0, 6);
@@ -235,6 +350,12 @@ class IsolamentoArmazemResourceTest {
                 .post(rotaLeitura).then().statusCode(200).body("itens[0].quantidadeConferida", equalTo(2));
         given().auth().oauth2(operador).contentType(ContentType.JSON)
                 .post("/api/recebimentos/{id}/coletor/concluir", nota).then().statusCode(200);
+        String hoje = HorarioOperacional.hoje().toString();
+        given().auth().oauth2(supervisor).queryParam("inicio", hoje).queryParam("fim", hoje)
+                .get("/api/dashboard/operacional").then().statusCode(200)
+                .body("findAll { it.etapa == 'RECEBIMENTO' && it.usuario == 'Operador QA' }.unidades", hasItem(2))
+                .body("findAll { it.etapa == 'RECEBIMENTO' && it.usuario == 'Operador QA' }.temposMedidos", hasItem(1));
+        given().auth().oauth2(operador).get("/api/dashboard/estoque").then().statusCode(403);
         int contagem = given().auth().oauth2(operador).contentType(ContentType.JSON)
                 .body(Map.of("produtoId", produto, "quantidade", 3, "motivo", "Contagem de homologação"))
                 .post("/api/inventarios").then().statusCode(200).body("saldoAnterior", equalTo(2)).extract().path("id");
@@ -248,6 +369,8 @@ class IsolamentoArmazemResourceTest {
                 .body("tipo", hasItem("ENTRADA"))
                 .body("origemNumero", hasItem(codigo.toUpperCase(java.util.Locale.ROOT)));
 
+        given().auth().oauth2(supervisor).get("/api/dashboard/estoque").then().statusCode(200)
+                .body("inventariados", greaterThan(0)).body("valor > 0", equalTo(true));
         conferirSaidaPorVolumes(supervisor, operador, outraUnidade, produto, ean);
     }
 
@@ -262,7 +385,16 @@ class IsolamentoArmazemResourceTest {
             given().auth().oauth2(supervisor).contentType(ContentType.JSON).body(Map.of("codigo", ean))
                     .post(separacao + "/ler").then().statusCode(200);
         }
+        given().auth().oauth2(supervisor).get("/api/dashboard/pedidos").then().statusCode(200)
+                .body("separacao", greaterThan(0)).body("reservados", greaterThan(0));
+        given().auth().oauth2(supervisor).get("/api/dashboard/pedidos/SEPARACAO").then().statusCode(200)
+                .body("pedidos.find { it.id == " + pedido + " }.processadas", equalTo(3))
+                .body("pedidos.find { it.id == " + pedido + " }.criadoEm", notNullValue());
+        given().auth().oauth2(outraUnidade).get("/api/dashboard/pedidos/ABERTOS").then().statusCode(200)
+                .body("pedidos.id", not(hasItem(pedido)));
         given().auth().oauth2(supervisor).contentType(ContentType.JSON).post(separacao + "/concluir").then().statusCode(204);
+        given().auth().oauth2(supervisor).get("/api/dashboard/pedidos/CONFERENCIA").then().statusCode(200)
+                .body("pedidos.find { it.id == " + pedido + " }.processadas", equalTo(0));
         String checkout = "/api/expedicoes/checkout/" + pedido;
         given().auth().oauth2(outraUnidade).get(checkout).then().statusCode(404);
         given().auth().oauth2(operador).get(checkout).then().statusCode(403);
@@ -282,14 +414,37 @@ class IsolamentoArmazemResourceTest {
                 .body("produtos[0].embalado", equalTo(3));
         given().auth().oauth2(supervisor).post(checkout + "/concluir").then().statusCode(200);
 
+        given().auth().oauth2(supervisor).get("/api/dashboard/pedidos/CONFERIDOS").then().statusCode(200)
+                .body("pedidos.find { it.id == " + pedido + " }.processadas", equalTo(3));
+        given().auth().oauth2(supervisor).get("/api/dashboard/pedidos/EXPEDIDOS").then().statusCode(200)
+                .body("pedidos.id", not(hasItem(pedido)));
+        var trackingAntes = given().auth().oauth2(supervisor).get("/api/dashboard/pedidos")
+                .then().statusCode(200).extract();
+        int conferidosAntes = trackingAntes.path("conferidos");
+        int expedidosAntes = trackingAntes.path("expedidos");
         String saida = "/api/expedicoes/coletor/expedicao/" + expedicao;
         given().auth().oauth2(supervisor).contentType(ContentType.JSON).post(saida + "/concluir").then().statusCode(409);
         given().auth().oauth2(supervisor).contentType(ContentType.JSON).body(Map.of("codigo", ean))
                 .post(saida + "/ler").then().statusCode(422);
         given().auth().oauth2(supervisor).contentType(ContentType.JSON).body(Map.of("codigo", etiqueta))
                 .post(saida + "/ler").then().statusCode(200).body("checkout.volumes[0].codigo", equalTo(etiqueta));
+        String hoje = HorarioOperacional.hoje().toString();
+        String totalVolumes = "findAll { it.etapa == 'EXPEDICAO' }.volumes.sum() ?: 0";
+        int volumesAntes = given().auth().oauth2(supervisor).queryParam("inicio", hoje).queryParam("fim", hoje)
+                .get("/api/dashboard/operacional").then().statusCode(200).extract().path(totalVolumes);
         given().auth().oauth2(supervisor).contentType(ContentType.JSON).post(saida + "/concluir").then().statusCode(204);
+        given().auth().oauth2(supervisor).get("/api/dashboard/pedidos/CONFERIDOS").then().statusCode(200)
+                .body("pedidos.id", not(hasItem(pedido)));
+        given().auth().oauth2(supervisor).get("/api/dashboard/pedidos/EXPEDIDOS").then().statusCode(200)
+                .body("pedidos.find { it.id == " + pedido + " }.status", equalTo("EXPEDIDO"));
+        given().auth().oauth2(supervisor).get("/api/dashboard/pedidos").then().statusCode(200)
+                .body("conferidos", equalTo(conferidosAntes - 1)).body("expedidos", equalTo(expedidosAntes + 1));
         given().auth().oauth2(supervisor).get("/api/produtos/{id}", produto).then().statusCode(200).body("saldoFisico", equalTo(0));
+        given().auth().oauth2(supervisor).queryParam("inicio", hoje).queryParam("fim", hoje)
+                .get("/api/dashboard/operacional").then().statusCode(200)
+                .body("etapa", hasItem("SEPARACAO"))
+                .body("etapa", hasItem("CONFERENCIA"))
+                .body(totalVolumes, equalTo(volumesAntes + 1));
     }
 
     private String criarOperadorLocal(String token, String login, boolean delegar) {

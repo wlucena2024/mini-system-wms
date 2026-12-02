@@ -16,6 +16,13 @@ export const TELAS = [
   { permissao: 'INTEGRACOES', rota: '/configuracoes/integracoes/logs', nome: 'Logs de integração' },
 ] as const satisfies ReadonlyArray<{ permissao: PermissaoTela; rota: string; nome: string }>
 
+export const TELAS_DASHBOARD = [
+  { rota: '/dashboard/pedidos', nome: 'Tracking de pedidos' },
+  { rota: '/dashboard/financeiro', nome: 'Financeiro' },
+  { rota: '/dashboard/estoque', nome: 'Acuracidade de estoque' },
+  { rota: '/dashboard/operacional', nome: 'Acompanhamento operacional' },
+] as const
+
 export const ROTA_GESTAO_USUARIOS = '/configuracoes/usuarios'
 export const ROTA_INTEGRACOES = '/configuracoes/integracoes'
 export const ROTA_DOCUMENTACAO_INTEGRACAO = ROTA_INTEGRACOES + '/documentacao'
@@ -39,6 +46,9 @@ export function temPermissaoTela(usuario: UsuarioLogado | null, permissao: Permi
 
 export function identificarTela(rota: string) {
   const normalizada = rota.split('?')[0].replace(/\/+$/, '') || '/'
+  const dashboard = TELAS_DASHBOARD.find(({ rota }) => rota === normalizada)
+  if (dashboard) return { ...dashboard, permissao: 'DASHBOARD' } as const
+  if (normalizada === '/dashboard') return { permissao: 'DASHBOARD', rota: normalizada, nome: 'Dashboard' } as const
   if (normalizada === ROTA_DOCUMENTACAO_INTEGRACAO) {
     return { permissao: 'INTEGRACOES', rota: normalizada, nome: 'Documentação da API' } as const
   }

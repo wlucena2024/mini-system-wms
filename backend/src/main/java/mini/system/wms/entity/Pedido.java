@@ -52,6 +52,9 @@ public class Pedido {
     @Column(nullable = false)
     public LocalDate data;
 
+    @Column(name = "criado_em")
+    public LocalDateTime criadoEm;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     public StatusPedido status;
@@ -71,8 +74,14 @@ public class Pedido {
     @Column(name = "separado_em")
     public LocalDateTime separadoEm;
 
+    @Column(name = "separado_por_id")
+    public Long separadoPorId;
+
     @Column(name = "checkout_em")
     public LocalDateTime checkoutEm;
+
+    @Column(name = "checkout_por_id")
+    public Long checkoutPorId;
 
     @Column(name = "confirmado_integracao_em")
     public java.time.Instant confirmadoIntegracaoEm;

@@ -1,198 +1,158 @@
-import { PageHeader } from '../components/PageHeader'
-import { BellRing, AlertTriangle, PackageCheck } from 'lucide-react'
+import { AlertTriangle, ArrowUpRight, BellRing, CircleCheck, ClipboardList, Eye } from 'lucide-react'
 import { useState } from 'react'
-import { ApiError } from '../api/client'
-import type { AlertaResponse } from '../api/types'
+import { Link } from 'react-router-dom'
+import type { AlertaOperacional, EstadoAlerta, TipoAlerta } from '../api/alertas'
+import { useAuth } from '../auth/AuthContext'
+import { podeAcessarRota, ROTAS_COLETORES_SAIDA } from '../auth/permissoesTelas'
 import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
 import { ErrorState } from '../components/ErrorState'
+import { PageHeader } from '../components/PageHeader'
 import { Spinner } from '../components/Spinner'
-import {
-  useAlertas,
-  useMarcarAlertaLido,
-  useProdutosBaixoEstoque,
-} from '../hooks/useAlertas'
+import { useAlertasOperacionais, useMarcarAlertaLido, useResumoAlertas } from '../hooks/useAlertas'
 import { useToast } from '../hooks/useToast'
+import '../styles/central-alertas.css'
 
-/** Formata um LocalDateTime ISO para exibicao amigavel, com fallback ao valor cru. */
-function formatarDataHora(valor: string): string {
-  const data = new Date(valor)
-  if (Number.isNaN(data.getTime())) {
-    return valor
-  }
-  return data.toLocaleString('pt-BR')
+const estados = [
+  { id: 'ABERTOS', rotulo: 'Em aberto', total: 'abertos', icon: ClipboardList },
+  { id: 'CRITICOS', rotulo: 'Críticos', total: 'criticos', icon: AlertTriangle },
+  { id: 'ATENCAO', rotulo: 'Atenção', total: 'atencao', icon: BellRing },
+  { id: 'RESOLVIDOS', rotulo: 'Resolvidos', total: 'resolvidos', icon: CircleCheck },
+] as const
+
+const tipos = {
+  ESTOQUE_BAIXO: { rotulo: 'Estoque', rota: '/estoque', acao: 'Abrir saldo', parametro: 'produto' },
+  PEDIDO_ATRASADO: { rotulo: 'Pedidos', rota: '/pedidos', acao: 'Abrir pedido', parametro: 'pedido' },
+  DIVERGENCIA_SEPARACAO: {
+    rotulo: 'Separação', rota: ROTAS_COLETORES_SAIDA.separacao, acao: 'Abrir separação', parametro: 'documento',
+  },
+  DIVERGENCIA_INVENTARIO: { rotulo: 'Inventário', rota: '/estoque/inventario', acao: 'Abrir contagem', parametro: 'contagem' },
+} as const
+
+const dataHora = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+const duracao = new Intl.NumberFormat('pt-BR')
+
+function tempoDecorrido(inicio: string, fim: string | null) {
+  const minutos = Math.max(0, Math.floor(((fim ? new Date(fim).getTime() : Date.now()) - new Date(inicio).getTime()) / 60_000))
+  if (!Number.isFinite(minutos)) return '—'
+  if (minutos < 1) return 'Menos de 1 min'
+  if (minutos < 60) return duracao.format(minutos) + ' min'
+  if (minutos < 1440) return duracao.format(Math.floor(minutos / 60)) + ' h'
+  const dias = Math.floor(minutos / 1440)
+  return duracao.format(dias) + (dias === 1 ? ' dia' : ' dias')
 }
 
 export function CentralAlertasPage() {
+  const { usuario } = useAuth()
   const { showToast } = useToast()
-
-  const alertasQuery = useAlertas()
-  const baixoEstoqueQuery = useProdutosBaixoEstoque()
+  const resumo = useResumoAlertas()
+  const [estado, setEstado] = useState<EstadoAlerta>('ABERTOS')
+  const [tipo, setTipo] = useState<TipoAlerta | ''>('')
+  const [pagina, setPagina] = useState(0)
+  const fila = useAlertasOperacionais(estado, tipo, pagina)
   const marcarLido = useMarcarAlertaLido()
-  const [marcandoId, setMarcandoId] = useState<number | null>(null)
 
-  const totalAlertas = alertasQuery.data?.length ?? 0
-  const totalBaixoEstoque = baixoEstoqueQuery.data?.length ?? 0
+  const opcoes = (Object.keys(tipos) as TipoAlerta[]).filter((chave) =>
+    chave === 'ESTOQUE_BAIXO' || podeAcessarRota(usuario, tipos[chave].rota))
 
-  async function handleMarcarLido(alerta: AlertaResponse) {
-    setMarcandoId(alerta.id)
+  async function registrarLeitura(id: number) {
     try {
-      await marcarLido.mutateAsync(alerta.id)
-      showToast(`Alerta de ${alerta.produtoCodigo} marcado como lido.`, 'success')
-    } catch (err) {
-      if (err instanceof ApiError) {
-        showToast(err.message, 'error')
-      } else {
-        showToast('Não foi possível marcar o alerta como lido.', 'error')
-      }
-    } finally {
-      setMarcandoId(null)
+      await marcarLido.mutateAsync(id)
+    } catch (erro) {
+      showToast(erro instanceof Error ? erro.message : 'Não foi possível registrar a leitura.', 'error')
     }
+  }
+
+  function acaoDoAlerta(alerta: AlertaOperacional) {
+    const destino = alerta.tipo === 'DIVERGENCIA_SEPARACAO' && alerta.resolvidoEm
+      ? tipos.PEDIDO_ATRASADO : tipos[alerta.tipo]
+    if (!podeAcessarRota(usuario, destino.rota)) return null
+    return <Link className="btn btn--secondary btn--sm"
+      to={`${destino.rota}?${destino.parametro}=${alerta.destinoId}`}>
+      {destino.acao}<ArrowUpRight size={15} aria-hidden="true" />
+    </Link>
   }
 
   return (
     <section className="page">
-      <PageHeader title="Central de Alertas" icon={BellRing} />
+      <PageHeader title="Central de Alertas" icon={BellRing}
+        description="Acompanhe as pendências da unidade e acesse os registros que precisam de intervenção." highlight />
 
-      {/* ---------- Resumo ---------- */}
-      <div className="stat-grid">
-        <div className={`stat-card${totalAlertas > 0 ? ' stat-card--alert' : ''}`}>
-          <span className="stat-card__label">Alertas não lidos</span>
-          {alertasQuery.isLoading && <Spinner label="Carregando..." />}
-          {alertasQuery.isError && (
-            <ErrorState
-              message="Não foi possível carregar os alertas."
-              onRetry={() => alertasQuery.refetch()}
-            />
-          )}
-          {alertasQuery.isSuccess && <span className="stat-card__value">{totalAlertas}</span>}
-        </div>
-
-        <div className={`stat-card${totalBaixoEstoque > 0 ? ' stat-card--alert' : ''}`}>
-          <span className="stat-card__label">Produtos com baixo estoque</span>
-          {baixoEstoqueQuery.isLoading && <Spinner label="Carregando..." />}
-          {baixoEstoqueQuery.isError && (
-            <ErrorState
-              message="Não foi possível carregar o baixo estoque."
-              onRetry={() => baixoEstoqueQuery.refetch()}
-            />
-          )}
-          {baixoEstoqueQuery.isSuccess && (
-            <span className="stat-card__value">{totalBaixoEstoque}</span>
-          )}
-        </div>
-      </div>
-
-      {/* ---------- Alertas de estoque baixo (nao lidos) ---------- */}
-      <section className="panel" aria-label="Alertas de estoque baixo">
-        <h2 className="panel__title">
-          <AlertTriangle size={18} aria-hidden="true" /> Alertas de estoque baixo
-        </h2>
-
-        {alertasQuery.isLoading && <Spinner label="Carregando alertas..." />}
-
-        {alertasQuery.isError && (
-          <ErrorState
-            message="Não foi possível carregar os alertas."
-            onRetry={() => alertasQuery.refetch()}
-          />
-        )}
-
-        {alertasQuery.isSuccess && alertasQuery.data.length === 0 && (
-          <EmptyState title="Nenhum alerta" message="Nenhum alerta de estoque baixo em aberto." />
-        )}
-
-        {alertasQuery.isSuccess && alertasQuery.data.length > 0 && (
-          <div className="table-wrapper">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Código</th>
-                  <th>Produto</th>
-                  <th className="table__num">Saldo no momento</th>
-                  <th className="table__num">Estoque mínimo</th>
-                  <th>Data/hora</th>
-                  <th className="table__actions-col">Ações</th>
-                </tr>
-              </thead>
-              <tbody>
-                {alertasQuery.data.map((alerta) => (
-                  <tr key={alerta.id} className="row--alert">
-                    <td>{alerta.produtoCodigo}</td>
-                    <td>
-                      <PackageCheck size={14} aria-hidden="true" /> {alerta.produtoNome}
-                    </td>
-                    <td className="table__num">{alerta.saldoNoMomento}</td>
-                    <td className="table__num">{alerta.estoqueMinimo}</td>
-                    <td>{formatarDataHora(alerta.dataHora)}</td>
-                    <td className="table__actions">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        loading={marcarLido.isPending && marcandoId === alerta.id}
-                        onClick={() => handleMarcarLido(alerta)}
-                      >
-                        {marcarLido.isPending && marcandoId === alerta.id
-                          ? 'Marcando...'
-                          : 'Marcar como lido'}
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+      <section className="central-alertas-resumo" aria-label="Situação dos alertas">
+        {estados.map(({ id, rotulo, total, icon: Icon }) => (
+          <button key={id} type="button" aria-pressed={estado === id}
+            className="stat-card central-alertas-indicador"
+            onClick={() => { setEstado(id); setPagina(0) }}>
+            <span className="stat-card__icon"><Icon size={17} aria-hidden="true" /></span>
+            <span className="stat-card__label">{rotulo}</span>
+            <strong className="stat-card__value">{resumo.data?.[total] ?? '—'}</strong>
+          </button>
+        ))}
       </section>
 
-      {/* ---------- Produtos atualmente com baixo estoque ---------- */}
-      <section className="panel" aria-label="Produtos com baixo estoque">
-        <h2 className="panel__title">Produtos atualmente com baixo estoque</h2>
+      {resumo.isError && <ErrorState message="Não foi possível atualizar os totais." onRetry={() => resumo.refetch()} />}
 
-        {baixoEstoqueQuery.isLoading && <Spinner label="Carregando produtos..." />}
-
-        {baixoEstoqueQuery.isError && (
-          <ErrorState
-            message="Não foi possível carregar os produtos com baixo estoque."
-            onRetry={() => baixoEstoqueQuery.refetch()}
-          />
-        )}
-
-        {baixoEstoqueQuery.isSuccess && baixoEstoqueQuery.data.length === 0 && (
-          <EmptyState
-            title="Estoque em dia"
-            message="Nenhum produto no limite ou abaixo do estoque mínimo."
-          />
-        )}
-
-        {baixoEstoqueQuery.isSuccess && baixoEstoqueQuery.data.length > 0 && (
-          <div className="table-wrapper">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Código</th>
-                  <th>Produto</th>
-                  <th className="table__num">Saldo físico</th>
-                  <th className="table__num">Reservado</th>
-                  <th className="table__num">Disponível</th>
-                  <th className="table__num">Estoque mínimo</th>
-                </tr>
-              </thead>
-              <tbody>
-                {baixoEstoqueQuery.data.map((produto) => (
-                  <tr key={produto.produtoId} className="row--alert">
-                    <td>{produto.codigo}</td>
-                    <td>{produto.nome}</td>
-                    <td className="table__num">{produto.saldoFisico}</td>
-                    <td className="table__num">{produto.saldoReservado}</td>
-                    <td className="table__num">{produto.saldoDisponivel}</td>
-                    <td className="table__num">{produto.estoqueMinimo}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <section className="panel" aria-label="Fila de alertas">
+        <div className="central-alertas-cabecalho">
+          <div>
+            <h2 className="panel__title">{estados.find(({ id }) => id === estado)?.rotulo}</h2>
+            {estado !== 'RESOLVIDOS' && <p className="field__hint">As pendências ficam em aberto até o WMS registrar a regularização.</p>}
           </div>
+          <label className="field">
+            <span className="field__label">Área</span>
+            <select className="field__input" value={tipo}
+              onChange={(evento) => { setTipo(evento.target.value as TipoAlerta | ''); setPagina(0) }}>
+              <option value="">Todas as áreas</option>
+              {opcoes.map((chave) => <option key={chave} value={chave}>{tipos[chave].rotulo}</option>)}
+            </select>
+          </label>
+        </div>
+
+        {fila.isPending && <Spinner label="Carregando alertas..." />}
+        {fila.isError && <ErrorState message="Não foi possível carregar a fila de alertas." onRetry={() => fila.refetch()} />}
+        {fila.data?.alertas.length === 0 && (
+          <EmptyState title="Nenhum alerta nesta seleção"
+            message={pagina > 0 ? 'Volte à página anterior para ver os alertas atualizados.' : 'Os alertas que corresponderem aos filtros aparecerão aqui.'} />
         )}
+        {fila.data && fila.data.alertas.length > 0 && (
+          <ul className="central-alertas-lista">
+            {fila.data.alertas.map((alerta) => (
+              <li key={alerta.id} className="central-alertas-item">
+                <div className="central-alertas-info">
+                  <div className="central-alertas-etiquetas">
+                    <span className={`badge badge--${alerta.resolvidoEm ? 'success' : alerta.critico ? 'danger' : 'warning'}`}>
+                      {alerta.resolvidoEm ? 'Resolvido' : alerta.critico ? 'Crítico' : 'Atenção'}
+                    </span>
+                    <span>{tipos[alerta.tipo].rotulo}</span>
+                    {!alerta.lido && !alerta.resolvidoEm && <span className="central-alertas-nao-lido">Não lido</span>}
+                  </div>
+                  <h3>{alerta.titulo}</h3>
+                  <p>{alerta.detalhe}</p>
+                  <small>
+                    {alerta.resolvidoEm
+                      ? `Resolvido em ${dataHora.format(new Date(alerta.resolvidoEm))} · ${tempoDecorrido(alerta.abertoEm, alerta.resolvidoEm)} em aberto`
+                      : `${tempoDecorrido(alerta.abertoEm, null)} em aberto · Desde ${dataHora.format(new Date(alerta.abertoEm))}`}
+                  </small>
+                </div>
+                <div className="central-alertas-acoes">
+                  {acaoDoAlerta(alerta)}
+                  {!alerta.lido && !alerta.resolvidoEm && (
+                    <Button variant="ghost" size="sm" iconLeft={<Eye size={15} aria-hidden="true" />}
+                      loading={marcarLido.isPending && marcarLido.variables === alerta.id}
+                      disabled={marcarLido.isPending} onClick={() => void registrarLeitura(alerta.id)}>
+                      Marcar como lido
+                    </Button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {(pagina > 0 || fila.data?.temMais) && <div className="central-alertas-paginacao">
+          <Button variant="secondary" size="sm" disabled={pagina === 0} onClick={() => setPagina(pagina - 1)}>Anterior</Button>
+          <span>Página {pagina + 1}</span>
+          <Button variant="secondary" size="sm" disabled={!fila.data?.temMais} onClick={() => setPagina(pagina + 1)}>Próxima</Button>
+        </div>}
       </section>
     </section>
   )

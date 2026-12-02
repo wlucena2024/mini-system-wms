@@ -26,7 +26,8 @@ public record EstrategiaPedidoDto(
         boolean numeracaoAutomaticaAtiva,
         @Min(value = 1, message = "Informe um valor entre 1 e 7.")
         @Max(value = 7, message = "Informe um valor entre 1 e 7.")
-        Integer diasSemanaDashboard) {
+        Integer diasSemanaDashboard,
+        @Min(1) @Max(365) Integer prazoExpedicaoDashboard) {
 
     public static EstrategiaPedidoDto from(EstrategiaPedido entity) {
         return new EstrategiaPedidoDto(
@@ -37,6 +38,6 @@ public record EstrategiaPedidoDto(
                 entity.numeroInicialVirtual,
                 entity.incremento,
                 entity.numeracaoAutomaticaAtiva,
-                entity.diasSemanaDashboard);
+                entity.diasSemanaDashboard, entity.prazoExpedicaoDashboard);
     }
 }

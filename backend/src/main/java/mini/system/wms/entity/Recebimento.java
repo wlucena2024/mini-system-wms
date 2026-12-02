@@ -52,6 +52,12 @@ public class Recebimento {
     @Column(nullable = false)
     public StatusRecebimento status;
 
+    @Column(name = "confirmado_em")
+    public java.time.LocalDateTime confirmadoEm;
+
+    @Column(name = "confirmado_por_id")
+    public Long confirmadoPorId;
+
     @OneToMany(mappedBy = "recebimento", cascade = CascadeType.ALL, orphanRemoval = true)
     public List<RecebimentoItem> itens = new ArrayList<>();
 

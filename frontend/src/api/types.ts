@@ -246,6 +246,7 @@ export interface EstrategiaPedidoDto {
   incremento: number
   numeracaoAutomaticaAtiva: boolean
   diasSemanaDashboard?: number
+  prazoExpedicaoDashboard?: number
 }
 
 export interface EstrategiaRecebimentoDto {

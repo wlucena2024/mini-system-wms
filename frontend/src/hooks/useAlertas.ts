@@ -1,41 +1,30 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  listarAlertas,
-  listarProdutosBaixoEstoque,
-  marcarAlertaLido,
-} from '../api/alertas'
-import type { AlertaResponse, ProdutoBaixoEstoqueResponse } from '../api/types'
+import { listarAlertasOperacionais, marcarAlertaLido, obterResumoAlertas } from '../api/alertas'
+import type { EstadoAlerta, TipoAlerta } from '../api/alertas'
 
 const ALERTAS_KEY = ['alertas'] as const
-const BAIXO_ESTOQUE_KEY = ['alertas', 'baixo-estoque'] as const
 
-/** Lista alertas nao lidos. */
-export function useAlertas(enabled = true) {
-  return useQuery<AlertaResponse[]>({
-    queryKey: ALERTAS_KEY,
-    queryFn: () => listarAlertas(),
+export function useResumoAlertas(enabled = true) {
+  return useQuery({
+    queryKey: [...ALERTAS_KEY, 'resumo'],
+    queryFn: obterResumoAlertas,
     enabled,
     refetchInterval: 30_000,
   })
 }
 
-/** Lista produtos atualmente com saldo abaixo do estoque minimo. */
-export function useProdutosBaixoEstoque() {
-  return useQuery<ProdutoBaixoEstoqueResponse[]>({
-    queryKey: BAIXO_ESTOQUE_KEY,
-    queryFn: () => listarProdutosBaixoEstoque(),
+export function useAlertasOperacionais(estado: EstadoAlerta, tipo: TipoAlerta | '', pagina: number) {
+  return useQuery({
+    queryKey: [...ALERTAS_KEY, 'fila', estado, tipo, pagina],
+    queryFn: () => listarAlertasOperacionais(estado, tipo, pagina),
     refetchInterval: 30_000,
   })
 }
 
-/** Marca um alerta como lido, invalidando as duas consultas de alertas. */
 export function useMarcarAlertaLido() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => marcarAlertaLido(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ALERTAS_KEY })
-      queryClient.invalidateQueries({ queryKey: BAIXO_ESTOQUE_KEY })
-    },
+    mutationFn: marcarAlertaLido,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ALERTAS_KEY }),
   })
 }

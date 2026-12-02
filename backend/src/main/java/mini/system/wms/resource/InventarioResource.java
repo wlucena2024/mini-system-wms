@@ -72,6 +72,12 @@ public class InventarioResource {
                 .getResultList().stream().map(Registro::de).toList();
     }
 
+    @GET
+    @Path("/{id}")
+    public Registro consultar(@PathParam("id") Long id) {
+        return Registro.de(buscar(id, LockModeType.NONE));
+    }
+
     @POST
     public Registro contar(@NotNull @Valid Contagem request) {
         var produto = estoque.lockProdutos(List.of(request.produtoId())).getFirst();
@@ -98,7 +104,7 @@ public class InventarioResource {
     }
 
     Registro aprovarComo(Long id, String login) {
-        Inventario contagem = bloquear(id);
+        Inventario contagem = buscar(id, LockModeType.PESSIMISTIC_WRITE);
         if (contagem.aprovadoEm != null) return Registro.de(contagem);
         if (contagem.canceladoEm != null) throw new ConflictException("A contagem foi cancelada.");
         var produto = estoque.lockProdutos(List.of(contagem.produto.id)).getFirst();
@@ -134,18 +140,18 @@ public class InventarioResource {
     @Consumes(MediaType.WILDCARD)
     public Registro cancelar(@PathParam("id") Long id) {
         supervisor();
-        Inventario contagem = bloquear(id);
+        Inventario contagem = buscar(id, LockModeType.PESSIMISTIC_WRITE);
         if (contagem.aprovadoEm != null) throw new ConflictException("A contagem já foi aprovada.");
         if (contagem.canceladoEm == null) contagem.canceladoEm = LocalDateTime.now();
         return Registro.de(contagem);
     }
 
-    private Inventario bloquear(Long id) {
+    private Inventario buscar(Long id, LockModeType bloqueio) {
         var contagem = em.createQuery("""
                 from Inventario where id = :id and armazemId = :unidade
                 """, Inventario.class).setParameter("id", id)
                 .setParameter("unidade", autenticado.exigirUsuario().armazem.id)
-                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getSingleResultOrNull();
+                .setLockMode(bloqueio).getSingleResultOrNull();
         if (contagem == null) throw new EntityNotFoundException("Contagem não encontrada.");
         return contagem;
     }

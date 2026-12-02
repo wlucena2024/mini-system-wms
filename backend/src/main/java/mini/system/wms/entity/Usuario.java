@@ -57,6 +57,12 @@ public class Usuario {
     @Column(name = "permissoes_telas")
     public Long permissoesTelas;
 
+    @Column(name = "funcao_separador", nullable = false)
+    public boolean funcaoSeparador;
+
+    @Column(name = "funcao_conferente", nullable = false)
+    public boolean funcaoConferente;
+
     @Column(name = "motivo_suspensao", length = 255)
     public String motivoSuspensao;
 

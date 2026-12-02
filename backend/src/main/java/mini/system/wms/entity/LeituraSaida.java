@@ -33,4 +33,7 @@ public class LeituraSaida {
 
     @Column(nullable = false)
     public int quantidade;
+
+    @Column(name = "lido_em")
+    public java.time.LocalDateTime lidoEm;
 }

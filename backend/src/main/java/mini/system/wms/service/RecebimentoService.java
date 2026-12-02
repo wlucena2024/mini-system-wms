@@ -17,6 +17,7 @@ import mini.system.wms.entity.Produto;
 import mini.system.wms.entity.ProdutoEmbalagem;
 import mini.system.wms.entity.LeituraRecebimento;
 import mini.system.wms.entity.Recebimento;
+import mini.system.wms.util.HorarioOperacional;
 import mini.system.wms.entity.RecebimentoItem;
 import mini.system.wms.entity.enums.OrigemDocumento;
 import mini.system.wms.entity.enums.StatusRecebimento;
@@ -37,6 +38,9 @@ import mini.system.wms.repository.RecebimentoRepository;
  */
 @ApplicationScoped
 public class RecebimentoService {
+    @jakarta.inject.Inject
+    mini.system.wms.security.ArmazemAutenticado autenticado;
+
 
     private final RecebimentoRepository repository;
     private final ProdutoRepository produtoRepository;
@@ -165,6 +169,8 @@ public class RecebimentoService {
         }
         entity.status = StatusRecebimento.RASCUNHO;
         entity.motivoDivergencia = null;
+        entity.confirmadoEm = null;
+        entity.confirmadoPorId = null;
         entity.divergenciaAprovadaPor = null;
         entity.leituras.clear();
         return entity;
@@ -236,6 +242,7 @@ public class RecebimentoService {
         leitura.recebimento = entity;
         leitura.produto = embalagem.produto;
         leitura.quantidade = quantidade;
+        leitura.lidoEm = HorarioOperacional.agora();
         entity.leituras.add(leitura);
         return entity;
     }
@@ -333,6 +340,8 @@ public class RecebimentoService {
                     entity.id, entity.notaFiscal, observacao, transacaoId);
         }
         entity.status = StatusRecebimento.CONFIRMADO;
+        entity.confirmadoEm = HorarioOperacional.agora();
+        entity.confirmadoPorId = autenticado.usuarioIdOuNulo();
         integracoes.emitir(Evento.RECEBIMENTO_CONFIRMADO, RecebimentoResponse.from(entity));
     }
 

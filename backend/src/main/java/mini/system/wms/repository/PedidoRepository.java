@@ -16,6 +16,9 @@ import mini.system.wms.entity.enums.TipoPedido;
  */
 @ApplicationScoped
 public class PedidoRepository implements PanacheRepository<Pedido> {
+    public static final String SQL_PEDIDO_ABERTO = """
+            p.status = 'RESERVADO' or (p.status = 'BAIXADO' and p.canal_operacional is distinct from 'BALCAO')
+            """.strip();
 
     public Pedido bloquearAtualizado(Pedido pedido) {
         var em = getEntityManager();

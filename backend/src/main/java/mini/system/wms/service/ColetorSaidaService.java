@@ -1,6 +1,5 @@
 package mini.system.wms.service;
 
-import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,9 +27,13 @@ import mini.system.wms.exception.EntityNotFoundException;
 import mini.system.wms.repository.ExpedicaoRepository;
 import mini.system.wms.repository.LeituraSaidaRepository;
 import mini.system.wms.repository.PedidoRepository;
+import mini.system.wms.util.HorarioOperacional;
 
 @ApplicationScoped
 public class ColetorSaidaService {
+    @jakarta.inject.Inject
+    mini.system.wms.security.ArmazemAutenticado autenticado;
+
     private static final List<StatusPedido> PEDIDOS_ABERTOS = List.of(StatusPedido.RESERVADO, StatusPedido.BAIXADO);
 
     private final PedidoRepository pedidos;
@@ -102,6 +105,7 @@ public class ColetorSaidaService {
         leitura.produto = embalagem.produto;
         leitura.etapa = etapa;
         leitura.quantidade = embalagem.fatorConversao;
+        leitura.lidoEm = HorarioOperacional.agora();
         leituras.persist(leitura);
         return montarResposta(etapa, alvo);
     }
@@ -125,7 +129,8 @@ public class ColetorSaidaService {
         Pedido pedido = alvo(EtapaSaida.SEPARACAO, pedidoId, true).pedido;
         exigirSemDivergencia(pedido);
         exigirCompleta(pedido, EtapaSaida.SEPARACAO);
-        pedido.separadoEm = LocalDateTime.now();
+        pedido.separadoEm = HorarioOperacional.agora();
+        pedido.separadoPorId = autenticado.usuarioIdOuNulo();
     }
 
     public enum Decisao { RETOMAR, CANCELAR, PARCIAL }
@@ -138,7 +143,7 @@ public class ColetorSaidaService {
         divergencia.pedido = alvo.pedido;
         divergencia.motivo = motivo.strip();
         divergencia.operador = operador;
-        divergencia.registradaEm = LocalDateTime.now();
+        divergencia.registradaEm = HorarioOperacional.agora();
         pedidos.getEntityManager().persist(divergencia);
         return montarResposta(EtapaSaida.SEPARACAO, alvo);
     }
@@ -150,7 +155,7 @@ public class ColetorSaidaService {
         if (divergencia == null) throw new ConflictException("O pedido não tem divergência pendente.");
         divergencia.decisao = decisao.name();
         divergencia.supervisor = supervisor;
-        divergencia.decididaEm = LocalDateTime.now();
+        divergencia.decididaEm = HorarioOperacional.agora();
         switch (decisao) {
             case RETOMAR -> { }
             case CANCELAR -> pedidoService.cancelar(id);
@@ -182,7 +187,8 @@ public class ColetorSaidaService {
             item.quantidadeSolicitada = item.quantidade;
             item.quantidade = aceita;
         }
-        pedido.separadoEm = LocalDateTime.now();
+        pedido.separadoEm = HorarioOperacional.agora();
+        pedido.separadoPorId = autenticado.usuarioIdOuNulo();
     }
 
     private DivergenciaSeparacao pendente(Pedido pedido) {

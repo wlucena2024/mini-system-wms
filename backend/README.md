@@ -70,6 +70,18 @@ Depois da migração 016, aplique `db/017-checkout-caixas-e-expedicao.sql`. No m
 
 A migração `db/018-fluxos-e-historico-de-estrategias.sql` registra o fluxo dos documentos existentes. Novos pedidos guardam o modo de saída e novos recebimentos guardam a exigência de conferência. A permissão **Estratégias** permite consultar e **Alterar estratégias** libera alterações em conjunto com a permissão de consulta. Conceda à conta de execução leitura e inserção na nova tabela de histórico e uso da sua sequência.
 
+### Central de Alertas
+
+Aplique `db/022-central-de-alertas.sql` após a migração 021. Para ambientes com usuário de execução separado, conceda `SELECT`, `INSERT` e `UPDATE` em `alerta_operacional` e `alerta_operacional_atualizacao`, `SELECT` e `INSERT` em `alerta_operacional_leitura` e `USAGE` na sequência de `alerta_operacional`.
+
+A central registra pendências detectadas a partir da primeira consulta e acompanha a regularização com atualização periódica. A leitura é individual. Os alertas de prazo usam a mesma regra do Dashboard, e os de estoque seguem a estratégia de estoque da unidade. O histórico começa com a ativação da nova central.
+
+### Indicadores do dashboard
+
+Aplique `db/021-indicadores-dashboard.sql` após a migração 020 e antes de iniciar esta versão do backend. Os novos indicadores usam o mesmo isolamento por unidade das tabelas operacionais existentes.
+
+Em **Configurações › Estratégias › Pedidos**, o prazo de expedição é contado em dias corridos após a criação do pedido, com padrão de dois dias. O pedido ainda aberto entra em atraso no dia seguinte ao vencimento. Em **Configurações › Usuários**, marque as funções de separador e conferente para incluir o operador nos respectivos rankings. A produtividade atribui cada documento ao usuário que concluiu a etapa. Totais podem incluir operações sem usuário identificado. A migração preserva os registros anteriores e as métricas de expedição e recebimento começam quando o WMS passa a registrar as conclusões.
+
 ### Integrações com ERP e intermediadores
 
 Aplique `db/019-integracoes.sql`. A conta de execução precisa de `SELECT`, `INSERT` e `UPDATE` em `integracao_chave`, `integracao_destino` e `integracao_entrega`, de `SELECT` e `INSERT` em `integracao_log` e de `USAGE` nas novas sequências. Em produção, configure `WMS_INTEGRACAO_KEY` com pelo menos 32 caracteres e mantenha a mesma chave entre instâncias e reinícios. Em ambiente local, a aplicação pode usar `WMS_JWT_SECRET` como origem para a chave de criptografia. `WMS_INTEGRACAO_ENVIOS=false` pausa o despacho da fila.

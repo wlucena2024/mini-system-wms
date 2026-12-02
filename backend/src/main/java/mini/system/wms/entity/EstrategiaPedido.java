@@ -44,4 +44,7 @@ public class EstrategiaPedido {
 
     @Column(name = "dias_semana_dashboard", nullable = false)
     public int diasSemanaDashboard = 7;
+
+    @Column(name = "prazo_expedicao_dashboard", nullable = false)
+    public int prazoExpedicaoDashboard = 2;
 }

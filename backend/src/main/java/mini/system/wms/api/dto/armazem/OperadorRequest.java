@@ -9,4 +9,5 @@ import jakarta.validation.constraints.Size;
 import mini.system.wms.entity.enums.PermissaoTela;
 
 public record OperadorRequest(@NotBlank @Size(max = 150) String nome, @NotBlank @Size(max = 60) String login,
-        Boolean gerenciaUsuarios, Set<@NotNull PermissaoTela> permissoesTelas) {}
+        Boolean gerenciaUsuarios, Set<@NotNull PermissaoTela> permissoesTelas,
+        Boolean funcaoSeparador, Boolean funcaoConferente) {}
