@@ -120,6 +120,7 @@ export interface RecebimentoResponse {
   id: number
   fornecedor: string | null
   fornecedorId?: number | null
+  previsaoId?: number | null
   notaFiscal: string | null
   motivoDivergencia?: string | null
   divergenciaAprovadaPor?: string | null
@@ -141,6 +142,7 @@ export interface CadastroRecebimentoItemRequest {
 export interface CadastroRecebimentoRequest {
   fornecedor?: string
   fornecedorId?: number
+  previsaoId?: number
   notaFiscal?: string
   data?: string
   itens: CadastroRecebimentoItemRequest[]

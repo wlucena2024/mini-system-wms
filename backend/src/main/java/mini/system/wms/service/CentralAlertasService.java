@@ -17,7 +17,7 @@ import mini.system.wms.util.HorarioOperacional;
 
 @ApplicationScoped
 public class CentralAlertasService {
-    public enum Tipo { ESTOQUE_BAIXO, PEDIDO_ATRASADO, DIVERGENCIA_SEPARACAO, DIVERGENCIA_INVENTARIO }
+    public enum Tipo { ESTOQUE_BAIXO, PEDIDO_ATRASADO, DIVERGENCIA_SEPARACAO, DIVERGENCIA_INVENTARIO, RECEBIMENTO_ATRASADO, DIVERGENCIA_RECEBIMENTO }
     public enum Estado { ABERTOS, CRITICOS, ATENCAO, RESOLVIDOS }
 
     public record Resumo(long abertos, long criticos, long atencao, long resolvidos, long naoLidos) {}
@@ -34,7 +34,8 @@ public class CentralAlertasService {
             where a.armazem_id = :unidade
                 and (a.tipo = 'ESTOQUE_BAIXO' or (a.tipo = 'PEDIDO_ATRASADO' and :pedidos)
                      or (a.tipo = 'DIVERGENCIA_SEPARACAO' and :expedicao)
-                     or (a.tipo = 'DIVERGENCIA_INVENTARIO' and :estoque))
+                     or (a.tipo = 'DIVERGENCIA_INVENTARIO' and :estoque)
+                     or (a.tipo in ('RECEBIMENTO_ATRASADO', 'DIVERGENCIA_RECEBIMENTO') and :recebimentos))
             """;
 
     private static final String SINCRONIZAR = """
@@ -66,6 +67,20 @@ public class CentralAlertasService {
                 from inventario i join produto p on p.id = i.produto_id
                 where i.armazem_id = :unidade and i.aprovadoem is null and i.canceladoem is null
                     and i.saldoanterior <> i.quantidadecontada
+
+                union all
+                select a.tipo, p.id, p.id, 'Previsão ' || p.referencia || ' · ' || p.fornecedor,
+                    a.detalhe, a.critico, a.aberto_em
+                from previsao_recebimento p join previsao_recebimento_totais s
+                    on s.armazem_id = p.armazem_id and s.previsao_id = p.id
+                cross join lateral (values
+                    ('RECEBIMENTO_ATRASADO', s.pendente > 0 and p.prevista_para < cast(:hoje as date),
+                        'Unidades pendentes: ' || s.pendente || ' · Previsto para ' || to_char(p.prevista_para, 'DD/MM/YYYY'),
+                        true, cast(p.prevista_para + 1 as timestamp)),
+                    ('DIVERGENCIA_RECEBIMENTO', s.excedente > 0, 'Unidades excedentes ou fora da previsão: ' || s.excedente,
+                        false, cast(:agora as timestamp))
+                ) a(tipo, abrir, detalhe, critico, aberto_em)
+                where p.armazem_id = :unidade and p.decisao is null and a.abrir
             ), encerrados as (
                 update alerta_operacional a set resolvido_em = greatest(a.aberto_em, coalesce(
                     case a.tipo
@@ -151,7 +166,8 @@ public class CentralAlertasService {
                 .setParameter("usuario", usuario.id).setParameter("unidade", usuario.armazem.id)
                 .setParameter("pedidos", PermissaoTela.PEDIDOS.permite(usuario))
                 .setParameter("expedicao", PermissaoTela.EXPEDICOES.permite(usuario))
-                .setParameter("estoque", PermissaoTela.ESTOQUE.permite(usuario));
+                .setParameter("estoque", PermissaoTela.ESTOQUE.permite(usuario))
+                .setParameter("recebimentos", PermissaoTela.RECEBIMENTOS.permite(usuario));
     }
 
     private void atualizar(Usuario usuario) {

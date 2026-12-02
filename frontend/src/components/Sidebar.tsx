@@ -71,7 +71,8 @@ const GRUPOS: { id: string; label: string; icon: LucideIcon; secoes: { titulo?: 
     { to: '/pedidos/reservas', label: 'Reservas', icon: Boxes },
   ] }] },
   { id: 'entrada', label: 'Entrada', icon: PackageCheck, secoes: [{ items: [
-    { to: '/recebimentos', label: 'Recebimento de mercadorias', icon: PackageCheck },
+    { to: '/recebimentos', label: 'Recebimento de mercadorias', icon: PackageCheck, end: true },
+    { to: '/recebimentos/previsoes', label: 'Recebimentos previstos', icon: ClipboardList },
     { to: ROTA_COLETOR_RECEBIMENTO, label: 'Coletor de recebimento', icon: ScanBarcode },
   ] }] },
   { id: 'saida', label: 'Saída', icon: Truck, secoes: [{ items: [

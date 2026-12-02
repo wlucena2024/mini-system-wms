@@ -39,6 +39,7 @@ import mini.system.wms.repository.RecebimentoRepository;
 @ApplicationScoped
 public class RecebimentoService {
     @jakarta.inject.Inject DadosMestresService entidades;
+    @jakarta.inject.Inject PrevisaoRecebimentoService previsoes;
     @jakarta.inject.Inject
     mini.system.wms.security.ArmazemAutenticado autenticado;
 
@@ -132,6 +133,7 @@ public class RecebimentoService {
         if (entity.status != StatusRecebimento.CANCELADO) {
             throw new ConflictException("Apenas recebimentos cancelados podem ser retomados.");
         }
+        if (entity.previsaoId != null) previsoes.exigirAberta(entity.previsaoId);
         entity.status = StatusRecebimento.RASCUNHO;
         return entity;
     }
@@ -158,6 +160,7 @@ public class RecebimentoService {
         if (entity.status != StatusRecebimento.CONFIRMADO) {
             throw new ConflictException("Apenas recebimentos confirmados podem ser reabertos.");
         }
+        if (entity.previsaoId != null) previsoes.exigirAberta(entity.previsaoId);
         lockItens(entity);
         UUID transacaoId = UUID.randomUUID();
         for (RecebimentoItem item : entity.itens) {
@@ -191,20 +194,29 @@ public class RecebimentoService {
 
     private void preencher(Recebimento entity, CadastroRecebimentoRequest request) {
         String fornecedor = request.fornecedor() == null ? "" : request.fornecedor().strip();
-        if (request.fornecedorId() != null) {
-            fornecedor = request.fornecedorId().equals(entity.fornecedorId) ? entity.fornecedor
-                    : entidades.nomeAtivo(request.fornecedorId(), DadosMestresService.Papel.FORNECEDOR);
+        Long fornecedorId = request.fornecedorId();
+        if (request.previsaoId() != null) {
+            var vinculo = previsoes.exigirAberta(request.previsaoId());
+            if (fornecedorId != null && !fornecedorId.equals(vinculo.fornecedorId())) {
+                throw new ConflictException("O fornecedor deve ser o mesmo da previsão.");
+            }
+            fornecedorId = vinculo.fornecedorId();
+            fornecedor = vinculo.fornecedor();
+        } else if (fornecedorId != null) {
+            fornecedor = fornecedorId.equals(entity.fornecedorId) ? entity.fornecedor
+                    : entidades.nomeAtivo(fornecedorId, DadosMestresService.Papel.FORNECEDOR);
         }
-        if (request.fornecedorId() != null || !java.util.Objects.equals(fornecedor, entity.fornecedor)) {
-            entity.fornecedorId = request.fornecedorId();
+        if (fornecedorId != null || !java.util.Objects.equals(fornecedor, entity.fornecedor)) {
+            entity.fornecedorId = fornecedorId;
         }
+        entity.previsaoId = request.previsaoId();
         String nota = request.notaFiscal() == null ? entity.notaFiscal : request.notaFiscal().strip().toUpperCase(Locale.ROOT);
         if (nota != null && !nota.isEmpty()) {
             if (fornecedor.isEmpty()) throw new BusinessException("Informe o fornecedor da nota fiscal.");
-            var candidatas = request.fornecedorId() == null
+            var candidatas = fornecedorId == null
                     ? repository.find("lower(trim(fornecedor)) = lower(?1) and notaFiscal = ?2", fornecedor, nota)
                     : repository.find("(fornecedorId = ?1 or lower(trim(fornecedor)) = lower(?2)) and notaFiscal = ?3",
-                            request.fornecedorId(), fornecedor, nota);
+                            fornecedorId, fornecedor, nota);
             boolean duplicada = candidatas.list().stream().anyMatch(outra -> !outra.id.equals(entity.id));
             if (duplicada) {
                 throw new ConflictException("Já existe um recebimento para esta nota fiscal e fornecedor.");
@@ -351,6 +363,7 @@ public class RecebimentoService {
             throw new ConflictException(
                     "Recebimento não pode ser confirmado no status " + entity.status);
         }
+        if (entity.previsaoId != null) previsoes.exigirAberta(entity.previsaoId);
         if (entity.notaFiscal != null && entity.itens.stream()
                 .anyMatch(item -> item.quantidadeEfetiva() > 0 && item.custoUnitario == null)) {
             throw new BusinessException("Informe o custo unitário dos itens recebidos da nota fiscal.");

@@ -19,7 +19,11 @@ public record CadastroRecebimentoRequest(
         String fornecedor,
         LocalDate data,
         @NotEmpty List<@NotNull @Valid ItemRequest> itens,
-        @Size(max = 60) String notaFiscal, @Positive Long fornecedorId) {
+        @Size(max = 60) String notaFiscal, @Positive Long fornecedorId, @Positive Long previsaoId) {
+
+    public CadastroRecebimentoRequest(String fornecedor, LocalDate data, List<ItemRequest> itens, String notaFiscal, Long fornecedorId) {
+        this(fornecedor, data, itens, notaFiscal, fornecedorId, null);
+    }
 
     public CadastroRecebimentoRequest(String fornecedor, LocalDate data, List<ItemRequest> itens, String notaFiscal) {
         this(fornecedor, data, itens, notaFiscal, null);

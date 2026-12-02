@@ -42,6 +42,63 @@ class IntegracaoResourceTest {
     @Inject JwtService jwt;
 
     @Test
+    void acompanhaPrevisaoPorProdutoComAtrasoEExcedente() {
+        var loja = unidade(TipoArmazem.LOJA);
+        var outra = unidade(TipoArmazem.LOJA);
+        String slug = given().auth().oauth2(loja.token()).get("/api/auth/eu").then().statusCode(200).extract().path("armazemSlug");
+        String api = "/api/" + slug + "/integracoes/v1";
+        String previsoes = api + "/recebimentos/previsoes";
+        String token = chave(loja, List.of("RECEBIMENTOS")).getString("token");
+        String semEscopo = chave(loja, List.of("ESTOQUE_LEITURA")).getString("token");
+        int fornecedor = given().auth().oauth2(loja.token()).contentType(ContentType.JSON)
+                .body(Map.of("nome", "Fornecedor da previsão", "papeis", List.of("FORNECEDOR"), "ativo", true))
+                .post("/api/catalogo/dados-mestres").then().statusCode(201).extract().path("id");
+        String sku = produto(loja);
+        String excedente = produto(loja);
+        var cadastro = Map.of("fornecedorId", fornecedor, "referencia", "OC-QA",
+                "previstaPara", mini.system.wms.util.HorarioOperacional.hoje().minusDays(2).toString(),
+                "itens", List.of(Map.of("codigoProduto", sku, "quantidade", 5)));
+        String chave = UUID.randomUUID().toString();
+        var criada = api(token, cadastro, chave).post(previsoes).then().statusCode(201)
+                .body("previsao.situacao", equalTo("ABERTA")).body("previsao.atrasada", equalTo(true));
+        int id = criada.extract().path("previsao.id");
+        api(token, cadastro, chave).post(previsoes).then().statusCode(201).body("previsao.id", equalTo(id));
+        api(token, cadastro).post(previsoes).then().statusCode(409);
+        given().auth().oauth2(semEscopo).get(previsoes).then().statusCode(403);
+        given().auth().oauth2(outra.token()).get("/api/recebimentos/previsoes/{id}", id).then().statusCode(404);
+
+        int primeira = api(token, Map.of("previsaoId", id, "notaFiscal", "NF-PREV-01", "itens",
+                List.of(Map.of("codigoProduto", sku, "quantidade", 2, "custoUnitario", 10))))
+                .post(api + "/recebimentos").then().statusCode(201).body("previsaoId", equalTo(id))
+                .body("fornecedorId", equalTo(fornecedor)).extract().path("id");
+        given().auth().oauth2(token).get(previsoes + "/{id}", id).then().statusCode(200)
+                .body("previsao.recebida", equalTo(0)).body("notas[0].status", equalTo("RASCUNHO"));
+        api(token, Map.of()).post(api + "/recebimentos/{id}/confirmar", primeira).then().statusCode(200);
+        given().auth().oauth2(token).queryParam("busca", "OC-QA").get(previsoes).then().statusCode(200)
+                .body("[0].situacao", equalTo("PARCIAL")).body("[0].pendente", equalTo(3));
+
+        int segunda = api(token, Map.of("previsaoId", id, "notaFiscal", "NF-PREV-02", "itens",
+                List.of(Map.of("codigoProduto", excedente, "quantidade", 3, "custoUnitario", 10))))
+                .post(api + "/recebimentos").then().statusCode(201).extract().path("id");
+        api(token, Map.of()).post(api + "/recebimentos/{id}/confirmar", segunda).then().statusCode(200);
+        given().auth().oauth2(token).get(previsoes + "/{id}", id).then().statusCode(200)
+                .body("previsao.situacao", equalTo("COM_DIVERGENCIA"))
+                .body("previsao.pendente", equalTo(3)).body("previsao.excedente", equalTo(3));
+        String alertas = "/api/" + slug + "/alertas/central";
+        for (String tipo : List.of("RECEBIMENTO_ATRASADO", "DIVERGENCIA_RECEBIMENTO")) {
+            given().auth().oauth2(loja.token()).queryParam("tipo", tipo).get(alertas).then().statusCode(200)
+                    .body("alertas.destinoId", hasItem(id));
+        }
+
+        given().auth().oauth2(loja.token()).contentType(ContentType.JSON)
+                .body(Map.of("decisao", "ENCERRADA", "motivo", "Fornecedor confirmou a diferença"))
+                .post("/api/recebimentos/previsoes/{id}/decidir", id).then().statusCode(200)
+                .body("previsao.situacao", equalTo("ENCERRADA")).body("previsao.atrasada", equalTo(false));
+        api(token, Map.of("previsaoId", id, "itens", List.of(Map.of("codigoProduto", sku, "quantidade", 3))))
+                .post(api + "/recebimentos").then().statusCode(409);
+    }
+
+    @Test
     void editaEscoposDaCredencialSemTrocarToken() {
         var unidade = unidade(TipoArmazem.LOJA);
         var outra = unidade(TipoArmazem.LOJA);
@@ -285,11 +342,12 @@ class IntegracaoResourceTest {
     }
 
     private static String produto(Unidade unidade) {
+        String sufixo = UUID.randomUUID().toString().substring(0, 6);
         int medida = given().auth().oauth2(unidade.token()).contentType(ContentType.JSON)
-                .body(Map.of("sigla", "UN", "descricao", "Unidade"))
+                .body(Map.of("sigla", "U" + sufixo, "descricao", "Unidade"))
                 .post("/api/unidades").then().statusCode(201).extract().path("id");
         return given().auth().oauth2(unidade.token()).contentType(ContentType.JSON)
-                .body(Map.of("codigo", "PROD-QA", "nome", "Produto QA", "unidadeMedidaId", medida))
+                .body(Map.of("codigo", "PROD-QA-" + sufixo, "nome", "Produto QA", "unidadeMedidaId", medida))
                 .post("/api/produtos").then().statusCode(201).extract().path("codigo");
     }
 

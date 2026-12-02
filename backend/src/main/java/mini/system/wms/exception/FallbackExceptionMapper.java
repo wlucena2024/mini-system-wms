@@ -67,7 +67,8 @@ public class FallbackExceptionMapper implements ExceptionMapper<Throwable> {
                         : "uq_integracao_destino_nome_em_uso".equals(restricao)
                             ? "Já existe uma integração com este nome."
                             : "uq_armazem_slug".equals(restricao) ? "Este slug já está em uso."
-                            : "uq_entidade_mestre_documento".equals(restricao) ? "Já existe uma entidade com este CPF ou CNPJ nesta unidade." : null;
+                            : "uq_entidade_mestre_documento".equals(restricao) ? "Já existe uma entidade com este CPF ou CNPJ nesta unidade."
+                            : "uq_previsao_referencia".equals(restricao) ? "Já existe uma previsão com esta referência para o fornecedor." : null;
                 if (mensagem != null) {
                     return Response.status(Response.Status.CONFLICT)
                             .entity(ErrorResponse.of(Response.Status.CONFLICT, mensagem, path))

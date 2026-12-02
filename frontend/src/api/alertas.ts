@@ -1,6 +1,6 @@
 import { get, post } from './client'
 
-export type TipoAlerta = 'ESTOQUE_BAIXO' | 'PEDIDO_ATRASADO' | 'DIVERGENCIA_SEPARACAO' | 'DIVERGENCIA_INVENTARIO'
+export type TipoAlerta = 'ESTOQUE_BAIXO' | 'PEDIDO_ATRASADO' | 'DIVERGENCIA_SEPARACAO' | 'DIVERGENCIA_INVENTARIO' | 'RECEBIMENTO_ATRASADO' | 'DIVERGENCIA_RECEBIMENTO'
 export type EstadoAlerta = 'ABERTOS' | 'CRITICOS' | 'ATENCAO' | 'RESOLVIDOS'
 
 export interface AlertaOperacional {

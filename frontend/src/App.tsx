@@ -37,6 +37,7 @@ import { LoginPage } from './pages/LoginPage'
 import { MovimentacoesPage } from './pages/MovimentacoesPage'
 import { PedidosPage } from './pages/PedidosPage'
 import { ProdutosPage } from './pages/ProdutosPage'
+import { PrevisoesRecebimentoPage } from './pages/PrevisoesRecebimentoPage'
 import { RecebimentosPage } from './pages/RecebimentosPage'
 import { ColetorRecebimentoPage } from './pages/ColetorRecebimentoPage'
 import { ColetorSaidaPage } from './pages/ColetorSaidaPage'
@@ -118,6 +119,7 @@ export function App() {
           <Route path="estoque/inventario" element={<InventarioPage />} />
           <Route path="movimentacoes" element={<MovimentacoesPage />} />
           <Route path="recebimentos" element={<RecebimentosPage />} />
+          <Route path="recebimentos/previsoes" element={<PrevisoesRecebimentoPage />} />
           <Route path="pedidos" element={<PedidosPage />} />
           <Route path="pedidos/reservas" element={<PedidosPage somenteReservas />} />
           <Route path="fila-operacional" element={<FilaOperacionalPage />} />

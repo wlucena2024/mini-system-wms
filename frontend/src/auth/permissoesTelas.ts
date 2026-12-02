@@ -77,6 +77,9 @@ export function identificarTela(rota: string) {
   if (normalizada === ROTA_INTEGRACOES) {
     return { permissao: 'INTEGRACOES', rota: normalizada, nome: 'Configurações de integração' } as const
   }
+  if (normalizada === '/recebimentos/previsoes') {
+    return { permissao: 'RECEBIMENTOS', rota: normalizada, nome: 'Recebimentos previstos' } as const
+  }
   if (normalizada === ROTA_COLETOR_RECEBIMENTO) {
     return { permissao: 'RECEBIMENTOS', rota: ROTA_COLETOR_RECEBIMENTO, nome: 'Coletor de recebimento' } as const
   }

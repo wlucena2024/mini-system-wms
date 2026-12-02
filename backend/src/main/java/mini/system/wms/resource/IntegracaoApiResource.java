@@ -51,6 +51,7 @@ import mini.system.wms.service.DadosMestresService;
 import mini.system.wms.service.OperacaoIdempotente;
 import mini.system.wms.service.PedidoService;
 import mini.system.wms.service.RecebimentoService;
+import mini.system.wms.service.PrevisaoRecebimentoService;
 
 @Path("/api/integracao/v1")
 @Produces(MediaType.APPLICATION_JSON)
@@ -65,13 +66,17 @@ public class IntegracaoApiResource {
     public record PedidoEntrada(@NotNull TipoPedido tipo, @Size(max = 255) String cliente, @Positive Long clienteId,
             @Size(max = 255) String plataforma, @Size(max = 255) String numeroExterno,
             CanalPedido canalOperacional, @NotEmpty @Size(max = 500) List<@NotNull @Valid Item> itens) {}
-    public record RecebimentoEntrada(@Size(max = 255) String fornecedor, @Positive Long fornecedorId, LocalDate data, @Size(max = 60) String notaFiscal,
+    public record RecebimentoEntrada(@Size(max = 255) String fornecedor, @Positive Long fornecedorId, LocalDate data, @Size(max = 60) String notaFiscal, @Positive Long previsaoId,
             @NotEmpty @Size(max = 500) List<@NotNull @Valid Item> itens) {}
+    public record ItemPrevisto(@Positive Long produtoId, @Size(max = 100) String codigoProduto, @Positive int quantidade) {}
+    public record PrevisaoEntrada(@NotNull @Positive Long fornecedorId, @NotBlank @Size(max = 100) String referencia,
+            @NotNull LocalDate previstaPara, @NotEmpty @Size(max = 200) List<@NotNull @Valid ItemPrevisto> itens) {}
     public record Contagem(@Positive Long produtoId, @Size(max = 100) String codigoProduto,
             @NotNull @PositiveOrZero Integer quantidade, @NotBlank @Size(max = 160) String motivo) {}
 
     @Context UriInfo uri;
     @jakarta.inject.Inject DadosMestresService entidades;
+    @jakarta.inject.Inject PrevisaoRecebimentoService previsoes;
     private final IntegracaoRequisicao requisicao;
     private final OperacaoIdempotente idempotencia;
     private final ObjectMapper json;
@@ -156,6 +161,30 @@ public class IntegracaoApiResource {
                 () -> PedidoResponse.from(pedidos.confirmarIntegracao(id)));
     }
 
+    @GET @Path("/recebimentos/previsoes")
+    public List<PrevisaoRecebimentoService.Resumo> listarPrevisoes(@QueryParam("busca") String busca,
+            @QueryParam("pagina") @DefaultValue("0") int pagina) {
+        requisicao.registrar("CONSULTA_PREVISOES_RECEBIMENTO", null, RECEBIMENTOS);
+        return previsoes.listar(busca, pagina);
+    }
+
+    @GET @Path("/recebimentos/previsoes/{id}")
+    public PrevisaoRecebimentoService.Detalhe consultarPrevisao(@PathParam("id") long id) {
+        requisicao.registrar("CONSULTA_PREVISAO_RECEBIMENTO", null, RECEBIMENTOS);
+        return previsoes.consultar(id);
+    }
+
+    @POST @Path("/recebimentos/previsoes")
+    public Response criarPrevisao(@HeaderParam("Idempotency-Key") String chave, String corpo) {
+        return escrever("PREVISAO_RECEBIMENTO_CRIADA", RECEBIMENTOS, chave, corpo, 201, () -> {
+            var dados = interpretar(corpo, PrevisaoEntrada.class);
+            var itens = dados.itens().stream().map(i -> new PrevisaoRecebimentoService.Item(
+                    produtoId(i.produtoId(), i.codigoProduto()), i.quantidade())).toList();
+            return previsoes.criar(new PrevisaoRecebimentoService.Cadastro(dados.fornecedorId(), dados.referencia(),
+                    dados.previstaPara(), itens));
+        });
+    }
+
     @POST @Path("/recebimentos")
     public Response criarRecebimento(@HeaderParam("Idempotency-Key") String chave, String corpo) {
         return escrever("RECEBIMENTO_CRIADO", RECEBIMENTOS, chave, corpo, 201, () -> {
@@ -164,7 +193,7 @@ public class IntegracaoApiResource {
                     produtoId(item.produtoId(), item.codigoProduto()), item.quantidade(), item.custoUnitario(),
                     item.codigoLote(), item.validade())).toList();
             return RecebimentoResponse.from(recebimentos.criar(new CadastroRecebimentoRequest(
-                    dados.fornecedor(), dados.data(), itens, dados.notaFiscal(), dados.fornecedorId())));
+                    dados.fornecedor(), dados.data(), itens, dados.notaFiscal(), dados.fornecedorId(), dados.previsaoId())));
         });
     }
 

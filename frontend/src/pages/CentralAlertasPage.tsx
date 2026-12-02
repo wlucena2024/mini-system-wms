@@ -26,6 +26,8 @@ const tipos = {
   DIVERGENCIA_SEPARACAO: {
     rotulo: 'Separação', rota: ROTAS_COLETORES_SAIDA.separacao, acao: 'Abrir separação', parametro: 'documento',
   },
+  RECEBIMENTO_ATRASADO: { rotulo: 'Recebimento atrasado', rota: '/recebimentos/previsoes', acao: 'Abrir previsão', parametro: 'id' },
+  DIVERGENCIA_RECEBIMENTO: { rotulo: 'Divergência de recebimento', rota: '/recebimentos/previsoes', acao: 'Abrir previsão', parametro: 'id' },
   DIVERGENCIA_INVENTARIO: { rotulo: 'Inventário', rota: '/estoque/inventario', acao: 'Abrir contagem', parametro: 'contagem' },
 } as const
 

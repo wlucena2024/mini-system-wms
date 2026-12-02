@@ -1,10 +1,12 @@
 import { TablePanel } from '../components/TablePanel'
 import { PageHeader } from '../components/PageHeader'
 import { FileText, PackageCheck, Pencil, Plus, RotateCcw, ScanBarcode, Trash2 } from 'lucide-react'
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ROTA_COLETOR_RECEBIMENTO } from '../auth/permissoesTelas'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { obterPrevisao, previsaoDisponivel, previsoesKey } from '../api/previsoesRecebimento'
+import { SelecionarPrevisaoRecebimento } from '../components/SelecionarPrevisaoRecebimento'
 import { reabrirRecebimento } from '../api/recebimentos'
 import { ReabrirDocumentoDialog } from '../components/ReabrirDocumentoDialog'
 import { RecebimentoReport } from '../components/RecebimentoReport'
@@ -50,6 +52,7 @@ interface ItemForm {
 interface FormState {
   fornecedor: string
   fornecedorId?: number
+  previsaoId?: number
   notaFiscal: string
   data: string
   itens: ItemForm[]
@@ -84,6 +87,11 @@ export function RecebimentosPage() {
   const query = useRecebimentos()
   const coletorAtivo = useStatusColetor().data?.ativo
   const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const abrirComPrevisao = Number(params.get('previsao'))
+  const previsaoInicial = useQuery({ queryKey: [...previsoesKey, 'detalhe', abrirComPrevisao],
+    enabled: Number.isSafeInteger(abrirComPrevisao) && abrirComPrevisao > 0,
+    queryFn: () => obterPrevisao(abrirComPrevisao) })
   const produtosQuery = useProdutosParaRecebimento()
   const criar = useCriarRecebimento()
   const editar = useEditarRecebimento()
@@ -101,6 +109,25 @@ export function RecebimentosPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [itensError, setItensError] = useState<string | null>(null)
   const [pending, setPending] = useState<PendingAction | null>(null)
+
+  useEffect(() => {
+    if (abrirComPrevisao <= 0 || (!previsaoInicial.data && !previsaoInicial.error)) return
+    const previsao = previsaoInicial.data?.previsao
+    if (previsao && previsaoDisponivel(previsao)) {
+      setEditing(null)
+      setForm({ ...EMPTY_FORM, previsaoId: previsao.id, fornecedorId: previsao.fornecedorId, fornecedor: previsao.fornecedor })
+      setFieldErrors({})
+      setItensError(null)
+      setModalOpen(true)
+    } else {
+      showToast(previsaoInicial.error?.message ?? 'A previsão está encerrada ou cancelada.', 'error')
+    }
+    setParams((atuais) => {
+      const proximos = new URLSearchParams(atuais)
+      proximos.delete('previsao')
+      return proximos
+    }, { replace: true })
+  }, [abrirComPrevisao, previsaoInicial.data, previsaoInicial.error, setParams, showToast])
 
   const produtosSelecionaveis = new Map((produtosQuery.data ?? []).map((produto) => [produto.id, produto]))
   for (const item of editing?.itens ?? []) {
@@ -133,6 +160,7 @@ export function RecebimentosPage() {
     setForm({
       fornecedor: recebimento.fornecedor ?? '',
       fornecedorId: recebimento.fornecedorId ?? undefined,
+      previsaoId: recebimento.previsaoId ?? undefined,
       notaFiscal: recebimento.notaFiscal ?? '',
       data: recebimento.data,
       itens: recebimento.itens.map((item) => ({
@@ -222,6 +250,7 @@ export function RecebimentosPage() {
 
     const body: CadastroRecebimentoRequest = {
       fornecedorId: form.fornecedorId,
+      previsaoId: form.previsaoId,
       fornecedor: form.fornecedor.trim() ? form.fornecedor.trim() : undefined,
       notaFiscal: form.notaFiscal.trim(),
       data: form.data.trim() ? form.data.trim() : undefined,
@@ -335,7 +364,10 @@ export function RecebimentosPage() {
                     <tr key={recebimento.id}>
                       <td className="table__num">{recebimento.id}</td>
                       <td>{recebimento.notaFiscal || '—'}</td>
-                      <td>{recebimento.fornecedor ?? '-'}</td>
+                      <td>{recebimento.fornecedor ?? '-'}
+                        {recebimento.previsaoId && <Link className="cell-sub"
+                          to={'/recebimentos/previsoes?id=' + recebimento.previsaoId}>Previsão #{recebimento.previsaoId}</Link>}
+                      </td>
                       <td>{recebimento.data}</td>
                       <td>{recebimento.itens.length}</td>
                       <td className="table__num">{formatarMoeda(recebimento.valorTotal)}</td>
@@ -446,6 +478,11 @@ export function RecebimentosPage() {
             }
         >
           <form id="recebimento-form" className="form form--grid" onSubmit={handleSubmit} noValidate>
+            <div className="field field--wide">
+              <SelecionarPrevisaoRecebimento selecionada={form.previsaoId}
+                onChange={(p) => setForm((f) => ({ ...f, previsaoId: p?.id,
+                  fornecedor: p?.fornecedor ?? f.fornecedor, fornecedorId: p?.fornecedorId ?? f.fornecedorId }))} />
+            </div>
             <div className="field">
               <label className="field__label" htmlFor="recebimento-fornecedor">
                 Fornecedor
@@ -455,6 +492,7 @@ export function RecebimentosPage() {
                   className="field__input"
                   type="text"
                   value={form.fornecedor}
+                  readOnly={Boolean(form.previsaoId)}
                   aria-invalid={Boolean(fieldErrors.fornecedor)}
                   aria-describedby={
                     fieldErrors.fornecedor ? 'recebimento-fornecedor-error' : undefined
@@ -465,8 +503,8 @@ export function RecebimentosPage() {
                   id="recebimento-fornecedor-error"
                   message={fieldErrors.fornecedor}
               />
-            <SelecionarEntidade papel="FORNECEDOR" selecionada={form.fornecedorId} nome={form.fornecedor}
-                onChange={(entidade) => setForm((f) => ({ ...f, fornecedorId: entidade?.id, fornecedor: entidade?.nome ?? f.fornecedor }))} />
+              {!form.previsaoId && <SelecionarEntidade papel="FORNECEDOR" selecionada={form.fornecedorId} nome={form.fornecedor}
+                onChange={(entidade) => setForm((f) => ({ ...f, fornecedorId: entidade?.id, fornecedor: entidade?.nome ?? f.fornecedor }))} />}
             </div>
 
             <div className="field">

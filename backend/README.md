@@ -112,6 +112,16 @@ Em pedidos, recebimentos, expedições e cargas, selecione um cadastro ou inform
 
 Na API de integração, use `/api/{slug}/integracoes/v1/dados-mestres`. As consultas usam o escopo `DADOS_MESTRES_LEITURA`, e a criação e atualização usam `DADOS_MESTRES_ESCRITA` com `Idempotency-Key`. Informe `clienteId` no pedido, `fornecedorId` no recebimento ou `transportadoraId` na expedição com os escopos operacionais de cada rota. O Swagger da unidade traz os detalhes e exemplos. Os logs dos endpoints de dados mestres registram o resultado da operação sem copiar o corpo com dados de contato.
 
+### Recebimentos previstos
+
+Aplique `db/032-recebimentos-previstos.sql` após a migração 031. Para papéis separados, conceda `SELECT, INSERT, UPDATE` em `previsao_recebimento`, `SELECT, INSERT` em `previsao_recebimento_item`, `SELECT` nas visões `previsao_recebimento_saldo` e `previsao_recebimento_totais` e `USAGE` em `previsao_recebimento_id_seq`.
+
+Em **Entrada › Recebimentos previstos**, cadastre fornecedor, referência e data esperada, além das quantidades por SKU. O operador pode iniciar uma nota pela previsão ou vinculá-la ao editar uma nota em rascunho. A previsão acompanha entregas parciais e soma somente as quantidades físicas das notas confirmadas. O saldo pendente e o excedente são calculados separadamente por SKU. Enquanto a previsão estiver aberta, reabrir uma nota vinculada retira suas quantidades do realizado até uma nova confirmação.
+
+A Central de Alertas sinaliza previsões vencidas com saldo pendente e entradas excedentes ou com SKUs fora da previsão. O supervisor pode cancelar uma previsão sem mercadoria recebida ou encerrar uma entrega parcial ou divergente com justificativa. Previsões canceladas ou encerradas bloqueiam novas entradas vinculadas.
+
+A API `/api/{slug}/integracoes/v1/recebimentos/previsoes` permite consultar e criar previsões com o escopo `RECEBIMENTOS`. Use `Idempotency-Key` no cadastro e envie `previsaoId` na criação da nota para fazer o vínculo. O Swagger da unidade traz os exemplos.
+
 ### Central de Alertas
 
 Aplique `db/022-central-de-alertas.sql` após a migração 021. Para ambientes com usuário de execução separado, conceda `SELECT`, `INSERT` e `UPDATE` em `alerta_operacional` e `alerta_operacional_atualizacao`, `SELECT` e `INSERT` em `alerta_operacional_leitura` e `USAGE` na sequência de `alerta_operacional`.

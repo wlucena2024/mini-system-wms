@@ -17,7 +17,7 @@ public class VerificacaoBanco {
                     ('endereco_estoque'), ('saldo_endereco'), ('reserva_endereco'), ('movimento_endereco'),
                     ('tarefa_pedido'), ('retorno_estoque'), ('transferencia_estoque'), ('recebimento_transferencia'),
                     ('carga_transporte'), ('carga_expedicao'), ('carga_evento'),
-                    ('entidade_mestre'), ('lote_estoque'), ('saldo_lote'), ('reserva_lote'), ('movimento_lote')) as esperada(nome)
+                    ('entidade_mestre'), ('previsao_recebimento'), ('previsao_recebimento_item'), ('lote_estoque'), ('saldo_lote'), ('reserva_lote'), ('movimento_lote')) as esperada(nome)
                 where not exists (
                     select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
                     where n.nspname = 'public' and c.relname = esperada.nome and c.relrowsecurity
@@ -31,7 +31,7 @@ public class VerificacaoBanco {
                     ('expedicao','expedido_por_id'), ('recebimento','confirmado_em'), ('recebimento','confirmado_por_id'),
                     ('leitura_saida','lido_em'), ('leitura_saida','endereco_id'), ('leitura_recebimento','lido_em'),
                     ('inventario','endereco_id'), ('inventario','ultima_movimentacao_endereco_id'),
-                    ('armazem','slug'), ('pedido','cliente_id'), ('recebimento','fornecedor_id'),
+                    ('armazem','slug'), ('pedido','cliente_id'), ('recebimento','fornecedor_id'), ('recebimento','previsao_id'),
                     ('expedicao','transportadora_id'), ('carga_transporte','transportadora_id'), ('vinculo_transferencia','ativo'), ('produto','controla_lote'), ('recebimento_item','codigo_lote'),
                     ('recebimento_item','validade'), ('leitura_recebimento','codigo_lote'), ('leitura_saida','saldo_lote_id'),
                     ('inventario','saldo_lote_id'), ('inventario','codigo_lote'), ('inventario','ultima_movimentacao_lote_id'),
@@ -39,7 +39,8 @@ public class VerificacaoBanco {
                     as esperada(tabela,coluna)
                 where not exists (select 1 from information_schema.columns c where c.table_schema = 'public'
                     and c.table_name = esperada.tabela and c.column_name = esperada.coluna)
-            )
+            ) and coalesce(has_table_privilege(current_user, to_regclass('public.previsao_recebimento_totais'), 'SELECT'), false)
+              and coalesce(has_table_privilege(current_user, to_regclass('public.previsao_recebimento_saldo'), 'SELECT'), false)
             """;
 
     private record Resultado(boolean pronto, long verificadoEm) {}

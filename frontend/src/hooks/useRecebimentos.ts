@@ -30,6 +30,7 @@ export function useStatusColetor(habilitado = true) {
 /** Invalida recebimentos e produtos (confirmar/cancelar mexem nos saldos). */
 export function invalidarRecebimentos(queryClient: ReturnType<typeof useQueryClient>) {
   queryClient.invalidateQueries({ queryKey: RECEBIMENTOS_KEY })
+  queryClient.invalidateQueries({ queryKey: ['previsoes-recebimento'] })
   queryClient.invalidateQueries({ queryKey: PRODUTOS_KEY })
   queryClient.invalidateQueries({ queryKey: ['movimentacoes'] })
   queryClient.invalidateQueries({ queryKey: ['financeiro'] })
