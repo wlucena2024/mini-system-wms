@@ -1,4 +1,4 @@
-import { get, post, postCsv } from './client'
+import { get, post, postCsv, postIdempotente } from './client'
 import type {
   CadastroPedidoRequest,
   ImportarCsvResult,
@@ -7,6 +7,8 @@ import type {
   StatusPedido,
   TipoPedido,
 } from './types'
+
+import type { PaginaConsulta } from './paginacao'
 
 const BASE = '/pedidos'
 
@@ -17,8 +19,14 @@ export interface ListarPedidosFiltro {
   fim?: string
 }
 
-export function criarPedido(body: CadastroPedidoRequest): Promise<PedidoResponse> {
-  return post<PedidoResponse>(BASE, body)
+export function criarPedido(body: CadastroPedidoRequest, chave: string): Promise<PedidoResponse> {
+  return postIdempotente<PedidoResponse>(BASE, body, chave)
+}
+
+export function listarPaginaPedidos(filtro: ListarPedidosFiltro, somenteReservas: boolean, pagina: number, busca: string) {
+  return get<PaginaConsulta<PedidoResponse>>(somenteReservas ? BASE + '/reservas/paginadas' : BASE + '/paginados', {
+    tipo: filtro.tipo, status: filtro.status, inicio: filtro.inicio, fim: filtro.fim, pagina, busca: busca || undefined,
+  })
 }
 
 export function listarPedidos(filtro: ListarPedidosFiltro = {}): Promise<PedidoResponse[]> {

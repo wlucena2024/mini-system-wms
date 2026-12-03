@@ -15,6 +15,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import mini.system.wms.api.dto.armazem.OperadorRequest;
+import mini.system.wms.api.dto.armazem.MeuAcessoRequest;
 import mini.system.wms.api.dto.armazem.SituacaoUsuarioRequest;
 import mini.system.wms.api.dto.armazem.UsuarioUnidadeResponse;
 import mini.system.wms.service.ArmazemService;
@@ -38,6 +39,13 @@ public class UsuariosDaUnidadeResource {
     public Response criar(@NotNull @Valid OperadorRequest request) {
         return Response.status(Response.Status.CREATED).entity(service.criarOperador(null, request))
                 .header("Cache-Control", "no-store").build();
+    }
+
+    @PUT
+    @Path("/meu-acesso")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public ArmazemService.AtualizacaoMeuAcesso editarMeuAcesso(@NotNull @Valid MeuAcessoRequest request) {
+        return service.editarMeuAcesso(request);
     }
 
     @PUT

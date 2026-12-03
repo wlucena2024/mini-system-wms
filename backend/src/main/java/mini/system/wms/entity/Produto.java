@@ -70,6 +70,7 @@ public class Produto {
 
     @OneToMany(mappedBy = "produto", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id")
+    @org.hibernate.annotations.BatchSize(size = 50)
     public List<ProdutoEmbalagem> embalagens = new ArrayList<>();
 
     public String ean13Base() {

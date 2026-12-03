@@ -20,7 +20,7 @@ import { FieldError } from '../components/FieldError'
 import { PageHeader } from '../components/PageHeader'
 import { Spinner } from '../components/Spinner'
 import { TablePanel } from '../components/TablePanel'
-import { invalidarExpedicoes, useStatusColetoresSaida } from '../hooks/useExpedicoes'
+import { invalidarAcompanhamentoSaida, invalidarExpedicoes, useStatusColetoresSaida } from '../hooks/useExpedicoes'
 import { useToast } from '../hooks/useToast'
 
 const TEXTO = {
@@ -149,6 +149,7 @@ function Conferencia({ etapa, id, onOcupado, onConcluir }: ConferenciaProps) {
       const atualizada = await acao()
       if (atualizada) {
         queryClient.setQueryData(chave, atualizada)
+        invalidarAcompanhamentoSaida(queryClient)
         setMensagem(retorno)
       } else {
         onConcluir(irCheckout)
@@ -262,8 +263,8 @@ function Conferencia({ etapa, id, onOcupado, onConcluir }: ConferenciaProps) {
             <span className="field__label">Lote da retirada</span>
             <select className="field__input" value={saldoLote} onChange={(e) => setSaldoLote(e.target.value)} disabled={pendente}>
               <option value="">Sem lote selecionado</option>
-              {lotes.map((lote) => <option key={lote.saldoId} value={lote.saldoId}>
-                {lote.sku} · {lote.lote} · {lote.endereco ?? 'Sem endereço'} · {lote.separadas}/{lote.quantidade}
+              {lotes.map((lote) => <option key={lote.saldoId} value={lote.saldoId} disabled={lote.bloqueado}>
+                {lote.sku} · {lote.lote} · {lote.endereco ?? 'Sem endereço'} · {lote.separadas}/{lote.quantidade}{lote.bloqueado && ' · Bloqueado'}
               </option>)}
             </select>
           </label>}
@@ -303,7 +304,7 @@ function Conferencia({ etapa, id, onOcupado, onConcluir }: ConferenciaProps) {
               <tr key={item.produtoId}>
                 <td><strong>{item.produtoNome}</strong><br />{item.produtoCodigo}
                   {item.lotes?.map((lote) => <span className="cell-sub" key={lote.saldoId}>
-                    Lote {lote.lote} · {lote.validade.split('-').reverse().join('/')} · {lote.endereco ?? 'Sem endereço'} · {lote.separadas}/{lote.quantidade}
+                    Lote {lote.lote} · {lote.validade.split('-').reverse().join('/')} · {lote.endereco ?? 'Sem endereço'} · {lote.separadas}/{lote.quantidade}{lote.bloqueado && ' · Bloqueado'}
                   </span>)}
                   {item.enderecos?.map((posicao) => <span className="cell-sub" key={posicao.enderecoId}>
                     {posicao.codigo} · {posicao.separadas} de {posicao.quantidade} separadas

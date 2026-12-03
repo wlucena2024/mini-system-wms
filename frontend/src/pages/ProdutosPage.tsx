@@ -1,4 +1,5 @@
 import { TablePanel } from '../components/TablePanel'
+import { PaginacaoLista } from '../components/PaginacaoLista'
 import { PageHeader } from '../components/PageHeader'
 import { Package, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
@@ -93,7 +94,10 @@ export function ProdutosPage() {
   const { showToast } = useToast()
 
   const [filtroAtivo, setFiltroAtivo] = useState<FiltroAtivo>(EMPTY_FILTRO)
-  const query = useProdutos(filtroToParam(filtroAtivo))
+  const [busca, setBusca] = useState('')
+  const [pagina, setPagina] = useState(0)
+  const query = useProdutos(filtroToParam(filtroAtivo), pagina, busca.trim())
+  const produtos = query.data?.registros ?? []
   const unidadesQuery = useUnidadesParaProduto()
   const criar = useCriarProduto()
   const atualizar = useAtualizarProduto()
@@ -323,6 +327,11 @@ export function ProdutosPage() {
         </p>
 
         <div className="filters">
+          <label className="field">
+            <span className="field__label">Buscar produto</span>
+            <input className="field__input" type="search" placeholder="SKU, nome ou código de barras" value={busca}
+              maxLength={160} onChange={(e) => { setBusca(e.target.value); setPagina(0) }} />
+          </label>
           <div className="field">
             <label className="field__label" htmlFor="filtro-ativo">
               Situacao
@@ -331,7 +340,7 @@ export function ProdutosPage() {
                 id="filtro-ativo"
                 className="field__input"
                 value={filtroAtivo}
-                onChange={(e) => setFiltroAtivo(e.target.value as FiltroAtivo)}
+                onChange={(e) => { setFiltroAtivo(e.target.value as FiltroAtivo); setPagina(0) }}
             >
               <option value="true">Ativos</option>
               <option value="false">Inativos</option>
@@ -349,10 +358,10 @@ export function ProdutosPage() {
             />
         )}
 
-        {query.isSuccess && query.data.length === 0 && (
+        {query.isSuccess && produtos.length === 0 && (
             <EmptyState
                 title="Nenhum produto"
-                message="Cadastre o primeiro produto."
+                message={busca.trim() || pagina > 0 ? 'Ajuste os filtros ou volte à página anterior.' : 'Cadastre o primeiro produto.'}
                 action={
                   <Button
                       variant="primary"
@@ -365,8 +374,8 @@ export function ProdutosPage() {
             />
         )}
 
-        {query.isSuccess && query.data.length > 0 && (
-            <TablePanel title="Produtos cadastrados" count={query.data.length}>
+        {query.isSuccess && produtos.length > 0 && (
+            <TablePanel title="Produtos cadastrados" count={produtos.length}>
               <table className="table">
                 <thead>
                 <tr>
@@ -384,7 +393,7 @@ export function ProdutosPage() {
                 </tr>
                 </thead>
                 <tbody>
-                {query.data.map((produto) => {
+                {produtos.map((produto) => {
                   const baixo = produto.ativo && isEstoqueBaixo(produto)
                   const temEstoque = produto.saldoFisico > 0
                   return (
@@ -456,6 +465,7 @@ export function ProdutosPage() {
               </table>
             </TablePanel>
         )}
+        <PaginacaoLista pagina={pagina} temMais={query.data?.temMais} carregando={query.isFetching} mudar={setPagina} />
 
         <Modal
             open={modalOpen}

@@ -27,8 +27,9 @@ final class AcessoTelas {
             case "recebimentos" -> RECEBIMENTOS.permite(usuario);
             case "expedicoes", "fila-operacional", "cargas" -> EXPEDICOES.permite(usuario);
             case "estrategias" -> ESTRATEGIAS.permite(usuario) && (leitura || ESTRATEGIAS_EDITAR.permite(usuario));
-            case "integracoes" -> (rota.equals("/api/integracoes/logs") || rota.startsWith("/api/integracoes/logs/"))
-                    ? leitura && INTEGRACOES.permite(usuario) : usuario.perfil == PerfilUsuario.SUPERVISOR;
+            case "integracoes" -> INTEGRACOES.permite(usuario)
+                    && ((rota.equals("/api/integracoes/logs") || rota.startsWith("/api/integracoes/logs/"))
+                            ? leitura : usuario.perfil == PerfilUsuario.SUPERVISOR);
             case "dashboard" -> leitura && DASHBOARD.permite(usuario);
             case "financeiro" -> leitura && DASHBOARD.permite(usuario);
             case "pedidos" -> switch (rota) {

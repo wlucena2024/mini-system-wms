@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import type { FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { consultarCiclo, ciclosKey, podeContarCiclo } from '../api/ciclosInventario'
 import { get, post } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { Button } from '../components/Button'
@@ -33,7 +34,11 @@ export function InventarioPage() {
   const { usuario } = useAuth()
   const cache = useQueryClient()
   const [pagina, setPagina] = useState(0)
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
+  const cicloParam = Number(params.get('ciclo'))
+  const temCiclo = Number.isSafeInteger(cicloParam) && cicloParam > 0
+  const ciclo = useQuery({ queryKey: [...ciclosKey, 'tarefa', cicloParam], enabled: temCiclo,
+    queryFn: () => consultarCiclo(cicloParam) })
   const contagemId = Number(params.get('contagem'))
   const consultaDireta = Number.isSafeInteger(contagemId) && contagemId > 0
   const [produtoId, selecionar] = useState('')
@@ -50,9 +55,11 @@ export function InventarioPage() {
     queryFn: async () => consultaDireta ? [await get<Registro>(BASE + '/' + contagemId)] : get<Registro[]>(BASE, { pagina }),
   })
   const salvar = useMutation({
-    mutationFn: (dados: { produtoId: number; quantidade: number; motivo: string; enderecoId: number | null; saldoLoteId?: number }) =>
+    mutationFn: (dados: { produtoId: number; quantidade: number; motivo: string; enderecoId: number | null; saldoLoteId?: number; cicloId?: number }) =>
       post<Registro>(BASE, dados),
-    onSuccess: () => {
+    onSuccess: (registro) => {
+      if (temCiclo) setParams({ contagem: String(registro.id) }, { replace: true })
+      void cache.invalidateQueries({ queryKey: ciclosKey })
       contar('')
       justificar('')
       setPagina(0)
@@ -69,9 +76,12 @@ export function InventarioPage() {
   function registrar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
     decidir.reset()
-    salvar.mutate({ produtoId: Number(produtoId), quantidade: Number(quantidade), motivo: motivo.trim(),
-      enderecoId: !controlaLote && endereco ? Number(endereco) : null,
-      saldoLoteId: controlaLote ? Number(saldoLote) : undefined })
+    const tarefa = ciclo.data
+    if (temCiclo && (!tarefa || !podeContarCiclo(tarefa, usuario))) return
+    salvar.mutate({ produtoId: tarefa?.produtoId ?? Number(produtoId), quantidade: Number(quantidade), motivo: motivo.trim(),
+      enderecoId: tarefa ? tarefa.enderecoId : !controlaLote && endereco ? Number(endereco) : null,
+      saldoLoteId: tarefa ? tarefa.saldoLoteId ?? undefined : controlaLote ? Number(saldoLote) : undefined,
+      cicloId: tarefa?.id })
   }
 
   return (
@@ -79,8 +89,16 @@ export function InventarioPage() {
       <PageHeader title="Inventário" icon={ClipboardList}>
         {consultaDireta && <Link to="/estoque/inventario" className="btn btn--secondary">Ver todas as contagens</Link>}
       </PageHeader>
-      <form className="filters" onSubmit={registrar}>
-        <div className="field">
+      {temCiclo && <div className="panel">
+        <Link to="/estoque/inventario/ciclos">Voltar ao inventário cíclico</Link>
+        {ciclo.isLoading && <p role="status">Carregando tarefa…</p>}
+        {ciclo.error && <p role="alert">{ciclo.error.message}</p>}
+        {ciclo.data && <p>{ciclo.data.sku} · {ciclo.data.produto}
+          {ciclo.data.lote && ' · Lote ' + ciclo.data.lote}{ciclo.data.endereco && ' · ' + ciclo.data.endereco}</p>}
+        {ciclo.data && !podeContarCiclo(ciclo.data, usuario) && <p>Esta tarefa está indisponível para contagem por sua conta.</p>}
+      </div>}
+      {(!temCiclo || (ciclo.data && podeContarCiclo(ciclo.data, usuario))) && <form className="filters" onSubmit={registrar}>
+        {!temCiclo && <><div className="field">
           <label className="field__label" htmlFor="contagem-produto">Produto</label>
           <select required id="contagem-produto" className="field__input" value={produtoId}
             onChange={(evento) => { selecionar(evento.target.value); setSaldoLote(''); setEndereco('') }}>
@@ -97,7 +115,7 @@ export function InventarioPage() {
             <option value="">Produto inteiro</option>
             {enderecos.data?.map((item) => <option key={item.id} value={item.id}>{item.codigo}</option>)}
           </select>
-        </label>}
+        </label>}</>}
         <div className="field">
           <label className="field__label" htmlFor="contagem-quantidade">Quantidade física na unidade base</label>
           <input required id="contagem-quantidade" className="field__input" type="number" min={0} max={2147483647}
@@ -108,8 +126,8 @@ export function InventarioPage() {
           <input required id="contagem-motivo" className="field__input" maxLength={160}
             value={motivo} onChange={(evento) => justificar(evento.target.value)} />
         </div>
-        <Button type="submit" disabled={salvar.isPending || !motivo.trim() || (controlaLote && !saldoLote)}>Registrar contagem</Button>
-      </form>
+        <Button type="submit" disabled={salvar.isPending || !motivo.trim() || (!temCiclo && controlaLote && !saldoLote)}>Registrar contagem</Button>
+      </form>}
       {(salvar.error || decidir.error || produtos.error || registros.error) && (
         <p role="alert" className="state--error">
           {(salvar.error ?? decidir.error ?? produtos.error ?? registros.error)?.message}

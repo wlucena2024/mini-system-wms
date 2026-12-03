@@ -29,8 +29,8 @@ public class DashboardService {
 
     public record Tracking(long abertos, long reservados, long atrasados, long separacao, long conferencia,
             long conferidos, long expedidos, int prazoDias) {}
-    public record PedidoDetalhe(Long id, String numero, String cliente, String status, LocalDate data,
-            LocalDateTime criadoEm, LocalDate prazo, long processadas, long previstas) {}
+    public record PedidoDetalhe(Long id, String numero, String cliente, String status, String statusOperacional,
+            LocalDate data, LocalDateTime criadoEm, LocalDate prazo, long processadas, long previstas, Long expedicaoId) {}
     public record PaginaPedidos(List<PedidoDetalhe> pedidos, boolean temMais) {}
     public record Estoque(long produtos, long unidades, long reservadas, long abaixoMinimo, BigDecimal valor,
             long semCusto, long inventariados, long semDivergencia) {}
@@ -44,9 +44,8 @@ public class DashboardService {
             with fatos as (
                 select p.id, p.numero, p.cliente, p.status, p.data, p.criado_em,
                        p.data + cast(:prazo as integer) as prazo, p.separado_em, p.checkout_em,
-                       (%s) as aberto,
-                       case when p.checkout_em is not null or volumes.tem_volumes then 'CHECKOUT_VOLUMES'
-                           else coalesce(p.fluxo_saida, :fluxoPadrao) end as fluxo,
+                       (%s) as aguarda_expedicao,
+                       (%s) as fluxo,
                        coalesce(itens.previstas, 0) as previstas,
                        coalesce(leituras.separadas, 0) as separadas,
                        coalesce(leituras.conferidas, 0) as conferidas,
@@ -65,17 +64,22 @@ public class DashboardService {
                 ) volumes on true
                 where p.status <> 'CANCELADO'
             ), fases as (
-                select *, aberto and (checkout_em is not null or (fluxo = 'CONFERENCIA_ITEM' and separado_em is not null
+                select *, (%s) as preparo from fatos
+            ), conferencia as (
+                select *, aguarda_expedicao and (preparo = 'CONFERIDO' or (preparo = 'CONFERENCIA_ITEM'
                     and previstas > 0 and conferidas >= previstas)) as conferido,
                     status = 'EXPEDIDO' as expedido
-                from fatos
-            ), grupos as (
-                select *, status = 'RESERVADO' as reservado, aberto and prazo < :hoje as atrasado,
-                    aberto and separado_em is null and fluxo <> 'BALCAO' as em_separacao,
-                    aberto and separado_em is not null and not conferido and fluxo <> 'BALCAO' as em_conferencia
                 from fases
+            ), grupos as (
+                select *, aguarda_expedicao and not conferido as aberto,
+                    status = 'RESERVADO' and not conferido as reservado,
+                    aguarda_expedicao and prazo < :hoje as atrasado,
+                    aguarda_expedicao and preparo = 'SEPARACAO' as em_separacao,
+                    aguarda_expedicao and not conferido and preparo in ('CHECKOUT', 'CONFERENCIA_ITEM') as em_conferencia
+                from conferencia
             )
-            """.formatted(PedidoRepository.SQL_PEDIDO_ABERTO);
+            """.formatted(PedidoRepository.SQL_PEDIDO_ABERTO, SaidaPedidoSql.FLUXO.formatted("volumes.tem_volumes"),
+                    SaidaPedidoSql.ETAPA_PREPARO);
 
     private final EntityManager em;
     private final EstrategiaService estrategias;
@@ -107,17 +111,21 @@ public class DashboardService {
         }
         int prazo = estrategias.getPedido().prazoExpedicaoDashboard;
         List<Object[]> linhas = consultaTracking("""
-                select id, numero, cliente, status, data, criado_em, prazo,
+                select id, numero, cliente, status, case when conferido then 'CONFERIDO' else status end,
+                    data, criado_em, prazo,
                     case when conferido then previstas when em_separacao then separadas
                         when fluxo = 'CONFERENCIA_ITEM' then conferidas else embaladas end,
-                    previstas
+                    previstas, case when conferido then (
+                        select e.id from expedicao e where e.pedido_id = grupos.id and e.status = 'PENDENTE'
+                    ) end
                 from grupos where %s order by data desc, id desc
                 """.formatted(grupo.coluna), prazo)
                 .setFirstResult(pagina * TAMANHO_PAGINA).setMaxResults(TAMANHO_PAGINA + 1).getResultList();
 
         var pedidos = linhas.stream().limit(TAMANHO_PAGINA).map(linha -> new PedidoDetalhe(
-                inteiro(linha[0]), (String) linha[1], (String) linha[2], (String) linha[3],
-                data(linha[4]), dataHora(linha[5]), data(linha[6]), inteiro(linha[7]), inteiro(linha[8]))).toList();
+                inteiro(linha[0]), (String) linha[1], (String) linha[2], (String) linha[3], (String) linha[4],
+                data(linha[5]), dataHora(linha[6]), data(linha[7]), inteiro(linha[8]), inteiro(linha[9]),
+                linha[10] == null ? null : inteiro(linha[10]))).toList();
         return new PaginaPedidos(pedidos, linhas.size() > TAMANHO_PAGINA);
     }
 

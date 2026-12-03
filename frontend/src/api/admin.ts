@@ -22,6 +22,10 @@ export interface CadastroOperador {
   funcaoConferente?: boolean
 }
 
+export function editarMeuAcesso(permissoesTelas: PermissaoTela[], funcaoSeparador: boolean, funcaoConferente: boolean) {
+  return put<{ reautenticar: boolean }>('/usuarios/meu-acesso', { permissoesTelas, funcaoSeparador, funcaoConferente })
+}
+
 export function criarOperador(unidadeId: number | undefined, cadastro: CadastroOperador) {
   return post<SenhaTemporariaResponse>(rotaUsuarios(unidadeId), cadastro)
 }

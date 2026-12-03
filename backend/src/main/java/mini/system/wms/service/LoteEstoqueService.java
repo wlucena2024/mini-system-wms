@@ -20,11 +20,12 @@ import mini.system.wms.util.HorarioOperacional;
 @ApplicationScoped
 public class LoteEstoqueService {
     public record Saldo(long saldoId, long produtoId, String sku, String produto, String lote, LocalDate validade,
-            Long enderecoId, String endereco, int quantidade, int reservado) {}
+            Long enderecoId, String endereco, int quantidade, int reservado, long loteId, boolean bloqueado) {}
+    public record DestinoReserva(long loteId, long saldoId, String lote, String endereco, int quantidade) {}
     public record LoteExpedido(long saldoId, String lote, LocalDate validade, int devolvivel) {}
 
     public record Separacao(long saldoId, String lote, LocalDate validade, Long enderecoId, String endereco,
-            int quantidade, int separadas) {}
+            int quantidade, int separadas, boolean bloqueado) {}
     public record Movimento(long id, long saldoId, String sku, String lote, String endereco,
             int quantidade, String tipo, Long documentoId, java.time.LocalDateTime ocorridoEm, String motivo) {}
     public record Mover(@NotNull Long saldoId, Long destinoId, @Positive int quantidade,
@@ -33,7 +34,7 @@ public class LoteEstoqueService {
 
     private static final String SALDOS = """
             select s.id, l.produto_id, p.codigo, p.nome, l.codigo, l.validade, s.endereco_id, e.codigo,
-                s.quantidade, coalesce(r.quantidade, 0), l.id
+                s.quantidade, coalesce(r.quantidade, 0), l.id, l.bloqueado_em is not null
             from saldo_lote s join lote_estoque l on l.id = s.lote_id join produto p on p.id = l.produto_id
             left join endereco_estoque e on e.id = s.endereco_id
             left join lateral (select sum(quantidade) as quantidade from reserva_lote where saldo_id = s.id) r on true
@@ -122,6 +123,7 @@ public class LoteEstoqueService {
         var row = buscarSaldo(produto, saldoId);
         if (exigirValidade) exigirValido((String) row[4], data(row[5]));
         if (diferenca < 0) {
+            if (exigirValidade && (boolean) row[11]) throw loteBloqueado((String) row[4]);
             exigirLivre(row, -diferenca);
             retirar(row, -diferenca, tipo, documento, motivo);
         } else if (diferenca > 0) {
@@ -140,6 +142,13 @@ public class LoteEstoqueService {
         if (validade.isBefore(HorarioOperacional.hoje())) {
             throw new ConflictException("O lote " + codigo + " está vencido.");
         }
+    }
+
+    public Saldo consultarSaldo(long saldoId) {
+        var row = (Object[]) em.createNativeQuery(SALDOS + " where s.id = :saldo")
+                .setParameter("saldo", saldoId).getSingleResultOrNull();
+        if (row == null) throw new EntityNotFoundException("Saldo de lote não encontrado.");
+        return saldo(row);
     }
 
     private Object[] buscarSaldo(long produto, long saldoId) {
@@ -188,6 +197,33 @@ public class LoteEstoqueService {
                 "Saldo disponível em lotes válidos insuficiente.");
     }
 
+    int quantidadeReservada(long pedido, long lote) {
+        return qtd(em.createNativeQuery("""
+                select coalesce(sum(r.quantidade), 0) from reserva_lote r
+                join saldo_lote s on s.id = r.saldo_id where r.pedido_id = :pedido and s.lote_id = :lote
+                """).setParameter("pedido", pedido).setParameter("lote", lote).getSingleResult());
+    }
+
+    long quantidadeDisponivel(long produto) {
+        return disponiveis(produto, null, true).stream().mapToLong(r -> (long) qtd(r[8]) - qtd(r[9])).sum();
+    }
+
+    List<DestinoReserva> realocar(long pedido, long produto, long lote, int quantidade) {
+        var destinos = new java.util.ArrayList<DestinoReserva>();
+        if (quantidade > 0) {
+            distribuir(disponiveis(produto, null, true), quantidade, (r, n) -> {
+                long saldo = id(r[0]);
+                reservarSaldo(pedido, saldo, n);
+                destinos.add(new DestinoReserva(id(r[10]), saldo, (String) r[4], (String) r[7], n));
+            }, "Saldo livre em lotes válidos insuficiente para a realocação.");
+        }
+        em.createNativeQuery("""
+                delete from reserva_lote where pedido_id = :pedido
+                    and saldo_id in (select id from saldo_lote where lote_id = :lote)
+                """).setParameter("pedido", pedido).setParameter("lote", lote).executeUpdate();
+        return List.copyOf(destinos);
+    }
+
     void baixarDireto(Long pedido, Long produto, int quantidade) {
         distribuir(disponiveis(produto, null, true), quantidade,
                 (r, n) -> retirar(r, n, "SAIDA_PEDIDO", pedido, null), "Saldo disponível em lotes válidos insuficiente.");
@@ -203,7 +239,7 @@ public class LoteEstoqueService {
     private List<Object[]> disponiveis(Long produto, String codigo, boolean exigirValidade) {
         return em.createNativeQuery(SALDOS + """
                 where l.produto_id = :produto and (cast(:codigo as varchar) is null or l.codigo = :codigo)
-                    and (not :validar or l.validade >= :hoje) and s.quantidade > coalesce(r.quantidade, 0)
+                    and (not :validar or (l.validade >= :hoje and l.bloqueado_em is null)) and s.quantidade > coalesce(r.quantidade, 0)
                 order by l.validade, l.id, s.endereco_id nulls last, s.id
                 """).setParameter("produto", produto).setParameter("codigo", codigo).setParameter("validar", exigirValidade)
                 .setParameter("hoje", HorarioOperacional.hoje()).getResultList();
@@ -227,6 +263,39 @@ public class LoteEstoqueService {
                 """).setParameter("pedido", pedido).setParameter("saldo", saldo).setParameter("quantidade", quantidade).executeUpdate();
     }
 
+    public void exigirPedidoSemBloqueio(Long pedido) {
+        var reserva = (Object[]) em.createNativeQuery("""
+                select l.codigo, l.bloqueado_em is not null from reserva_lote r
+                join saldo_lote s on s.id = r.saldo_id join lote_estoque l on l.id = s.lote_id
+                where r.pedido_id = :pedido and (l.bloqueado_em is not null or l.validade < :hoje)
+                order by l.id limit 1
+                """).setParameter("pedido", pedido).setParameter("hoje", HorarioOperacional.hoje()).getSingleResultOrNull();
+        if (reserva != null) {
+            if ((boolean) reserva[1]) throw loteBloqueado((String) reserva[0]);
+            throw new ConflictException("O lote " + reserva[0] + " está vencido. Consulte a rastreabilidade do lote.");
+        }
+        exigirSaidaSemBloqueio(pedido, "SAIDA_PEDIDO", "ESTORNO_PEDIDO");
+    }
+
+    public void exigirExpedicaoSemBloqueio(Long expedicao) {
+        exigirSaidaSemBloqueio(expedicao, "EXPEDICAO", "ESTORNO_EXPEDICAO");
+    }
+
+    private void exigirSaidaSemBloqueio(Long documento, String saida, String estorno) {
+        var codigo = em.createNativeQuery("""
+                select l.codigo from movimento_lote m join saldo_lote s on s.id = m.saldo_id
+                join lote_estoque l on l.id = s.lote_id
+                where m.documento_id = :id and m.tipo in (:saida,:estorno) and l.bloqueado_em is not null
+                group by l.id having sum(m.quantidade) < 0 limit 1
+                """).setParameter("id", documento).setParameter("saida", saida).setParameter("estorno", estorno)
+                .getSingleResultOrNull();
+        if (codigo != null) throw loteBloqueado((String) codigo);
+    }
+
+    private static ConflictException loteBloqueado(String codigo) {
+        return new ConflictException("O lote " + codigo + " está bloqueado. Consulte a rastreabilidade do lote.");
+    }
+
     public void liberar(Long pedido) {
         em.createNativeQuery("delete from reserva_lote where pedido_id = :pedido").setParameter("pedido", pedido).executeUpdate();
     }
@@ -248,21 +317,25 @@ public class LoteEstoqueService {
     @SuppressWarnings("unchecked")
     public List<Separacao> separar(Long pedido, Long produto) {
         List<Object[]> rows = em.createNativeQuery("""
-                select s.id,l.codigo,l.validade,s.endereco_id,e.codigo,r.quantidade,coalesce(sum(ls.quantidade),0)
+                select s.id,l.codigo,l.validade,s.endereco_id,e.codigo,r.quantidade,coalesce(sum(ls.quantidade),0),l.bloqueado_em is not null
                 from reserva_lote r join saldo_lote s on s.id = r.saldo_id join lote_estoque l on l.id = s.lote_id
                 left join endereco_estoque e on e.id = s.endereco_id
                 left join leitura_saida ls on ls.saldo_lote_id = s.id and ls.pedido_id = r.pedido_id and ls.etapa = 'SEPARACAO'
                 where r.pedido_id = :pedido and l.produto_id = :produto
-                group by s.id,l.codigo,l.validade,e.codigo,r.quantidade order by l.validade,s.id
+                group by s.id,l.codigo,l.validade,e.codigo,r.quantidade,l.bloqueado_em order by l.validade,s.id
                 """).setParameter("pedido", pedido).setParameter("produto", produto).getResultList();
         return rows.stream().map(r -> new Separacao(id(r[0]), (String) r[1], data(r[2]), opcional(r[3]),
-                (String) r[4], qtd(r[5]), qtd(r[6]))).toList();
+                (String) r[4], qtd(r[5]), qtd(r[6]), (boolean) r[7])).toList();
     }
 
     public void validarSeparacao(Long pedido, Long produto, Long saldo, Long endereco, int quantidade) {
-        if (saldo == null || separar(pedido, produto).stream().noneMatch(r -> r.saldoId() == saldo
-                && java.util.Objects.equals(r.enderecoId(), endereco) && !r.validade().isBefore(HorarioOperacional.hoje())
-                && r.quantidade() - r.separadas() >= quantidade)) {
+        produtos.findById(produto, LockModeType.PESSIMISTIC_WRITE);
+        var reservado = separar(pedido, produto).stream()
+                .filter(r -> saldo != null && r.saldoId() == saldo).findFirst().orElse(null);
+        if (reservado != null && reservado.bloqueado()) throw loteBloqueado(reservado.lote());
+        if (reservado == null || !java.util.Objects.equals(reservado.enderecoId(), endereco)
+                || reservado.validade().isBefore(HorarioOperacional.hoje())
+                || reservado.quantidade() - reservado.separadas() < quantidade) {
             throw new ConflictException("Selecione um lote válido com a quantidade reservada para esta retirada.");
         }
     }
@@ -274,6 +347,8 @@ public class LoteEstoqueService {
                 where pr.pedido_id = :pedido and l.produto_id = :produto order by l.validade,s.id
                 """).setParameter("pedido", pedido).setParameter("produto", produto).getResultList();
         var sugestoes = separar(pedido, produto);
+        sugestoes.stream().filter(Separacao::bloqueado).findFirst()
+                .ifPresent(s -> { throw loteBloqueado(s.lote()); });
         if (sugestoes.stream().mapToLong(Separacao::quantidade).sum() != quantidade
                 || sugestoes.stream().anyMatch(s -> s.validade().isBefore(HorarioOperacional.hoje()))) {
             throw new ConflictException("A reserva contém lote vencido ou incompleto. Resolva a separação antes de expedir.");
@@ -374,7 +449,7 @@ public class LoteEstoqueService {
 
     private static Saldo saldo(Object[] r) {
         return new Saldo(id(r[0]),id(r[1]),(String) r[2],(String) r[3],(String) r[4],data(r[5]),opcional(r[6]),
-                (String) r[7],qtd(r[8]),qtd(r[9]));
+                (String) r[7],qtd(r[8]),qtd(r[9]),id(r[10]),(boolean) r[11]);
     }
 
     public static LocalDate data(Object valor) {

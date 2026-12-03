@@ -1,9 +1,9 @@
 import { Menu, ScanBarcode } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Link, Navigate, Outlet, useLocation } from 'react-router-dom'
+import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import {
-  identificarTela, podeAcessarRota, primeiraRota, ROTA_GESTAO_USUARIOS, ROTA_PORTAL_COLETOR, temPermissaoTela,
+  identificarTela, podeAcessarRota, ROTA_GESTAO_USUARIOS, ROTA_PORTAL_COLETOR, temPermissaoTela,
 } from '../auth/permissoesTelas'
 import { useStatusColetoresSaida } from '../hooks/useExpedicoes'
 import { useStatusColetor } from '../hooks/useRecebimentos'
@@ -34,9 +34,8 @@ export function Layout() {
   })
 
   const permiteTela = podeAcessarRota(usuario, pathname)
-  const inicio = primeiraRota(usuario)
   const title = permiteTela ? identificarTela(pathname)?.nome ?? (pathname === ROTA_GESTAO_USUARIOS ? 'Usuários' : 'PonteWMS')
-    : pathname === '/' ? 'Início' : 'Acesso restrito'
+    : 'Acesso restrito'
 
   // Persiste a preferência de recolhimento.
   useEffect(() => {
@@ -77,8 +76,6 @@ export function Layout() {
       restaurarFoco.current = false
     }
   }, [drawerOpen])
-
-  if (pathname === '/' && !permiteTela && inicio) return <Navigate to={inicio} replace />
 
   return (
     <div className={collapsed ? 'app-shell app-shell--collapsed' : 'app-shell'}>
@@ -123,9 +120,7 @@ export function Layout() {
         </header>
         <main className="content">
           <div className="content__inner">
-            {permiteTela ? <Outlet /> : pathname === '/' ? (
-              <EmptyState title="Nenhuma tela liberada" message="Peça ao supervisor da sua unidade para liberar as telas necessárias para o seu trabalho." />
-            ) : (
+            {permiteTela ? <Outlet /> : (
               <EmptyState title="Acesso restrito" message="Seu usuário não tem permissão para acessar esta tela." />
             )}
           </div>

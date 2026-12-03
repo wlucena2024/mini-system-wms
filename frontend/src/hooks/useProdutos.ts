@@ -3,18 +3,18 @@ import {
   atualizarProduto,
   criarProduto,
   excluirProduto,
-  listarProdutos,
+  listarPaginaProdutos,
   reativarProduto,
 } from '../api/produtos'
-import type { CadastroProdutoRequest, ProdutoResponse } from '../api/types'
+import type { CadastroProdutoRequest } from '../api/types'
 
 const PRODUTOS_KEY = ['produtos'] as const
 
 /** Lista produtos. Por padrao apenas os ativos (filtro ativo=true). */
-export function useProdutos(ativo: boolean | undefined = true) {
-  return useQuery<ProdutoResponse[]>({
-    queryKey: [...PRODUTOS_KEY, { ativo }],
-    queryFn: () => listarProdutos(ativo),
+export function useProdutos(ativo: boolean | undefined, pagina: number, busca: string) {
+  return useQuery({
+    queryKey: [...PRODUTOS_KEY, { ativo, pagina, busca }],
+    queryFn: () => listarPaginaProdutos(ativo, pagina, busca),
   })
 }
 

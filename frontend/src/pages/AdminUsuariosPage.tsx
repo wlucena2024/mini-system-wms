@@ -3,7 +3,7 @@ import { History, KeyRound, Pause, Pencil, Plus, UserCheck, UserRoundX } from 'l
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
-import { alterarSituacaoOperador, buscarUnidade, criarOperador, editarOperador, listarUsuariosDaUnidade, redefinirSenhaOperador } from '../api/admin'
+import { alterarSituacaoOperador, buscarUnidade, criarOperador, editarMeuAcesso, editarOperador, listarUsuariosDaUnidade, redefinirSenhaOperador } from '../api/admin'
 import { podeGerenciarUsuarios } from '../api/authTypes'
 import type { PermissaoTela, SenhaTemporariaResponse, StatusArmazem, UsuarioUnidade } from '../api/authTypes'
 import { ApiError } from '../api/client'
@@ -17,7 +17,7 @@ import { SenhaTemporariaConteudo } from '../components/SenhaTemporariaConteudo'
 import { Spinner } from '../components/Spinner'
 import { useToast } from '../hooks/useToast'
 
-type Acao = { tipo: 'criar' } | { tipo: 'editar' | 'senha'; usuario: UsuarioUnidade }
+type Acao = { tipo: 'criar' } | { tipo: 'editar' | 'senha' | 'meu-acesso'; usuario: UsuarioUnidade }
   | { tipo: 'situacao'; usuario: UsuarioUnidade; status: StatusArmazem }
 
 const ROTULO_SITUACAO = { ATIVO: 'Ativar', INATIVO: 'Inativar', SUSPENSO: 'Suspender' } as const
@@ -33,7 +33,7 @@ export function UsuariosOperacionaisPage() {
 }
 
 function UsuariosDaUnidade({ id }: { id?: number }) {
-  const { usuario: ator } = useAuth()
+  const { usuario: ator, sair } = useAuth()
   const modoAdmin = id !== undefined
   const podeDelegar = modoAdmin || ator?.perfil === 'SUPERVISOR'
   const queryClient = useQueryClient()
@@ -54,7 +54,7 @@ function UsuariosDaUnidade({ id }: { id?: number }) {
   const [motivo, setMotivo] = useState('')
 
   function abrir(novaAcao: Acao) {
-    const editando = novaAcao.tipo === 'editar' ? novaAcao.usuario : null
+    const editando = novaAcao.tipo === 'editar' || novaAcao.tipo === 'meu-acesso' ? novaAcao.usuario : null
     setErro('')
     setNome(editando?.nome ?? '')
     setLogin(editando?.login ?? '')
@@ -98,6 +98,16 @@ function UsuariosDaUnidade({ id }: { id?: number }) {
         case 'criar':
           setResultado(await criarOperador(id, cadastro))
           break
+        case 'meu-acesso': {
+          const atualizacao = await editarMeuAcesso(telas, separador, conferente)
+          setAcao(null)
+          if (atualizacao.reautenticar) {
+            sair('Permissões atualizadas. Entre novamente para continuar.')
+            return
+          }
+          showToast('Suas funções operacionais foram atualizadas.', 'success')
+          break
+        }
         case 'editar':
           await editarOperador(id, acao.usuario.id, cadastro)
           showToast('Cadastro do usuário atualizado.', 'success')
@@ -128,10 +138,12 @@ function UsuariosDaUnidade({ id }: { id?: number }) {
     return <ErrorState message="Seu usuário precisa de autorização do supervisor para acessar esta tela." />
   }
 
-  const cadastroAberto = acao?.tipo === 'criar' || acao?.tipo === 'editar'
+  const proprioAcesso = acao?.tipo === 'meu-acesso'
+  const cadastroAberto = acao?.tipo === 'criar' || acao?.tipo === 'editar' || proprioAcesso
   const suspensaoAberta = acao?.tipo === 'situacao' && acao.status === 'SUSPENSO'
   const tituloAcao = acao?.tipo === 'situacao' ? `${ROTULO_SITUACAO[acao.status]} operador`
-    : acao?.tipo === 'editar' ? 'Editar operador' : acao?.tipo === 'senha' ? 'Redefinir senha' : 'Novo operador'
+    : proprioAcesso ? 'Editar meu acesso' : acao?.tipo === 'editar' ? 'Editar operador'
+      : acao?.tipo === 'senha' ? 'Redefinir senha' : 'Novo operador'
 
   return (
     <section className="admin-page">
@@ -155,7 +167,7 @@ function UsuariosDaUnidade({ id }: { id?: number }) {
                 <td className="admin-table__unit"><strong>{usuario.nome}</strong><span className="cell-sub">{usuario.login}</span></td>
                 <td data-label="Perfil">
                   {usuario.perfil === 'SUPERVISOR' ? 'Supervisor titular' : usuario.gerenciaUsuarios ? 'Supervisor delegado' : 'Operador'}
-                  <span className="cell-sub">{usuario.perfil === 'SUPERVISOR' ? 'Todas as telas operacionais'
+                  <span className="cell-sub">{usuario.perfil === 'SUPERVISOR' && usuario.permissoesTelas.length === PERMISSOES_OPERACIONAIS.length ? 'Todas as telas operacionais'
                     : `${usuario.permissoesTelas?.length ?? 0} de ${PERMISSOES_OPERACIONAIS.length} permissões`}</span>
                   {(usuario.funcaoSeparador || usuario.funcaoConferente) && <span className="cell-sub">
                     {[usuario.funcaoSeparador && 'Separador', usuario.funcaoConferente && 'Conferente'].filter(Boolean).join(' · ')}
@@ -170,7 +182,11 @@ function UsuariosDaUnidade({ id }: { id?: number }) {
                 </td>
                 <td data-label="Último acesso">{usuario.ultimoLoginEm ? new Date(usuario.ultimoLoginEm).toLocaleString('pt-BR') : '—'}</td>
                 <td className="table__actions">
-                  {usuario.perfil === 'OPERADOR' && usuario.id !== ator?.id && (podeDelegar || (!usuario.gerenciaUsuarios
+                  {usuario.id === ator?.id && usuario.perfil === 'SUPERVISOR' ? (
+                    <button className="admin-row-action" type="button" onClick={() => abrir({ tipo: 'meu-acesso', usuario })}>
+                      <Pencil size={17} aria-hidden="true" /><span>Editar meu acesso</span>
+                    </button>
+                  ) : usuario.perfil === 'OPERADOR' && usuario.id !== ator?.id && (podeDelegar || (!usuario.gerenciaUsuarios
                     && usuario.permissoesTelas.every((tela) => temPermissaoTela(ator, tela)))) ? <div className="admin-row-actions" role="group" aria-label={`Ações para ${usuario.nome}`}>
                     <button className="admin-row-action" type="button" onClick={() => abrir({ tipo: 'editar', usuario })}>
                       <Pencil size={17} aria-hidden="true" /><span>Editar</span>
@@ -200,19 +216,21 @@ function UsuariosDaUnidade({ id }: { id?: number }) {
       <Modal open={acao !== null} title={resultado ? 'Senha temporária gerada' : tituloAcao} onClose={fechar}
         footer={resultado ? <Button onClick={fechar}>Concluir</Button> : <>
           <Button variant="secondary" disabled={enviando} onClick={fechar}>Cancelar</Button>
-          {cadastroAberto || suspensaoAberta ? <Button type="submit" form="acao-operador" loading={enviando}>{cadastroAberto ? 'Salvar cadastro' : 'Suspender operador'}</Button>
+          {cadastroAberto || suspensaoAberta ? <Button type="submit" form="acao-operador" loading={enviando}>{proprioAcesso ? 'Salvar meu acesso' : cadastroAberto ? 'Salvar cadastro' : 'Suspender operador'}</Button>
             : <Button loading={enviando} onClick={() => void confirmar()}>{acao?.tipo === 'senha' ? 'Gerar senha temporária' : tituloAcao}</Button>}
         </>}>
         {erro && <p className="auth-alert auth-alert--danger" role="alert">{erro}</p>}
         {resultado ? <SenhaTemporariaConteudo resultado={resultado} /> : cadastroAberto ? (
           <form className="form" id="acao-operador" onSubmit={confirmar}>
-            <div className="field"><label className="field__label" htmlFor="operador-nome">Nome</label>
+            {!proprioAcesso && <>
+              <div className="field"><label className="field__label" htmlFor="operador-nome">Nome</label>
               <input className="field__input" id="operador-nome" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={150} required /></div>
             <div className="field"><label className="field__label" htmlFor="operador-login">Login</label>
               <input className="field__input" id="operador-login" value={login} onChange={(e) => setLogin(e.target.value)} minLength={3} maxLength={60} required /></div>
+            </>}
             <fieldset className="admin-screen-permissions">
               <legend>Funções operacionais</legend>
-              <p className="field__hint">Incluem o operador nos rankings do dashboard.</p>
+              <p className="field__hint">Incluem a conta nos rankings do dashboard.</p>
               <div className="admin-screen-permissions__grid">
                 <label className="admin-screen-permissions__option">
                   <input type="checkbox" checked={separador} onChange={(e) => setSeparador(e.target.checked)} />
@@ -224,13 +242,14 @@ function UsuariosDaUnidade({ id }: { id?: number }) {
                 </label>
               </div>
             </fieldset>
-            {podeDelegar && <label className="admin-permission-option">
+            {podeDelegar && !proprioAcesso && <label className="admin-permission-option">
               <input type="checkbox" checked={gestao} onChange={(e) => setGestao(e.target.checked)} />
               <span><strong>Permitir gestão de usuários</strong><span className="cell-sub">A pessoa poderá administrar os operadores comuns desta unidade.</span></span>
             </label>}
             {podeDelegar ? (
               <fieldset className="admin-screen-permissions">
                 <legend>Permissões operacionais</legend>
+                {proprioAcesso && <p className="field__hint">A gestão de usuários permanece disponível. Ao mudar as permissões, entre novamente para continuar.</p>}
                 <p className="field__hint">Ao liberar Alterar estratégias, o acesso à tela Estratégias também é liberado.</p>
                 <div className="admin-screen-permissions__grid">
                   {PERMISSOES_OPERACIONAIS.map(({ permissao, nome: rotulo }) => (

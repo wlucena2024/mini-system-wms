@@ -3,10 +3,14 @@ package mini.system.wms.resource;
 import java.net.URI;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.HeaderParam;
+import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.POST;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.Path;
@@ -26,6 +30,8 @@ import mini.system.wms.api.dto.pedido.RelatorioPedidoResponse;
 import mini.system.wms.entity.enums.TipoPedido;
 import mini.system.wms.entity.enums.StatusPedido;
 import mini.system.wms.security.OperacaoArmazem;
+import mini.system.wms.security.RotaUnidade;
+import mini.system.wms.api.dto.PaginaConsulta;
 import mini.system.wms.service.PedidoService;
 
 /**
@@ -41,6 +47,7 @@ import mini.system.wms.service.PedidoService;
 public class PedidoResource {
     @jakarta.inject.Inject
     mini.system.wms.service.OperacaoIdempotente idempotencia;
+    @jakarta.inject.Inject RotaUnidade rotaUnidade;
 
 
     private final PedidoService service;
@@ -51,9 +58,11 @@ public class PedidoResource {
 
     @POST
     @Operation(summary = "Cria um pedido (numeração e modo de baixa vêm da estratégia)")
-    public Response criar(@Valid CadastroPedidoRequest request) {
-        PedidoResponse response = PedidoResponse.from(service.criar(request));
-        return Response.created(URI.create("/api/pedidos/" + response.id())).entity(response).build();
+    public Response criar(@NotNull @Valid CadastroPedidoRequest request, @HeaderParam("Idempotency-Key") UUID chave) {
+        var resposta = idempotencia.executarComResposta(chave, List.of("criar-pedido", request),
+                () -> PedidoResponse.from(service.criar(request)));
+        return Response.created(URI.create(rotaUnidade.caminho("/api/pedidos") + "/" + resposta.get("id").asLong()))
+                .entity(resposta).build();
     }
 
     @GET
@@ -71,6 +80,24 @@ public class PedidoResource {
     public List<PedidoResponse> reservas(@QueryParam("tipo") TipoPedido tipo,
             @QueryParam("inicio") LocalDate inicio, @QueryParam("fim") LocalDate fim) {
         return service.listar(tipo, inicio, fim, StatusPedido.RESERVADO).stream().map(PedidoResponse::from).toList();
+    }
+
+    @GET
+    @Path("/paginados")
+    public PaginaConsulta<PedidoResponse> listarPaginados(@QueryParam("tipo") TipoPedido tipo,
+            @QueryParam("status") StatusPedido status, @QueryParam("inicio") LocalDate inicio,
+            @QueryParam("fim") LocalDate fim, @QueryParam("busca") String busca,
+            @QueryParam("pagina") @DefaultValue("0") int pagina, @QueryParam("limite") @DefaultValue("50") int limite) {
+        return service.listarPagina(tipo, inicio, fim, status, busca, pagina, limite).mapear(PedidoResponse::from);
+    }
+
+    @GET
+    @Path("/reservas/paginadas")
+    public PaginaConsulta<PedidoResponse> listarReservasPaginadas(@QueryParam("tipo") TipoPedido tipo,
+            @QueryParam("inicio") LocalDate inicio, @QueryParam("fim") LocalDate fim,
+            @QueryParam("busca") String busca, @QueryParam("pagina") @DefaultValue("0") int pagina,
+            @QueryParam("limite") @DefaultValue("50") int limite) {
+        return listarPaginados(tipo, StatusPedido.RESERVADO, inicio, fim, busca, pagina, limite);
     }
 
     @POST

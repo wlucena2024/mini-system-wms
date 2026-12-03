@@ -5,44 +5,42 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.notNullValue;
 
-import java.sql.DriverManager;
 import java.util.Map;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
+import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.TestProfile;
 import io.restassured.http.ContentType;
+import io.restassured.specification.RequestSpecification;
+import jakarta.inject.Inject;
+import jakarta.persistence.LockModeType;
+import mini.system.wms.repository.UsuarioRepository;
+import mini.system.wms.security.JwtService;
 
-/**
- * Testes de integração (@QuarkusTest + RestAssured) cobrindo as ACs da FEAT-002.
- * Exigem um PostgreSQL acessível (wms_db/wms_user) ou Dev Services. Em ambientes
- * sem banco, estes testes são a limitação de ambiente registrada nos findings;
- * os testes unitários puros são o gate obrigatório.
- *
- * Nota: usa siglas/códigos com sufixo aleatório para não colidir com dados de
- * execuções anteriores (schema generation=update não limpa tabelas).
- */
+/** Verifica as rotas operacionais com autenticação e RLS na loja de teste. */
 @QuarkusTest
-@EnabledIf("databaseReachable")
+@TestProfile(IsolamentoArmazemResourceTest.Autenticado.class)
+@EnabledIfEnvironmentVariable(named = "WMS_TESTE_MVP_DESCARTAVEL", matches = "true")
+@EnabledIfEnvironmentVariable(named = "WMS_TESTE_OUTRA_UNIDADE", matches = "[0-9]+")
 class WmsResourceTest {
 
-    /**
-     * Pré-condição de ambiente: só executa os testes de integração quando o
-     * PostgreSQL configurado está acessível com as credenciais configuradas.
-     * Em ambientes sem o banco (ex.: o banco é provisionado em outra máquina),
-     * os testes são PULADOS (não falham) — os testes unitários puros continuam
-     * sendo o gate obrigatório. Não altera application.properties.
-     */
-    static boolean databaseReachable() {
-        String url = System.getenv().getOrDefault("WMS_DB_URL", "jdbc:postgresql://localhost:5432/wms_db");
-        String user = System.getenv().getOrDefault("WMS_DB_USER", "wms_user");
-        String password = System.getenv().getOrDefault("WMS_DB_PASSWORD", "mara3595");
-        try (var ignored = DriverManager.getConnection(url, user, password)) {
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
+    @Inject UsuarioRepository usuarios;
+    @Inject JwtService jwt;
+    private String token;
+
+    @BeforeEach
+    void autenticar() {
+        long unidade = Long.parseLong(System.getenv("WMS_TESTE_OUTRA_UNIDADE"));
+        token = QuarkusTransaction.requiringNew().call(() -> usuarios.findSupervisor(unidade, LockModeType.NONE)
+                .map(usuario -> jwt.emitir(usuario).token()).orElseThrow());
+    }
+
+    private RequestSpecification requisicao() {
+        return given().auth().oauth2(token);
     }
 
     private static String uniq() {
@@ -57,7 +55,7 @@ class WmsResourceTest {
             sigla = sigla.substring(0, 10);
         }
 
-        given().contentType(ContentType.JSON)
+        requisicao().contentType(ContentType.JSON)
                 .body(Map.of("sigla", sigla, "descricao", "Teste"))
                 .when().post("/api/unidades")
                 .then().statusCode(201)
@@ -65,7 +63,7 @@ class WmsResourceTest {
                 .body("sigla", equalTo(sigla))
                 .body("ativo", equalTo(true));
 
-        given().contentType(ContentType.JSON)
+        requisicao().contentType(ContentType.JSON)
                 .body(Map.of("sigla", sigla, "descricao", "Duplicada"))
                 .when().post("/api/unidades")
                 .then().statusCode(409)
@@ -75,7 +73,7 @@ class WmsResourceTest {
     // AC-14: sigla em branco -> 422 com violations
     @Test
     void ac14_siglaEmBrancoRetorna422ComViolations() {
-        given().contentType(ContentType.JSON)
+        requisicao().contentType(ContentType.JSON)
                 .body(Map.of("sigla", "", "descricao", "Invalida"))
                 .when().post("/api/unidades")
                 .then().statusCode(422)
@@ -88,7 +86,7 @@ class WmsResourceTest {
     // AC-3: resposta expõe apenas os três saldos calculados (sem campos crus editáveis)
     @Test
     void ac2_ac3_produtoComUnidadeInexistente404EValido201ComSaldosZerados() {
-        given().contentType(ContentType.JSON)
+        requisicao().contentType(ContentType.JSON)
                 .body(Map.of("codigo", "P" + uniq(), "nome", "Produto X", "unidadeMedidaId", 999999999))
                 .when().post("/api/produtos")
                 .then().statusCode(404)
@@ -98,13 +96,13 @@ class WmsResourceTest {
         if (sigla.length() > 10) {
             sigla = sigla.substring(0, 10);
         }
-        Integer unidadeId = given().contentType(ContentType.JSON)
+        Integer unidadeId = requisicao().contentType(ContentType.JSON)
                 .body(Map.of("sigla", sigla, "descricao", "Unidade"))
                 .when().post("/api/unidades")
                 .then().statusCode(201)
                 .extract().path("id");
 
-        given().contentType(ContentType.JSON)
+        requisicao().contentType(ContentType.JSON)
                 .body(Map.of("codigo", "P" + uniq(), "nome", "Produto X", "unidadeMedidaId", unidadeId))
                 .when().post("/api/produtos")
                 .then().statusCode(201)
@@ -116,52 +114,42 @@ class WmsResourceTest {
     // AC-11: estratégia de pedido GET/PUT
     @Test
     void ac11_estrategiaPedidoGetEPut() {
-        given().when().get("/api/estrategias/pedido")
-                .then().statusCode(200)
-                .body("modoBaixa", notNullValue())
-                .body("prefixoFisico", notNullValue());
+        var anterior = requisicao().get("/api/estrategias/pedido").then().statusCode(200)
+                .body("modoBaixa", notNullValue()).body("prefixoFisico", notNullValue()).extract().as(Map.class);
 
-        given().contentType(ContentType.JSON)
-                .body(Map.of(
-                        "modoBaixa", "BAIXA_DIRETA",
-                        "prefixoFisico", "LJ",
-                        "prefixoVirtual", "PV",
-                        "numeroInicialFisico", 2000,
-                        "numeroInicialVirtual", 3000,
-                        "incremento", 5,
-                        "numeracaoAutomaticaAtiva", true))
-                .when().put("/api/estrategias/pedido")
-                .then().statusCode(200)
-                .body("modoBaixa", equalTo("BAIXA_DIRETA"))
-                .body("numeroInicialFisico", equalTo(2000))
-                .body("incremento", equalTo(5));
+        try {
+            requisicao().contentType(ContentType.JSON)
+                    .body(Map.of(
+                            "modoBaixa", "BAIXA_DIRETA",
+                            "prefixoFisico", "LJ",
+                            "prefixoVirtual", "PV",
+                            "numeroInicialFisico", 2000,
+                            "numeroInicialVirtual", 3000,
+                            "incremento", 5,
+                            "numeracaoAutomaticaAtiva", true))
+                    .when().put("/api/estrategias/pedido")
+                    .then().statusCode(200)
+                    .body("modoBaixa", equalTo("BAIXA_DIRETA"))
+                    .body("numeroInicialFisico", equalTo(2000))
+                    .body("incremento", equalTo(5));
 
-        given().when().get("/api/estrategias/pedido")
-                .then().statusCode(200)
-                .body("modoBaixa", equalTo("BAIXA_DIRETA"))
-                .body("incremento", equalTo(5));
-
-        // restaura o default para não afetar outros testes/execuções
-        given().contentType(ContentType.JSON)
-                .body(Map.of(
-                        "modoBaixa", "RESERVA",
-                        "prefixoFisico", "LJ",
-                        "prefixoVirtual", "PV",
-                        "numeroInicialFisico", 1000,
-                        "numeroInicialVirtual", 1000,
-                        "incremento", 1,
-                        "numeracaoAutomaticaAtiva", true))
-                .when().put("/api/estrategias/pedido")
-                .then().statusCode(200);
+            requisicao().when().get("/api/estrategias/pedido")
+                    .then().statusCode(200)
+                    .body("modoBaixa", equalTo("BAIXA_DIRETA"))
+                    .body("incremento", equalTo(5));
+        } finally {
+            requisicao().contentType(ContentType.JSON).body(anterior)
+                    .put("/api/estrategias/pedido").then().statusCode(200);
+        }
     }
 
     // AC-10: lista de alertas (não lidos) acessível
     @Test
     void ac10_alertasListagem() {
-        given().when().get("/api/alertas")
+        requisicao().when().get("/api/alertas")
                 .then().statusCode(200);
 
-        given().when().get("/api/alertas/produtos-baixo-estoque")
+        requisicao().when().get("/api/alertas/produtos-baixo-estoque")
                 .then().statusCode(200);
     }
 }

@@ -7,6 +7,7 @@ import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
@@ -21,6 +22,7 @@ import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 import mini.system.wms.security.OperacaoArmazem;
+import mini.system.wms.api.dto.PaginaConsulta;
 import mini.system.wms.api.dto.cadastroProduto.CadastroProdutoRequest;
 import mini.system.wms.api.dto.cadastroProduto.ProdutoResponse;
 import mini.system.wms.service.ProdutoService;
@@ -47,6 +49,14 @@ public class ProdutoResource {
     @Operation(summary = "Lista produtos, opcionalmente filtrando por ativo")
     public List<ProdutoResponse> listar(@QueryParam("ativo") Boolean ativo) {
         return service.listar(ativo).stream().map(ProdutoResponse::from).toList();
+    }
+
+    @GET
+    @Path("/paginados")
+    public PaginaConsulta<ProdutoResponse> listarPaginados(@QueryParam("ativo") Boolean ativo,
+            @QueryParam("busca") String busca, @QueryParam("pagina") @DefaultValue("0") int pagina,
+            @QueryParam("limite") @DefaultValue("50") int limite) {
+        return service.listarPagina(ativo, busca, pagina, limite).mapear(ProdutoResponse::from);
     }
 
     @GET

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { get } from '../api/client'
-import type { StatusPedido } from '../api/types'
+import type { StatusOperacionalPedido, StatusPedido } from '../api/types'
 import type { PeriodoSelecionado } from '../components/PeriodoDashboard'
 
 export type GrupoPedido = 'ABERTOS' | 'RESERVADOS' | 'ATRASADOS' | 'SEPARACAO' | 'CONFERENCIA' | 'CONFERIDOS' | 'EXPEDIDOS'
@@ -21,11 +21,13 @@ interface PedidoTracking {
   numero: string
   cliente: string | null
   status: StatusPedido
+  statusOperacional?: StatusOperacionalPedido
   data: string
   criadoEm: string | null
   prazo: string
   processadas: number
   previstas: number
+  expedicaoId?: number | null
 }
 
 interface ResumoEstoque {

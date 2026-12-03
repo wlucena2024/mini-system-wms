@@ -18,7 +18,7 @@ public record CadastroPedidoRequest(
         String cliente,
         String plataforma,
         String numeroExterno,
-        @NotEmpty @Valid List<ItemRequest> itens,
+        @NotEmpty List<@NotNull @Valid ItemRequest> itens,
         mini.system.wms.entity.enums.CanalPedido canalOperacional, @Positive Long clienteId) {
 
     public CadastroPedidoRequest(TipoPedido tipo, String cliente, String plataforma, String numeroExterno,

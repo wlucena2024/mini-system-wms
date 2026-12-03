@@ -94,6 +94,7 @@ interface RequestOptions {
   body?: unknown
   tokenExplicito?: string
   idempotente?: boolean
+  chaveOperacao?: string
 }
 
 const operacoesSemResposta = new Map<string, { chave: string; expira: number }>()
@@ -142,6 +143,7 @@ async function request<T>(
     headers['Content-Type'] = 'application/json'
     init.body = JSON.stringify(options.body)
   }
+  if (options.chaveOperacao) headers['Idempotency-Key'] = options.chaveOperacao
   // Falha de login (401) e erro de credenciais, nao sessao expirada.
   const ehLogin = path === '/auth/login' || path === '/auth/admin/login'
   return enviar<T>(buildUrl(path, options.params), init, options.idempotente === true,
@@ -156,8 +158,8 @@ export function post<T>(path: string, body?: unknown, params?: QueryParams): Pro
   return request<T>('POST', path, { body, params })
 }
 
-export function postIdempotente<T>(path: string, body: unknown): Promise<T> {
-  return request<T>('POST', path, { body, idempotente: true })
+export function postIdempotente<T>(path: string, body: unknown, chaveOperacao?: string): Promise<T> {
+  return request<T>('POST', path, { body, idempotente: chaveOperacao === undefined, chaveOperacao })
 }
 
 export function postComToken<T>(path: string, tokenExplicito: string, body?: unknown): Promise<T> {

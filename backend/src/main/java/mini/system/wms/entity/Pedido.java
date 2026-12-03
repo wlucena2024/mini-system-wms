@@ -90,5 +90,6 @@ public class Pedido {
     public java.time.Instant confirmadoIntegracaoEm;
 
     @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true)
+    @org.hibernate.annotations.BatchSize(size = 50)
     public List<PedidoItem> itens = new ArrayList<>();
 }

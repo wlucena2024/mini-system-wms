@@ -10,6 +10,7 @@ interface SaldoParaSelecao {
   endereco: string | null
   quantidade: number
   reservado: number
+  bloqueado: boolean
 }
 
 interface Props {
@@ -28,7 +29,7 @@ export function SelecionarSaldoLote({ produtoId, value, onChange, modo }: Props)
     queryFn: () => get<SaldoParaSelecao[]>('/lotes', { produtoId, pagina, incluirZerados: contagem }),
   })
   const opcoes = consulta.data?.filter((s) => contagem ||
-    (s.quantidade > s.reservado && (modo !== 'transferencia' || s.validade >= hoje)))
+    (s.quantidade > s.reservado && (modo !== 'transferencia' || (s.validade >= hoje && !s.bloqueado))))
 
   function paginar(indice: number) {
     onChange('')

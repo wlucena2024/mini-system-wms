@@ -37,6 +37,7 @@ public class AuthService {
     private final UsuarioRepository usuarioRepository;
     private final SenhaService senhaService;
     private final JwtService jwtService;
+    @jakarta.inject.Inject mini.system.wms.security.LimiteAutenticacao limiteAutenticacao;
 
     public AuthService(UsuarioRepository usuarioRepository, SenhaService senhaService,
             JwtService jwtService) {
@@ -56,6 +57,7 @@ public class AuthService {
     @Transactional
     public LoginResponse login(LoginRequest request, boolean admin, String slug) {
         String login = normalizarLogin(request.login());
+        limiteAutenticacao.verificarLogin(login);
         Usuario usuario = usuarioRepository.findByLogin(login).orElse(null);
 
         if (usuario == null) {
@@ -93,7 +95,9 @@ public class AuthService {
         if (request.senha().getBytes(StandardCharsets.UTF_8).length > 72) {
             throw negada;
         }
-        Usuario supervisor = usuarioRepository.findByLogin(normalizarLogin(request.login())).orElse(null);
+        String login = normalizarLogin(request.login());
+        limiteAutenticacao.verificarReabertura(login, operador.id);
+        Usuario supervisor = usuarioRepository.findByLogin(login).orElse(null);
         if (supervisor == null) {
             senhaService.gastarTempo(request.senha());
             throw negada;

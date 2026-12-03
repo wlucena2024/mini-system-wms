@@ -36,14 +36,14 @@ public class AuthResource {
     @POST
     @Path("/login")
     @Operation(summary = "Login de usuários de armazém/loja (supervisor e operadores)")
-    public LoginResponse login(@Valid LoginRequest request) {
+    public LoginResponse login(@NotNull @Valid LoginRequest request) {
         return service.login(request, false, rotaUnidade.slug());
     }
 
     @POST
     @Path("/admin/login")
     @Operation(summary = "Login do administrador geral")
-    public LoginResponse loginAdmin(@Valid LoginRequest request) {
+    public LoginResponse loginAdmin(@NotNull @Valid LoginRequest request) {
         return service.login(request, true);
     }
 

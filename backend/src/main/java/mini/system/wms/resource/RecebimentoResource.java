@@ -1,6 +1,7 @@
 package mini.system.wms.resource;
 
 import java.net.URI;
+import java.util.UUID;
 import java.util.List;
 
 import jakarta.transaction.Transactional;
@@ -11,6 +12,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
@@ -45,6 +47,7 @@ import mini.system.wms.exception.BusinessException;
 public class RecebimentoResource {
     @jakarta.inject.Inject
     mini.system.wms.service.OperacaoIdempotente idempotencia;
+    @jakarta.inject.Inject mini.system.wms.security.RotaUnidade rotaUnidade;
 
 
     private final RecebimentoService service;
@@ -115,9 +118,11 @@ public class RecebimentoResource {
 
     @POST
     @Operation(summary = "Cria um recebimento em rascunho")
-    public Response criar(@Valid CadastroRecebimentoRequest request) {
-        RecebimentoResponse response = RecebimentoResponse.from(service.criar(request));
-        return Response.created(URI.create("/api/recebimentos/" + response.id())).entity(response).build();
+    public Response criar(@NotNull @Valid CadastroRecebimentoRequest request, @HeaderParam("Idempotency-Key") UUID chave) {
+        var resposta = idempotencia.executarComResposta(chave, List.of("criar-recebimento", request),
+                () -> RecebimentoResponse.from(service.criar(request)));
+        return Response.created(URI.create(rotaUnidade.caminho("/api/recebimentos") + "/" + resposta.get("id").asLong()))
+                .entity(resposta).build();
     }
 
     @POST
@@ -155,7 +160,7 @@ public class RecebimentoResource {
     }
     @PUT
     @Path("/{id}")
-    public RecebimentoResponse editar(@PathParam("id") Long id, @Valid CadastroRecebimentoRequest request) {
+    public RecebimentoResponse editar(@PathParam("id") Long id, @NotNull @Valid CadastroRecebimentoRequest request) {
         return RecebimentoResponse.from(service.editar(id, request));
     }
 

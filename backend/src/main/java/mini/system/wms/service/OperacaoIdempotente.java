@@ -12,6 +12,7 @@ import jakarta.persistence.EntityManager;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
 
 import mini.system.wms.exception.BusinessException;
 import mini.system.wms.exception.ConflictException;
@@ -53,6 +54,11 @@ public class OperacaoIdempotente {
         em.createNativeQuery("update public.operacao_idempotente set resultado = ?2 where chave = ?1")
                 .setParameter(1, chave).setParameter(2, serializar(resultado)).executeUpdate();
         return resultado;
+    }
+
+    public JsonNode executarComResposta(UUID chave, Object dados, Supplier<?> operacao) {
+        Object resultado = executar(chave, dados, operacao);
+        return resultado instanceof JsonNode no ? no : json.valueToTree(resultado);
     }
 
     private String serializar(Object dados) {

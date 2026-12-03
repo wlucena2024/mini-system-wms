@@ -123,6 +123,7 @@ public class ExpedicaoService {
         }
 
         lockItens(pedido);
+        if (lotes != null) lotes.exigirPedidoSemBloqueio(pedido.id);
         if (pedido.status == StatusPedido.RESERVADO) {
             if (enderecamento != null) enderecamento.expedir(pedido.id);
             var rastreados = pedido.itens.stream().filter(i -> i.produto.controlaLote && i.quantidade > 0)

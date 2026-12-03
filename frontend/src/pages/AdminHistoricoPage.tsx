@@ -16,6 +16,7 @@ const ROTULOS: Record<string, string> = {
   OPERADOR_EDITADO: 'Cadastro do operador alterado', OPERADOR_BLOQUEADO: 'Operador inativado', OPERADOR_ATIVADO: 'Operador ativado',
   OPERADOR_SUSPENSO: 'Operador suspenso', DELEGACAO_ALTERADA: 'Permissão de gestão alterada',
   PERMISSOES_TELAS_ALTERADAS: 'Permissões de tela alteradas',
+  FUNCOES_OPERACIONAIS_ALTERADAS: 'Funções operacionais alteradas',
   SENHA_OPERADOR_REDEFINIDA: 'Senha do operador redefinida',
 }
 

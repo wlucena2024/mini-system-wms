@@ -35,10 +35,12 @@ import mini.system.wms.service.EnderecamentoService;
 @OperacaoArmazem
 @Transactional
 public class InventarioResource {
+    @jakarta.inject.Inject mini.system.wms.service.CicloInventarioService ciclos;
+
     public record Contagem(@NotNull Long produtoId, @NotNull @PositiveOrZero Integer quantidade,
-            @NotBlank @Size(max = 160) String motivo, Long enderecoId, Long saldoLoteId) {
+            @NotBlank @Size(max = 160) String motivo, Long enderecoId, Long saldoLoteId, Long cicloId) {
         public Contagem(Long produtoId, Integer quantidade, String motivo) {
-            this(produtoId, quantidade, motivo, null, null);
+            this(produtoId, quantidade, motivo, null, null, null);
         }
     }
 
@@ -111,6 +113,10 @@ public class InventarioResource {
             contagem.saldoAnterior = enderecamento.saldoNoEndereco(produto.id, contagem.enderecoId).quantidade();
             contagem.ultimaMovimentacaoEnderecoId = enderecamento.revisao(produto.id, contagem.enderecoId);
         }
+        if (request.cicloId() != null) {
+            ciclos.validarContagem(request.cicloId(), produto.id, contagem.enderecoId, contagem.saldoLoteId);
+            contagem.cicloId = request.cicloId();
+        }
         contagem.quantidadeContada = request.quantidade();
         contagem.motivo = request.motivo().strip();
         contagem.contadoPor = usuario.login;
@@ -149,6 +155,7 @@ public class InventarioResource {
         }
         contagem.aprovadoPor = login;
         contagem.aprovadoEm = LocalDateTime.now();
+        if (contagem.cicloId != null) ciclos.agendarProxima(contagem.cicloId);
         Registro registro = Registro.de(contagem);
         integracoes.emitir(Evento.ESTOQUE_AJUSTADO, registro);
         return registro;

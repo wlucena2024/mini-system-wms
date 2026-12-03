@@ -24,7 +24,7 @@ export interface ConferenciaSaida {
     quantidade: number
     quantidadeConferida: number
     embalagens: ProdutoEmbalagemResponse[]
-    lotes?: { saldoId: number; lote: string; validade: string; enderecoId: number | null; endereco: string | null; quantidade: number; separadas: number }[]
+    lotes?: { saldoId: number; lote: string; validade: string; enderecoId: number | null; endereco: string | null; quantidade: number; separadas: number; bloqueado: boolean }[]
     enderecos?: { enderecoId: number; codigo: string; quantidade: number; separadas: number }[]
   }[]
 }

@@ -17,7 +17,7 @@ import { EtiquetaVolume } from '../components/EtiquetaVolume'
 import { PageHeader } from '../components/PageHeader'
 import { Spinner } from '../components/Spinner'
 import { TablePanel } from '../components/TablePanel'
-import { useStatusColetoresSaida } from '../hooks/useExpedicoes'
+import { invalidarAcompanhamentoSaida, useStatusColetoresSaida } from '../hooks/useExpedicoes'
 
 export function CheckoutPage() {
   const [params, setParams] = useSearchParams()
@@ -79,6 +79,7 @@ function EmbalarPedido({ pedidoId }: { pedidoId: number }) {
       void cache.invalidateQueries({ queryKey: ['coletor-saida'] })
       void cache.invalidateQueries({ queryKey: ['expedicoes'] })
       void cache.invalidateQueries({ queryKey: ['pedidos'] })
+      invalidarAcompanhamentoSaida(cache)
     },
     onError: () => void query.refetch(),
   })

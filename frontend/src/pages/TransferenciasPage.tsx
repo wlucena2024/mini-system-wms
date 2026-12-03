@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeftRight } from 'lucide-react'
 import { get, post, postIdempotente } from '../api/client'
@@ -23,7 +24,10 @@ export function TransferenciasPage() {
   const cache = useQueryClient()
   const { usuario } = useAuth()
   const produtos = useSaldosEstoque()
-  const [produto, setProduto] = useState('')
+  const [params, setParams] = useSearchParams()
+  const [produto, setProduto] = useState(params.get('produto') ?? '')
+  const [destinoId, setDestinoId] = useState(params.get('destino') ?? '')
+  const [quantidadeEnvio, setQuantidadeEnvio] = useState(params.get('quantidade') ?? '')
   const [saldoLote, setSaldoLote] = useState('')
   const controlaLote = produtos.data?.find((p) => String(p.id) === produto)?.controlaLote
   const [pagina, setPagina] = useState(0)
@@ -58,10 +62,10 @@ export function TransferenciasPage() {
         const dados = new FormData(form)
         enviar.mutate({ produtoId: Number(dados.get('produto')), destinoId: Number(dados.get('destino')),
           quantidade: Number(dados.get('quantidade')), saldoLoteId: controlaLote ? Number(saldoLote) : undefined },
-        { onSuccess: () => { form.reset(); setProduto(''); setSaldoLote('') } })
+        { onSuccess: () => { form.reset(); setProduto(''); setSaldoLote(''); setDestinoId(''); setQuantidadeEnvio(''); setParams({}) } })
       }}>
         <label className="field"><span className="field__label">Destino</span>
-          <select className="field__input" name="destino" required>
+          <select className="field__input" name="destino" value={destinoId} required onChange={(e) => setDestinoId(e.target.value)}>
             <option value="">Selecione</option>
             {destinos.data?.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
           </select>
@@ -77,7 +81,8 @@ export function TransferenciasPage() {
         {controlaLote && <SelecionarSaldoLote key={produto} produtoId={Number(produto)} value={saldoLote}
           onChange={setSaldoLote} modo="transferencia" />}
         <label className="field"><span className="field__label">Quantidade</span>
-          <input className="field__input" name="quantidade" type="number" min={1} max={2147483647} required />
+          <input className="field__input" name="quantidade" value={quantidadeEnvio} type="number" min={1} max={2147483647}
+            required onChange={(e) => setQuantidadeEnvio(e.target.value)} />
         </label>
         <Button type="submit" loading={enviar.isPending} disabled={!destinos.data?.length || (controlaLote && !saldoLote)}>Enviar transferência</Button>
         {destinos.data?.length === 0 && <p className="field__hint">A administração geral habilita os vínculos entre unidades.</p>}

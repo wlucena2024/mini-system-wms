@@ -42,6 +42,7 @@ public class TransferenciaResource {
     private final ProdutoRepository produtos;
     private final MovimentacaoEstoqueService estoque;
     private final OperacaoIdempotente idempotencia;
+    @jakarta.inject.Inject mini.system.wms.service.ReposicaoEstoqueService reposicao;
     @jakarta.inject.Inject LoteEstoqueService lotes;
 
     public TransferenciaResource(EntityManager em, ArmazemAutenticado autenticado, ProdutoRepository produtos,
@@ -51,6 +52,13 @@ public class TransferenciaResource {
         this.produtos = produtos;
         this.estoque = estoque;
         this.idempotencia = idempotencia;
+    }
+
+    @GET
+    @Path("/reposicao")
+    public mini.system.wms.service.ReposicaoEstoqueService.Pagina reposicao(
+            @QueryParam("busca") String busca, @QueryParam("pagina") @DefaultValue("0") int pagina) {
+        return reposicao.listar(busca, pagina);
     }
 
     @GET

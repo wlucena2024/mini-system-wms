@@ -42,6 +42,12 @@ public class LoteEstoqueResource {
     }
 
     @GET
+    @Path("/{saldoId}")
+    public LoteEstoqueService.Saldo consultar(@PathParam("saldoId") long saldoId) {
+        return lotes.consultarSaldo(saldoId);
+    }
+
+    @GET
     @Path("/historico")
     public List<LoteEstoqueService.Movimento> historico(@QueryParam("pagina") @DefaultValue("0") int pagina) {
         return lotes.historico(pagina);

@@ -2,7 +2,7 @@ import { podeGerenciarUsuarios } from '../api/authTypes'
 import type { PermissaoTela, UsuarioLogado } from '../api/authTypes'
 
 export const TELAS = [
-  { permissao: 'DASHBOARD', rota: '/', nome: 'Dashboard' },
+  { permissao: 'DASHBOARD', rota: '/dashboard/pedidos', nome: 'Dashboard' },
   { permissao: 'ALERTAS', rota: '/alertas', nome: 'Central de Alertas' },
   { permissao: 'UNIDADES', rota: '/unidades', nome: 'Unidades de medida' },
   { permissao: 'PRODUTOS', rota: '/produtos', nome: 'Cadastro de produtos' },
@@ -41,8 +41,9 @@ export const ROTAS_COLETORES_SAIDA = {
 } as const
 
 export function temPermissaoTela(usuario: UsuarioLogado | null, permissao: PermissaoTela): boolean {
-  return usuario?.perfil === 'SUPERVISOR' || (usuario?.perfil === 'OPERADOR'
-    && (usuario.permissoesTelas?.includes(permissao) ?? !['ESTRATEGIAS_EDITAR', 'INTEGRACOES', 'DADOS_MESTRES'].includes(permissao)))
+  if (!usuario || usuario.perfil === 'MASTER') return false
+  return usuario.permissoesTelas?.includes(permissao) ?? (usuario.perfil === 'SUPERVISOR'
+    || !['ESTRATEGIAS_EDITAR', 'INTEGRACOES', 'DADOS_MESTRES'].includes(permissao))
 }
 
 export function identificarTela(rota: string) {
@@ -65,8 +66,15 @@ export function identificarTela(rota: string) {
   if (normalizada === '/estoque/retornos') {
     return { permissao: 'ESTOQUE', rota: normalizada, nome: 'Devoluções e avarias' } as const
   }
+  if (normalizada === '/estoque/lotes/rastreabilidade') {
+    return { permissao: 'ESTOQUE', rota: normalizada, nome: 'Rastreabilidade de lotes' } as const
+  }
   if (normalizada === '/estoque/enderecos' || normalizada === '/estoque/lotes') {
     return { permissao: 'ESTOQUE', rota: normalizada, nome: 'Endereçamento' } as const
+  }
+  if (normalizada === '/estoque/inventario/ciclos' || normalizada === '/estoque/reposicao') {
+    return { permissao: 'ESTOQUE', rota: normalizada,
+      nome: normalizada.endsWith('/ciclos') ? 'Inventário cíclico' : 'Reposição de estoque' } as const
   }
   if (normalizada === '/estoque/inventario') {
     return { permissao: 'ESTOQUE', rota: normalizada, nome: 'Inventário' } as const
@@ -98,7 +106,9 @@ export function identificarTela(rota: string) {
 export function podeAcessarRota(usuario: UsuarioLogado | null, rota: string): boolean {
   const normalizada = rota.replace(/\/+$/, '') || '/'
   if (normalizada === ROTA_GESTAO_USUARIOS) return podeGerenciarUsuarios(usuario)
-  if (normalizada === ROTA_INTEGRACOES) return usuario?.perfil === 'SUPERVISOR'
+  if (normalizada === ROTA_INTEGRACOES) {
+    return usuario?.perfil === 'SUPERVISOR' && temPermissaoTela(usuario, 'INTEGRACOES')
+  }
   const tela = identificarTela(normalizada)
   return tela !== undefined && temPermissaoTela(usuario, tela.permissao)
 }

@@ -26,6 +26,8 @@ const tipos = {
   DIVERGENCIA_SEPARACAO: {
     rotulo: 'Separação', rota: ROTAS_COLETORES_SAIDA.separacao, acao: 'Abrir separação', parametro: 'documento',
   },
+  BLOQUEIO_LOTE: { rotulo: 'Lote bloqueado', rota: '/estoque/lotes/rastreabilidade', acao: 'Rastrear lote', parametro: 'id' },
+  VALIDADE_LOTE: { rotulo: 'Validade de lote', rota: '/estoque/lotes', acao: 'Abrir saldo do lote', parametro: 'saldo' },
   RECEBIMENTO_ATRASADO: { rotulo: 'Recebimento atrasado', rota: '/recebimentos/previsoes', acao: 'Abrir previsão', parametro: 'id' },
   DIVERGENCIA_RECEBIMENTO: { rotulo: 'Divergência de recebimento', rota: '/recebimentos/previsoes', acao: 'Abrir previsão', parametro: 'id' },
   DIVERGENCIA_INVENTARIO: { rotulo: 'Inventário', rota: '/estoque/inventario', acao: 'Abrir contagem', parametro: 'contagem' },

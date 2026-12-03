@@ -1,3 +1,4 @@
+import { Link, useSearchParams } from 'react-router-dom'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -13,6 +14,8 @@ import { useSaldosEstoque } from '../hooks/useConsultasOperacionais'
 
 interface Saldo {
   saldoId: number
+  loteId: number
+  bloqueado: boolean
   sku: string
   produto: string
   lote: string
@@ -56,6 +59,9 @@ const dataLocal = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/
 
 export function LotesEstoquePage() {
   const cache = useQueryClient()
+  const [params] = useSearchParams()
+  const saldoParam = Number(params.get('saldo'))
+  const saldoDireto = Number.isSafeInteger(saldoParam) && saldoParam > 0 ? saldoParam : null
   const { usuario } = useAuth()
   const produtos = useSaldosEstoque()
   const [produto, setProduto] = useState('')
@@ -68,9 +74,10 @@ export function LotesEstoquePage() {
   const hoje = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date())
 
   const saldos = useQuery({
-    queryKey: ['lotes', 'saldos', produto, pagina],
+    queryKey: ['lotes', 'saldos', produto, pagina, saldoDireto],
     enabled: !historico,
-    queryFn: () => get<Saldo[]>('/lotes', { produtoId: produto || undefined, pagina }),
+    queryFn: async () => saldoDireto ? [await get<Saldo>('/lotes/' + saldoDireto)]
+      : get<Saldo[]>('/lotes', { produtoId: produto || undefined, pagina }),
   })
   const movimentos = useQuery({
     queryKey: ['lotes', 'historico', pagina],
@@ -98,6 +105,7 @@ export function LotesEstoquePage() {
         cache.invalidateQueries({ queryKey: ['lotes'] }),
         cache.invalidateQueries({ queryKey: ['enderecos'] }),
         cache.invalidateQueries({ queryKey: ['produtos'] }),
+        cache.invalidateQueries({ queryKey: ['alertas'] }),
       ])
     },
   })
@@ -121,13 +129,15 @@ export function LotesEstoquePage() {
   return (
     <section className="page">
       <PageHeader title="Lotes e validade" icon={Boxes}
-        description="Consulte o saldo por lote, armazene em uma posição e acompanhe as movimentações." highlight />
+        description="Consulte o saldo por lote, armazene em uma posição e acompanhe as movimentações." highlight>
+        {saldoDireto && <Link className="btn btn--secondary" to="/estoque/lotes">Ver todos os lotes</Link>}
+      </PageHeader>
       <div className="panel filters">
         <Button variant={historico ? 'secondary' : 'primary'} aria-pressed={!historico}
           onClick={() => { setHistorico(false); setPagina(0) }}>Saldos</Button>
         <Button variant={historico ? 'primary' : 'secondary'} aria-pressed={historico}
           onClick={() => { setHistorico(true); setPagina(0) }}>Histórico</Button>
-        {!historico && <label className="field">
+        {!historico && !saldoDireto && <label className="field">
           <span className="field__label">Produto</span>
           <select className="field__input" value={produto} onChange={(e) => { setProduto(e.target.value); setPagina(0) }}>
             <option value="">Todos os produtos</option>
@@ -160,10 +170,13 @@ export function LotesEstoquePage() {
             <tbody>{saldos.data?.map((saldo) => {
               const livres = saldo.quantidade - saldo.reservado
               return <tr key={saldo.saldoId}>
-                <td>{saldo.sku}<span className="cell-sub">{saldo.produto}</span></td><td>{saldo.lote}</td>
+                <td>{saldo.sku}<span className="cell-sub">{saldo.produto}</span></td><td><Link to={'/estoque/lotes/rastreabilidade?id=' + saldo.loteId}>{saldo.lote}</Link>
+                  {saldo.bloqueado && <span className="cell-sub field-error">Bloqueado</span>}</td>
                 <td>{dataLocal(saldo.validade)}
                   {saldo.validade < hoje && <span className="field-error cell-sub">Vencido</span>}
                   {saldo.validade === hoje && <span className="cell-sub">Vence hoje</span>}
+                  {saldo.validade > hoje && (Date.parse(saldo.validade) - Date.parse(hoje)) / 86400000 <= 30 &&
+                    <span className="cell-sub">Vence em até 30 dias</span>}
                 </td><td>{saldo.endereco ?? 'Sem endereço'}</td><td>{saldo.quantidade}</td>
                 <td>{saldo.reservado}</td><td>{livres}</td>
                 <td><div className="filters__actions">

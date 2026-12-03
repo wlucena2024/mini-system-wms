@@ -17,7 +17,7 @@ import mini.system.wms.util.HorarioOperacional;
 
 @ApplicationScoped
 public class CentralAlertasService {
-    public enum Tipo { ESTOQUE_BAIXO, PEDIDO_ATRASADO, DIVERGENCIA_SEPARACAO, DIVERGENCIA_INVENTARIO, RECEBIMENTO_ATRASADO, DIVERGENCIA_RECEBIMENTO }
+    public enum Tipo { ESTOQUE_BAIXO, PEDIDO_ATRASADO, DIVERGENCIA_SEPARACAO, DIVERGENCIA_INVENTARIO, RECEBIMENTO_ATRASADO, DIVERGENCIA_RECEBIMENTO, VALIDADE_LOTE, BLOQUEIO_LOTE }
     public enum Estado { ABERTOS, CRITICOS, ATENCAO, RESOLVIDOS }
 
     public record Resumo(long abertos, long criticos, long atencao, long resolvidos, long naoLidos) {}
@@ -34,7 +34,7 @@ public class CentralAlertasService {
             where a.armazem_id = :unidade
                 and (a.tipo = 'ESTOQUE_BAIXO' or (a.tipo = 'PEDIDO_ATRASADO' and :pedidos)
                      or (a.tipo = 'DIVERGENCIA_SEPARACAO' and :expedicao)
-                     or (a.tipo = 'DIVERGENCIA_INVENTARIO' and :estoque)
+                     or (a.tipo in ('DIVERGENCIA_INVENTARIO', 'VALIDADE_LOTE', 'BLOQUEIO_LOTE') and :estoque)
                      or (a.tipo in ('RECEBIMENTO_ATRASADO', 'DIVERGENCIA_RECEBIMENTO') and :recebimentos))
             """;
 
@@ -81,6 +81,24 @@ public class CentralAlertasService {
                         false, cast(:agora as timestamp))
                 ) a(tipo, abrir, detalhe, critico, aberto_em)
                 where p.armazem_id = :unidade and p.decisao is null and a.abrir
+
+                union all
+                select 'VALIDADE_LOTE', s.id, s.id, p.codigo || ' · Lote ' || l.codigo,
+                    case when l.validade < cast(:hoje as date) then 'Vencido em ' else 'Validade em ' end ||
+                    to_char(l.validade, 'DD/MM/YYYY') || ' · Quantidade: ' || s.quantidade ||
+                    ' · Posição: ' || coalesce(e.codigo,'Sem endereço'),
+                    l.validade < cast(:hoje as date),
+                    cast(:agora as timestamp)
+                from saldo_lote s join lote_estoque l on l.id = s.lote_id
+                join produto p on p.id = l.produto_id left join endereco_estoque e on e.id = s.endereco_id
+                where s.armazem_id = :unidade and s.quantidade > 0 and l.validade <= cast(:hoje as date) + 30
+                union all
+                select 'BLOQUEIO_LOTE', l.id, l.id, p.codigo || ' · Lote ' || l.codigo,
+                    l.motivo_bloqueio || ' · Unidades reservadas: ' || coalesce((
+                        select sum(r.quantidade) from reserva_lote r join saldo_lote s on s.id = r.saldo_id
+                        where s.lote_id = l.id), 0), true, l.bloqueado_em
+                from lote_estoque l join produto p on p.id = l.produto_id
+                where l.armazem_id = :unidade and l.bloqueado_em is not null
             ), encerrados as (
                 update alerta_operacional a set resolvido_em = greatest(a.aberto_em, coalesce(
                     case a.tipo

@@ -1,4 +1,5 @@
 import { TablePanel } from '../components/TablePanel'
+import { useEnvioRascunho } from '../hooks/useEnvioRascunho'
 import { PageHeader } from '../components/PageHeader'
 import { FileText, PackageCheck, Pencil, Plus, RotateCcw, ScanBarcode, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -94,6 +95,7 @@ export function RecebimentosPage() {
     queryFn: () => obterPrevisao(abrirComPrevisao) })
   const produtosQuery = useProdutosParaRecebimento()
   const criar = useCriarRecebimento()
+  const { chavePara, reiniciar } = useEnvioRascunho()
   const editar = useEditarRecebimento()
   const queryClient = useQueryClient()
   const { usuario } = useAuth()
@@ -114,6 +116,7 @@ export function RecebimentosPage() {
     if (abrirComPrevisao <= 0 || (!previsaoInicial.data && !previsaoInicial.error)) return
     const previsao = previsaoInicial.data?.previsao
     if (previsao && previsaoDisponivel(previsao)) {
+      reiniciar()
       setEditing(null)
       setForm({ ...EMPTY_FORM, previsaoId: previsao.id, fornecedorId: previsao.fornecedorId, fornecedor: previsao.fornecedor })
       setFieldErrors({})
@@ -127,7 +130,7 @@ export function RecebimentosPage() {
       proximos.delete('previsao')
       return proximos
     }, { replace: true })
-  }, [abrirComPrevisao, previsaoInicial.data, previsaoInicial.error, setParams, showToast])
+  }, [abrirComPrevisao, previsaoInicial.data, previsaoInicial.error, reiniciar, setParams, showToast])
 
   const produtosSelecionaveis = new Map((produtosQuery.data ?? []).map((produto) => [produto.id, produto]))
   for (const item of editing?.itens ?? []) {
@@ -148,6 +151,7 @@ export function RecebimentosPage() {
   )
 
   function openCreate() {
+    reiniciar()
     setEditing(null)
     setForm(EMPTY_FORM)
     setFieldErrors({})
@@ -268,12 +272,13 @@ export function RecebimentosPage() {
         await editar.mutateAsync({ id: editing.id, body })
         showToast('Recebimento atualizado. Confirme para lançar o estoque.', 'success')
       } else {
-        await criar.mutateAsync(body)
+        await criar.mutateAsync({ body, chave: chavePara(body) })
         showToast('Recebimento criado.', 'success')
       }
       closeModal()
     } catch (err) {
-      handleApiError(err, 'Não foi possível salvar o recebimento.')
+      handleApiError(err, editing ? 'Não foi possível salvar o recebimento.'
+        : 'O recebimento ficou sem confirmação. Tente salvar novamente neste formulário.')
     }
   }
 
@@ -483,29 +488,11 @@ export function RecebimentosPage() {
                 onChange={(p) => setForm((f) => ({ ...f, previsaoId: p?.id,
                   fornecedor: p?.fornecedor ?? f.fornecedor, fornecedorId: p?.fornecedorId ?? f.fornecedorId }))} />
             </div>
-            <div className="field">
-              <label className="field__label" htmlFor="recebimento-fornecedor">
-                Fornecedor
-              </label>
-              <input
-                  id="recebimento-fornecedor"
-                  className="field__input"
-                  type="text"
-                  value={form.fornecedor}
-                  readOnly={Boolean(form.previsaoId)}
-                  aria-invalid={Boolean(fieldErrors.fornecedor)}
-                  aria-describedby={
-                    fieldErrors.fornecedor ? 'recebimento-fornecedor-error' : undefined
-                  }
-                  onChange={(e) => setForm((f) => ({ ...f, fornecedor: e.target.value, fornecedorId: undefined }))}
-              />
-              <FieldError
-                  id="recebimento-fornecedor-error"
-                  message={fieldErrors.fornecedor}
-              />
-              {!form.previsaoId && <SelecionarEntidade papel="FORNECEDOR" selecionada={form.fornecedorId} nome={form.fornecedor}
-                onChange={(entidade) => setForm((f) => ({ ...f, fornecedorId: entidade?.id, fornecedor: entidade?.nome ?? f.fornecedor }))} />}
-            </div>
+            <SelecionarEntidade papel="FORNECEDOR" selecionada={form.fornecedorId} nome={form.fornecedor}
+              manual={{ id: 'recebimento-fornecedor', readOnly: Boolean(form.previsaoId),
+                onChange: (e) => setForm((f) => ({ ...f, fornecedor: e.target.value, fornecedorId: undefined })) }}
+              erroManual={fieldErrors.fornecedor}
+              onChange={(entidade) => setForm((f) => ({ ...f, fornecedorId: entidade?.id, fornecedor: entidade?.nome ?? f.fornecedor }))} />
 
             <div className="field">
               <label className="field__label" htmlFor="recebimento-data">

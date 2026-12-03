@@ -77,6 +77,17 @@ public class PedidoService {
      * Lista pedidos, opcionalmente filtrando por tipo e/ou período [inicio, fim].
      */
     public List<Pedido> listar(TipoPedido tipo, LocalDate inicio, LocalDate fim, StatusPedido status) {
+        return consultarPedidos(tipo, inicio, fim, status, null, false).list();
+    }
+
+    public mini.system.wms.api.dto.PaginaConsulta<Pedido> listarPagina(TipoPedido tipo, LocalDate inicio, LocalDate fim,
+            StatusPedido status, String busca, int pagina, int limite) {
+        return mini.system.wms.api.dto.PaginaConsulta.consultar(
+                consultarPedidos(tipo, inicio, fim, status, busca, true), pagina, limite);
+    }
+
+    private io.quarkus.hibernate.orm.panache.PanacheQuery<Pedido> consultarPedidos(TipoPedido tipo, LocalDate inicio,
+            LocalDate fim, StatusPedido status, String busca, boolean ordenar) {
         StringBuilder query = new StringBuilder("1 = 1");
         List<Object> params = new ArrayList<>();
         if (tipo != null) {
@@ -95,7 +106,18 @@ public class PedidoService {
             query.append(" and data <= ?").append(params.size() + 1);
             params.add(fim);
         }
-        return repository.list(query.toString(), params.toArray());
+        var termo = mini.system.wms.api.dto.PaginaConsulta.padraoBusca(busca);
+        if (termo != null) {
+            int indice = params.size() + 1;
+            query.append("""
+                     and (cast(function('pontewms_busca', numero) as String) like ?%1$d escape '!'
+                       or cast(function('pontewms_busca', cliente) as String) like ?%1$d escape '!'
+                       or cast(function('pontewms_busca', numeroExterno) as String) like ?%1$d escape '!')
+                    """.formatted(indice));
+            params.add(termo);
+        }
+        if (ordenar) query.append(" order by id desc");
+        return repository.find(query.toString(), params.toArray());
     }
 
     public Pedido get(Long id) {

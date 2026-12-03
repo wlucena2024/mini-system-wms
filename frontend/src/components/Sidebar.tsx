@@ -16,6 +16,7 @@ import {
   PackageCheck,
   Ruler,
   ScanBarcode,
+  Search,
   Send,
   Settings,
   SlidersHorizontal,
@@ -27,7 +28,7 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { matchPath, NavLink, useLocation } from 'react-router-dom'
 import { podeGerenciarUsuarios } from '../api/authTypes'
 import { useAuth } from '../auth/AuthContext'
 import {
@@ -51,21 +52,16 @@ const ACESSO_RAPIDO: NavItem[] = [
   { to: '/alertas', label: 'Central de Alertas', icon: BellRing, alertBadge: true },
 ]
 
-const GRUPOS: { id: string; label: string; icon: LucideIcon; secoes: { titulo?: string; items: NavItem[] }[] }[] = [
+type NavSection =
+  | { id: string; titulo: string; items: NavItem[] }
+  | { id?: undefined; titulo?: undefined; items: NavItem[] }
+
+const GRUPOS: { id: string; label: string; icon: LucideIcon; secoes: NavSection[] }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, secoes: [{ items:
     TELAS_DASHBOARD.map(({ rota, nome }, index) => ({
       to: rota, label: nome, icon: [ClipboardList, Wallet, ClipboardCheck, Activity][index], end: true,
     })),
   }] },
-  { id: 'dados-mestres', label: 'Cadastro de Dados Mestres', icon: Users, secoes: [{ items: [
-    { to: '/configuracoes/dados-mestres/clientes', label: 'Clientes', icon: Users },
-    { to: '/configuracoes/dados-mestres/fornecedores', label: 'Fornecedores', icon: Warehouse },
-    { to: '/configuracoes/dados-mestres/transportadoras', label: 'Transportadoras', icon: Truck },
-  ] }] },
-  { id: 'cadastro', label: 'Cadastro de produto', icon: Package, secoes: [{ items: [
-    { to: '/unidades', label: 'Unidades de medida', icon: Ruler },
-    { to: '/produtos', label: 'Produtos', icon: Package },
-  ] }] },
   { id: 'pedidos', label: 'Pedidos', icon: Send, secoes: [{ items: [
     { to: '/pedidos', label: 'Consultar pedidos', icon: Send, end: true },
     { to: '/pedidos/reservas', label: 'Reservas', icon: Boxes },
@@ -75,30 +71,54 @@ const GRUPOS: { id: string; label: string; icon: LucideIcon; secoes: { titulo?: 
     { to: '/recebimentos/previsoes', label: 'Recebimentos previstos', icon: ClipboardList },
     { to: ROTA_COLETOR_RECEBIMENTO, label: 'Coletor de recebimento', icon: ScanBarcode },
   ] }] },
-  { id: 'saida', label: 'Saída', icon: Truck, secoes: [{ items: [
-    { to: ROTAS_COLETORES_SAIDA.separacao, label: 'Coletor de separação', icon: ScanBarcode },
-    { to: '/fila-operacional', label: 'Fila operacional', icon: ClipboardList },
-    { to: '/expedicoes', label: 'Expedição', icon: Truck },
-    { to: '/cargas', label: 'Cargas e entregas', icon: Truck },
-    { to: ROTAS_COLETORES_SAIDA.expedicao, label: 'Coletor de expedição', icon: ScanBarcode },
+  { id: 'saida', label: 'Saída', icon: Truck, secoes: [
+    { id: 'preparacao', titulo: 'Separação e conferência', items: [
+      { to: '/fila-operacional', label: 'Fila operacional', icon: ClipboardList },
+      { to: ROTAS_COLETORES_SAIDA.separacao, label: 'Coletor de separação', icon: ScanBarcode },
+    ] },
+    { id: 'expedicao', titulo: 'Expedição e entregas', items: [
+      { to: '/expedicoes', label: 'Expedição', icon: Truck },
+      { to: ROTAS_COLETORES_SAIDA.expedicao, label: 'Coletor de expedição', icon: ScanBarcode },
+      { to: '/cargas', label: 'Cargas e entregas', icon: Truck },
+    ] },
+  ] },
+  { id: 'estoque', label: 'Estoque', icon: Boxes, secoes: [
+    { id: 'saldos', titulo: 'Saldos e movimentações', items: [
+      { to: '/estoque', label: 'Saldo de estoque', icon: Boxes, end: true },
+      { to: '/estoque/enderecos', label: 'Endereçamento', icon: Boxes },
+      { to: '/movimentacoes', label: 'Movimentações', icon: ArrowLeftRight },
+      { to: '/estoque/transferencias', label: 'Transferências', icon: ArrowLeftRight },
+    ] },
+    { id: 'lotes', titulo: 'Lotes e devoluções', items: [
+      { to: '/estoque/lotes', label: 'Lotes e validade', icon: Boxes, end: true },
+      { to: '/estoque/lotes/rastreabilidade', label: 'Rastreabilidade de lotes', icon: Search },
+      { to: '/estoque/retornos', label: 'Devoluções e avarias', icon: ArrowLeftRight },
+    ] },
+    { id: 'inventario', titulo: 'Inventário e reposição', items: [
+      { to: '/estoque/inventario', label: 'Inventário', icon: Boxes, end: true },
+      { to: '/estoque/inventario/ciclos', label: 'Inventário cíclico', icon: ClipboardCheck },
+      { to: '/estoque/reposicao', label: 'Reposição de estoque', icon: ArrowLeftRight },
+    ] },
+  ] },
+  { id: 'dados-mestres', label: 'Cadastro de Dados Mestres', icon: Users, secoes: [{ items: [
+    { to: '/configuracoes/dados-mestres/clientes', label: 'Clientes', icon: Users },
+    { to: '/configuracoes/dados-mestres/fornecedores', label: 'Fornecedores', icon: Warehouse },
+    { to: '/configuracoes/dados-mestres/transportadoras', label: 'Transportadoras', icon: Truck },
   ] }] },
-  { id: 'estoque', label: 'Estoque', icon: Boxes, secoes: [{ items: [
-    { to: '/estoque', label: 'Saldo de estoque', icon: Boxes },
-    { to: '/estoque/enderecos', label: 'Endereçamento', icon: Boxes },
-    { to: '/estoque/lotes', label: 'Lotes e validade', icon: Boxes },
-    { to: '/estoque/retornos', label: 'Devoluções e avarias', icon: ArrowLeftRight },
-    { to: '/estoque/transferencias', label: 'Transferências', icon: ArrowLeftRight },
-    { to: '/estoque/inventario', label: 'Inventário', icon: Boxes },
-    { to: '/movimentacoes', label: 'Movimentações', icon: ArrowLeftRight },
+  { id: 'cadastro', label: 'Cadastro de produto', icon: Package, secoes: [{ items: [
+    { to: '/unidades', label: 'Unidades de medida', icon: Ruler },
+    { to: '/produtos', label: 'Produtos', icon: Package },
   ] }] },
   { id: 'configuracoes', label: 'Configurações', icon: Settings, secoes: [
-    { titulo: 'Setup técnico', items: [{ to: '/estrategias', label: 'Estratégias', icon: SlidersHorizontal }] },
-    { titulo: 'Integrações', items: [
+    { items: [
+      { to: '/estrategias', label: 'Estratégias', icon: SlidersHorizontal },
+      { to: '/configuracoes/usuarios', label: 'Usuários', icon: Users },
+    ] },
+    { id: 'integracoes', titulo: 'Integrações', items: [
       { to: ROTA_INTEGRACOES, label: 'Configurações de integração', icon: Plug, end: true },
       { to: ROTA_INTEGRACOES + '/logs', label: 'Logs de integração', icon: ClipboardList },
       { to: ROTA_DOCUMENTACAO_INTEGRACAO, label: 'Documentação da API', icon: BookOpen },
     ] },
-    { titulo: 'Segurança', items: [{ to: '/configuracoes/usuarios', label: 'Usuários', icon: Users }] },
   ] },
 ]
 
@@ -137,15 +157,26 @@ export function Sidebar({ open = false, collapsed = false, onToggleCollapse, onN
     secoes: grupo.secoes.map((secao) => ({ ...secao, items: secao.items.filter(atalhoPermitido) }))
       .filter((secao) => secao.items.length > 0),
   })).filter((grupo) => grupo.secoes.length > 0)
-  const ativo = grupos.find(({ secoes }) => secoes.some(({ items }) => items.some((item) => item.to.split('?')[0] === pathname)))?.id
+  const rotaAtiva = pathname.replace(/\/+$/, '') || '/'
+  const contemRotaAtiva = ({ items }: NavSection) => items.some(({ to, end = false }) =>
+    matchPath({ path: to, end }, rotaAtiva) !== null)
+  const grupoAtivo = grupos.find(({ secoes }) => secoes.some(contemRotaAtiva))
+  const ativo = grupoAtivo?.id
+  const secaoAtiva = grupoAtivo?.secoes.find(contemRotaAtiva)?.id
   const [grupoAberto, setGrupoAberto] = useState(ativo)
+  const [secaoAberta, setSecaoAberta] = useState(secaoAtiva)
   const fecharRef = useRef<HTMLButtonElement>(null)
   const navRef = useRef<HTMLElement>(null)
   const compacto = collapsed && !open
   const gestor = podeGerenciarUsuarios(usuario)
-  useEffect(() => { setGrupoAberto(ativo) }, [ativo, pathname])
   useEffect(() => {
-    if (open) fecharRef.current?.focus()
+    setGrupoAberto(ativo)
+    setSecaoAberta(secaoAtiva)
+  }, [ativo, secaoAtiva, pathname])
+  useEffect(() => {
+    if (!open) return
+    const frame = requestAnimationFrame(() => fecharRef.current?.focus({ preventScroll: true }))
+    return () => cancelAnimationFrame(frame)
   }, [open])
   useEffect(() => {
     const nav = navRef.current
@@ -155,13 +186,17 @@ export function Sidebar({ open = false, collapsed = false, onToggleCollapse, onN
       return
     }
     const submenu = grupoAberto ? nav.querySelector(`#sidebar-grupo-${grupoAberto}`) : null
-    const alvo = submenu ?? (ativo ? null : nav.querySelector('[aria-current="page"]'))
-    if (!alvo) return
+    const branch = submenu?.parentElement
+    const secao = secaoAberta ? submenu?.querySelector(`#sidebar-secao-${secaoAberta}`) : null
+    const selecionado = (branch ?? nav).querySelector('[aria-current="page"]:not([hidden] *)')
     const viewport = nav.getBoundingClientRect()
+    const alvo = branch && branch.offsetHeight <= viewport.height - 8
+      ? branch : selecionado ?? secao?.previousElementSibling ?? branch?.firstElementChild
+    if (!alvo) return
     const item = alvo.getBoundingClientRect()
     if (item.bottom > viewport.bottom - 4) nav.scrollTop += item.bottom - viewport.bottom + 4
     else if (item.top < viewport.top + 4) nav.scrollTop -= viewport.top - item.top + 4
-  }, [ativo, compacto, grupoAberto, open, pathname])
+  }, [ativo, compacto, grupoAberto, open, pathname, secaoAberta])
   const alertasQuery = useResumoAlertas(temPermissaoTela(usuario, 'ALERTAS'))
   const naoLidos = alertasQuery.data?.naoLidos ?? 0
   const papel = usuario && (usuario.perfil === 'OPERADOR' && gestor ? 'Supervisor delegado' : ROTULO_PERFIL[usuario.perfil])
@@ -208,18 +243,34 @@ export function Sidebar({ open = false, collapsed = false, onToggleCollapse, onN
                   onClick={() => {
                     if (compacto) onToggleCollapse?.()
                     setGrupoAberto(expandido ? undefined : id)
+                    setSecaoAberta(expandido ? undefined : id === ativo ? secaoAtiva : secoes[0].id)
                   }}>
                   <span className="sidebar__nav-icon" aria-hidden="true"><Icon size={18} /></span>
                   <span className="sidebar__label">{label}</span>
                   <ChevronDown size={15} className="sidebar__chevron" aria-hidden="true" />
                 </button>
                 <div id={`sidebar-grupo-${id}`} className="sidebar__submenu" hidden={!expandido}>
-                  {secoes.map(({ titulo, items }) => (
-                    <div key={titulo ?? id}>
-                      {titulo && <p className="sidebar__section-label">{titulo}</p>}
-                      {items.map(link)}
-                    </div>
-                  ))}
+                  {secoes.map(({ id: secaoId, titulo, items }) => {
+                    if (!secaoId || secoes.length === 1 || items.length === 1) {
+                      return <div key={secaoId ?? id}>{items.map(link)}</div>
+                    }
+                    const secaoExpandida = secaoAberta === secaoId
+                    const painelId = `sidebar-secao-${secaoId}`
+                    return (
+                      <div key={secaoId}>
+                        <button type="button"
+                          className={secaoAtiva === secaoId ? 'sidebar__section-toggle sidebar__section-toggle--active' : 'sidebar__section-toggle'}
+                          aria-expanded={secaoExpandida} aria-controls={painelId}
+                          onClick={() => setSecaoAberta(secaoExpandida ? undefined : secaoId)}>
+                          {titulo}
+                          <ChevronDown size={14} className="sidebar__chevron" aria-hidden="true" />
+                        </button>
+                        <div id={painelId} className="sidebar__section-links" hidden={!secaoExpandida}>
+                          {items.map(link)}
+                        </div>
+                      </div>
+                    )
+                  })}
                 </div>
               </div>
             )

@@ -163,7 +163,8 @@
   transition: transform var(--duration-fast);
 }
 
-.sidebar__group[aria-expanded="true"] .sidebar__chevron { transform: rotate(180deg); }
+.sidebar__group[aria-expanded="true"] .sidebar__chevron,
+.sidebar__section-toggle[aria-expanded="true"] .sidebar__chevron { transform: rotate(180deg); }
 
 .sidebar__link:hover,
 .sidebar__group[aria-expanded="true"] {
@@ -207,11 +208,35 @@
 
 .sidebar__submenu .sidebar__nav-icon svg { width: 15px; height: 15px; }
 
-.sidebar__section-label {
-  margin: 6px 0 3px 7px;
-  color: #a7b8cf;
-  font-size: var(--text-xs);
+.sidebar__section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 35px;
+  margin-top: 2px;
+  padding: 5px 7px;
+  color: #adc0db;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
+  text-align: left;
+  cursor: pointer;
+}
+
+.sidebar__section-toggle:hover,
+.sidebar__section-toggle[aria-expanded="true"] { background: #ffffff0e; }
+
+.sidebar__section-toggle--active,
+.sidebar__section-toggle--active .sidebar__chevron { color: #ffd3b4; }
+
+.sidebar__section-links {
+  margin: 2px 0 3px 8px;
+  padding-left: 5px;
+  border-left: 1px solid #6f8aa54d;
 }
 
 .sidebar__badge {
@@ -297,16 +322,18 @@
     width: min(300px, calc(100vw - 40px));
     padding-top: max(15px, env(safe-area-inset-top));
     padding-bottom: max(12px, env(safe-area-inset-bottom));
-    visibility: hidden;
-    transform: translateX(-100%);
-    transition: transform var(--duration-slow) var(--ease-standard), visibility var(--duration-slow);
     box-shadow: var(--shadow-lg);
   }
-  .sidebar--open { visibility: visible; transform: translateX(0); }
+  .sidebar:not(.sidebar--open) { display: none; }
+  .sidebar--open { animation: sidebar-slide-in var(--duration-slow) var(--ease-standard); }
+  @keyframes sidebar-slide-in {
+    from { transform: translateX(-100%); }
+  }
   .sidebar__collapse { display: none; }
   .sidebar__close { display: grid; }
   .sidebar__link,
   .sidebar__submenu .sidebar__link,
+  .sidebar__section-toggle,
   .sidebar__icon-button { min-height: 44px; }
   .sidebar__icon-button { width: 44px; }
   .drawer-overlay--open { display: block; }

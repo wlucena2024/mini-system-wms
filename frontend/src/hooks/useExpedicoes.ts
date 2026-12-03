@@ -23,6 +23,11 @@ export function useStatusColetoresSaida(habilitado = true) {
   return useQuery({ queryKey: ['coletor-saida-status'], queryFn: statusColetoresSaida, enabled: habilitado })
 }
 
+export function invalidarAcompanhamentoSaida(queryClient: ReturnType<typeof useQueryClient>) {
+  void queryClient.invalidateQueries({ queryKey: ['dashboard', 'pedidos'] })
+  void queryClient.invalidateQueries({ queryKey: ['fila-operacional'] })
+}
+
 /** Invalida expedicoes e produtos (expedir/cancelar mexem nos saldos). */
 export function invalidarExpedicoes(queryClient: ReturnType<typeof useQueryClient>) {
   queryClient.invalidateQueries({ queryKey: EXPEDICOES_KEY })
@@ -33,6 +38,7 @@ export function invalidarExpedicoes(queryClient: ReturnType<typeof useQueryClien
   queryClient.invalidateQueries({ queryKey: ['coletor-saida'] })
   queryClient.invalidateQueries({ queryKey: ['checkout'] })
   queryClient.invalidateQueries({ queryKey: ['coletor-saida-status'] })
+  invalidarAcompanhamentoSaida(queryClient)
 }
 
 export function useCriarExpedicao() {

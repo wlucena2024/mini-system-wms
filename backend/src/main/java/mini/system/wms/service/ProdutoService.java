@@ -59,6 +59,27 @@ public class ProdutoService {
         return repository.list("ativo", ativo);
     }
 
+    public mini.system.wms.api.dto.PaginaConsulta<Produto> listarPagina(Boolean ativo, String busca, int pagina, int limite) {
+        String criterio = "from Produto p where 1 = 1";
+        var filtros = new java.util.ArrayList<>();
+        if (ativo != null) {
+            criterio += " and p.ativo = ?1";
+            filtros.add(ativo);
+        }
+        var termo = mini.system.wms.api.dto.PaginaConsulta.padraoBusca(busca);
+        if (termo != null) {
+            int indice = filtros.size() + 1;
+            criterio += """
+                     and (cast(function('pontewms_busca', p.codigo) as String) like ?%1$d escape '!'
+                       or cast(function('pontewms_busca', p.nome) as String) like ?%1$d escape '!'
+                       or exists (select 1 from ProdutoEmbalagem e where e.produto = p and e.ean13 like ?%1$d escape '!'))
+                    """.formatted(indice);
+            filtros.add(termo);
+        }
+        return mini.system.wms.api.dto.PaginaConsulta.consultar(
+                repository.find(criterio + " order by p.id desc", filtros.toArray()), pagina, limite);
+    }
+
     public Produto get(Long id) {
         Produto entity = repository.findById(id);
         if (entity == null) {

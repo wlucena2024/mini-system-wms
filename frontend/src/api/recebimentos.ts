@@ -1,4 +1,4 @@
-import { get, post, put } from './client'
+import { get, post, postIdempotente, put } from './client'
 import type { LoginRequest } from './authTypes'
 import type { CadastroRecebimentoRequest, RecebimentoResponse } from './types'
 
@@ -14,8 +14,9 @@ export function obterRecebimento(id: number): Promise<RecebimentoResponse> {
 
 export function criarRecebimento(
   body: CadastroRecebimentoRequest,
+  chave: string,
 ): Promise<RecebimentoResponse> {
-  return post<RecebimentoResponse>(BASE, body)
+  return postIdempotente<RecebimentoResponse>(BASE, body, chave)
 }
 
 export function confirmarRecebimento(id: number): Promise<RecebimentoResponse> {
@@ -49,4 +50,3 @@ export function concluirColetor(id: number) {
 export function desfazerLeitura(id: number, produtoId: number, codigoLote?: string) {
   return post<RecebimentoResponse>(`${BASE}/${id}/coletor/desfazer/${produtoId}`, undefined, { codigoLote })
 }
-import { postIdempotente } from './client'

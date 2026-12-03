@@ -2,7 +2,7 @@ import { Boxes, ChartColumn, CircleCheck, Clock3, ListChecks, PackageOpen, ScanB
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
-import { temPermissaoTela } from '../auth/permissoesTelas'
+import { ROTAS_COLETORES_SAIDA, temPermissaoTela } from '../auth/permissoesTelas'
 import { Button } from '../components/Button'
 import { DashboardCanaisPedidos } from '../components/DashboardCanaisPedidos'
 import { EmptyState } from '../components/EmptyState'
@@ -100,7 +100,10 @@ function PedidosDoIndicador({ grupo, pagina, mudarPagina, onClose }: {
 }) {
   const consulta = usePedidosDoTracking(grupo, pagina)
   const { usuario } = useAuth()
-  const podeVerCarga = grupo === 'EXPEDIDOS' && temPermissaoTela(usuario, 'EXPEDICOES')
+  const podeExpedir = temPermissaoTela(usuario, 'EXPEDICOES')
+  const podeVerCarga = grupo === 'EXPEDIDOS' && podeExpedir
+  const podeAbrirExpedicao = grupo === 'CONFERIDOS' && podeExpedir
+    && consulta.data?.pedidos.some((pedido) => pedido.expedicaoId != null)
   const selecionado = grupos.find(({ id }) => id === grupo)
   const progresso = selecionado && 'progresso' in selecionado ? selecionado.progresso : undefined
   return (
@@ -118,15 +121,20 @@ function PedidosDoIndicador({ grupo, pagina, mudarPagina, onClose }: {
           <p className="field__hint">Página {pagina + 1}</p>
           <div className="dashboard-tabela tracking-modal-tabela">
             <table className="table">
-              <thead><tr><th>Pedido / cliente</th><th>Criado em</th><th>Prazo</th><th>Status</th>{progresso && <th>{progresso}</th>}{podeVerCarga && <th>Transporte</th>}</tr></thead>
+              <thead><tr><th>Pedido / cliente</th><th>Criado em</th><th>Prazo</th><th>Status</th>{progresso && <th>{progresso}</th>}{podeVerCarga && <th>Transporte</th>}{podeAbrirExpedicao && <th>Expedição</th>}</tr></thead>
               <tbody>{consulta.data.pedidos.map((pedido) => (
                 <tr key={pedido.id}>
                   <td><strong>{pedido.numero}</strong>{pedido.cliente && <span className="cell-sub">{pedido.cliente}</span>}</td>
                   <td data-label="Criado em">{formatarDataIso(pedido.data)}{pedido.criadoEm && <span className="cell-sub">{pedido.criadoEm.slice(11, 16)}</span>}</td>
                   <td data-label="Prazo">{formatarDataIso(pedido.prazo)}</td>
-                  <td data-label="Status"><StatusBadge status={grupo === 'CONFERIDOS' ? 'CONFERIDO' : pedido.status} /></td>
+                  <td data-label="Status"><StatusBadge status={pedido.statusOperacional ?? (grupo === 'CONFERIDOS' ? 'CONFERIDO' : pedido.status)} /></td>
                   {progresso && <td className="tracking-modal-progresso" data-label={progresso}><ProgressoIndicador parte={pedido.processadas} total={pedido.previstas}
                     rotulo={`${progresso} no pedido ${pedido.numero}`} /></td>}
+                  {podeAbrirExpedicao && <td data-label="Expedição">
+                    {pedido.expedicaoId != null && <Link to={ROTAS_COLETORES_SAIDA.expedicao + '?documento=' + pedido.expedicaoId}>
+                      Abrir expedição
+                    </Link>}
+                  </td>}
                   {podeVerCarga && <td data-label="Transporte"><Link to={'/cargas?pedido=' + pedido.id}>Ver transporte</Link></td>}
                 </tr>
               ))}</tbody>

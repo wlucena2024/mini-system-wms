@@ -18,6 +18,8 @@ import mini.system.wms.exception.EntityNotFoundException;
 import mini.system.wms.security.ArmazemAutenticado;
 import mini.system.wms.security.OperacaoArmazem;
 import mini.system.wms.service.OperacaoIdempotente;
+import mini.system.wms.service.LoteEstoqueService;
+import mini.system.wms.service.MovimentacaoEstoqueService;
 import mini.system.wms.util.HorarioOperacional;
 
 @OperacaoArmazem
@@ -54,6 +56,8 @@ public class CargaTransporteResource {
     private final ArmazemAutenticado autenticado;
     private final OperacaoIdempotente idempotencia;
     @jakarta.inject.Inject mini.system.wms.service.DadosMestresService entidades;
+    @jakarta.inject.Inject LoteEstoqueService lotes;
+    @jakarta.inject.Inject MovimentacaoEstoqueService estoque;
 
     public CargaTransporteResource(EntityManager em, ArmazemAutenticado autenticado, OperacaoIdempotente idempotencia) {
         this.em = em;
@@ -89,6 +93,24 @@ public class CargaTransporteResource {
                 select x.carga_id from carga_expedicao x join expedicao e on e.id = x.expedicao_id where e.pedido_id = :id
                 """).setParameter("id", id).getSingleResultOrNull();
         return new VinculoPedido(carga == null ? null : numero(carga));
+    }
+
+    @SuppressWarnings("unchecked")
+    private void exigirCargaSemLoteBloqueado(long id) {
+        List<Object[]> documentos = em.createNativeQuery("""
+                select e.id,e.pedido_id from carga_expedicao c join expedicao e on e.id = c.expedicao_id
+                where c.carga_id = :id
+                """).setParameter("id", id).getResultList();
+        List<Number> produtos = em.createNativeQuery("""
+                select distinct i.produto_id from carga_expedicao c join expedicao e on e.id = c.expedicao_id
+                join pedido_item i on i.pedido_id = e.pedido_id join produto p on p.id = i.produto_id
+                where c.carga_id = :id and p.controla_lote
+                """).setParameter("id", id).getResultList();
+        estoque.lockProdutos(produtos.stream().map(Number::longValue).toList());
+        for (var documento : documentos) {
+            lotes.exigirExpedicaoSemBloqueio(numero(documento[0]));
+            lotes.exigirPedidoSemBloqueio(numero(documento[1]));
+        }
     }
 
     @GET
@@ -155,6 +177,7 @@ public class CargaTransporteResource {
                             .setParameter("id", id).setMaxResults(1).getResultList().isEmpty()) {
                         throw new ConflictException("A coleta exige uma carga preparada com expedições.");
                     }
+                    exigirCargaSemLoteBloqueado(id);
                     yield "COLETADA";
                 }
                 case ENTREGA -> {

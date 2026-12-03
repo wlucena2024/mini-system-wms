@@ -93,6 +93,7 @@ public class ColetorSaidaService {
     public ColetorSaidaResponse ler(EtapaSaida etapa, Long id, String codigo, String operador, Long enderecoId, Long saldoLoteId) {
         Alvo alvo = alvo(etapa, id, true);
         if (fila != null) fila.exigirResponsavel(alvo.pedido.id, FilaOperacionalService.Etapa.valueOf(etapa.name()));
+        if (etapa == EtapaSaida.EXPEDICAO) exigirPedidoSemLotesBloqueados(alvo.pedido);
         if (etapa == EtapaSaida.EXPEDICAO && checkout.obrigatorio(alvo.pedido)) {
             checkout.lerVolume(alvo.pedido, codigo, operador);
             return montarResposta(etapa, alvo);
@@ -149,9 +150,17 @@ public class ColetorSaidaService {
         Pedido pedido = alvo(EtapaSaida.SEPARACAO, pedidoId, true).pedido;
         if (fila != null) fila.exigirResponsavel(pedido.id, FilaOperacionalService.Etapa.SEPARACAO);
         exigirSemDivergencia(pedido);
+        exigirPedidoSemLotesBloqueados(pedido);
         exigirCompleta(pedido, EtapaSaida.SEPARACAO);
         pedido.separadoEm = HorarioOperacional.agora();
         pedido.separadoPorId = autenticado.usuarioIdOuNulo();
+    }
+
+    private void exigirPedidoSemLotesBloqueados(Pedido pedido) {
+        if (lotes == null) return;
+        estoque.lockProdutos(pedido.itens.stream().filter(i -> i.produto.controlaLote)
+                .map(i -> i.produto.id).toList());
+        lotes.exigirPedidoSemBloqueio(pedido.id);
     }
 
     public enum Decisao { RETOMAR, CANCELAR, PARCIAL }
@@ -209,7 +218,10 @@ public class ColetorSaidaService {
             item.quantidade = aceita;
         }
         if (enderecamento != null) enderecamento.ajustarReservaParcial(pedido.id);
-        if (lotes != null) lotes.preservarLeituras(pedido.id);
+        if (lotes != null) {
+            lotes.preservarLeituras(pedido.id);
+            lotes.exigirPedidoSemBloqueio(pedido.id);
+        }
         pedido.separadoEm = HorarioOperacional.agora();
         pedido.separadoPorId = autenticado.usuarioIdOuNulo();
     }
@@ -231,6 +243,10 @@ public class ColetorSaidaService {
                 .anyMatch(item -> quantidades.getOrDefault(item.produto.id, 0L) != item.quantidade)) {
             throw new ConflictException("Confira todas as quantidades no coletor antes de concluir.");
         }
+    }
+
+    void descartarLeituras(Long pedidoId) {
+        leituras.delete("pedido.id", pedidoId);
     }
 
     void limparExpedicao(Long pedidoId) {

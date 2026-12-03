@@ -18,10 +18,11 @@ interface LoginFormProps {
   modo: 'admin' | 'armazem'
   linkAlternativo: { to: string; texto: string }
   destinoPadrao?: string
+  voltarParaInicio?: boolean
 }
 
 /** Cartao de login compartilhado pelas duas telas (armazem/loja e administrador geral). */
-export function LoginForm({ titulo, subtitulo, modo, linkAlternativo, destinoPadrao }: LoginFormProps) {
+export function LoginForm({ titulo, subtitulo, modo, linkAlternativo, destinoPadrao, voltarParaInicio }: LoginFormProps) {
   const { entrar, aviso } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
@@ -139,6 +140,7 @@ export function LoginForm({ titulo, subtitulo, modo, linkAlternativo, destinoPad
         {slugDaPagina && linkAlternativo.to === '/admin/login'
           ? <a className="auth-link" href={linkAlternativo.to}>{linkAlternativo.texto}</a>
           : <Link className="auth-link" to={linkAlternativo.to}>{linkAlternativo.texto}</Link>}
+        {voltarParaInicio && <Link className="auth-link" to="/">Voltar ao início</Link>}
       </section>
     </main>
   )

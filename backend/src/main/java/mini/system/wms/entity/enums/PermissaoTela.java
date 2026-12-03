@@ -30,7 +30,7 @@ public enum PermissaoTela {
     public static long efetivas(Usuario usuario) {
         return switch (usuario.perfil) {
             case MASTER -> 0;
-            case SUPERVISOR -> TODAS;
+            case SUPERVISOR -> usuario.permissoesTelas != null ? usuario.permissoesTelas & TODAS : TODAS;
             case OPERADOR -> usuario.permissoesTelas != null ? usuario.permissoesTelas : LEGADO;
         };
     }

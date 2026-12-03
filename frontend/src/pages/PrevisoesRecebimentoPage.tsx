@@ -89,7 +89,6 @@ function NovaPrevisao({ onClose, onSuccess }: { onClose: () => void; onSuccess: 
     onClose={() => { if (!salvar.isPending) onClose() }}>
     <form className="form" onSubmit={(e) => { e.preventDefault(); if (fornecedor && !duplicado) salvar.mutate() }}>
       <SelecionarEntidade papel="FORNECEDOR" selecionada={fornecedor?.id} nome={fornecedor?.nome ?? ''} onChange={setFornecedor} />
-      {fornecedor && <p className="field__hint">Fornecedor selecionado · {fornecedor.nome}</p>}
       <div className="filters">
         <label className="field"><span className="field__label">Referência da previsão</span>
           <input className="field__input" value={referencia} required maxLength={100} onChange={(e) => setReferencia(e.target.value)} />

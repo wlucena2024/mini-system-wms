@@ -23,6 +23,9 @@ public class Inventario {
 
     @Column(name = "endereco_id")
     public Long enderecoId;
+
+    @Column(name = "ciclo_id")
+    public Long cicloId;
     @Column(name = "saldo_lote_id")
     public Long saldoLoteId;
 

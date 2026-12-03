@@ -122,6 +122,48 @@ A Central de Alertas sinaliza previsões vencidas com saldo pendente e entradas 
 
 A API `/api/{slug}/integracoes/v1/recebimentos/previsoes` permite consultar e criar previsões com o escopo `RECEBIMENTOS`. Use `Idempotency-Key` no cadastro e envie `previsaoId` na criação da nota para fazer o vínculo. O Swagger da unidade traz os exemplos.
 
+### Reposição, inventário cíclico e alertas de validade
+
+Aplique `db/033-planejamento-estoque.sql` após a migração 032. Para um papel de execução separado, conceda `SELECT, INSERT, UPDATE` em `ciclo_inventario` e `USAGE` em `ciclo_inventario_id_seq`.
+
+**Estoque › Reposição de estoque** compara o mesmo SKU entre unidades ligadas por transferências ativas. Considera o mínimo da origem, a falta no destino e as unidades a caminho. Para produtos controlados, considera o saldo livre de lotes válidos. Sugestões de envio podem preencher o formulário de transferência. Para produtos controlados, confirme um lote por envio. Sugestões de recebimento indicam de qual unidade deve partir o envio.
+
+**Estoque › Inventário cíclico** permite ao supervisor programar e atribuir contagens por SKU, posição ou lote. A aprovação usa o fluxo de inventário existente. Quando configurada, a próxima ocorrência é agendada a partir do maior valor entre o prazo original e o dia da aprovação. A acuracidade semanal é a proporção de contagens aprovadas sem diferença.
+
+A Central de Alertas sinaliza saldos por lote com prazo de até 30 dias. Lotes vencidos aparecem como críticos. Cada alerta abre o saldo do lote na posição correspondente.
+
+### Rastreabilidade e bloqueio de lotes
+
+Aplique `db/034-rastreabilidade-lotes.sql` após a migração 033. Para um papel de execução separado, conceda `SELECT, INSERT` em `decisao_lote` e `USAGE` em `decisao_lote_id_seq`.
+
+Em Estoque → Rastreabilidade de lotes, pesquise por SKU ou código do lote. O detalhe mostra posições, reservas, recebimentos, pedidos que consumiram o lote e transferências entre unidades. Supervisores registram bloqueios e liberações com motivo obrigatório. O histórico registra a decisão, o operador e a data.
+
+O bloqueio vale para todas as posições do lote na unidade ativa. Exclui o saldo de novas reservas, vendas diretas e sugestões de reposição. Impede a saída por separação, confirmação de checkout, expedição, transferência e coleta de carga. As reservas existentes continuam no detalhe para tratamento, e a Central de Alertas sinaliza o bloqueio. Use o histórico das transferências para identificar as unidades que receberam o lote e registrar o bloqueio em cada unidade afetada.
+
+A API operacional usa `GET /api/{slug}/lotes/rastreabilidade` com os filtros opcionais `sku`, `codigo`, `bloqueados` e `pagina`. Consulte o detalhe em `GET /api/{slug}/lotes/rastreabilidade/{id}`. Supervisores registram a decisão em `POST /api/{slug}/lotes/rastreabilidade/{id}/decidir` com `bloqueado` e `motivo`, com suporte ao cabeçalho `Idempotency-Key`.
+
+### Realocação de reservas de lotes
+
+Aplique `db/036-realocacao-reservas-lote.sql` após a migração 035. Para um papel de execução separado, conceda `SELECT, INSERT` em `realocacao_reserva_lote` e `USAGE` em `realocacao_reserva_lote_id_seq`.
+
+Em **Estoque → Rastreabilidade de lotes**, abra um lote bloqueado ou vencido e selecione **Realocar** ao lado de um pedido com reserva ativa. A função exige perfil supervisor e acesso a Pedidos. A prévia mostra a quantidade afetada, o saldo elegível e a quantidade mínima. O saldo livre de lotes válidos e liberados é reservado em ordem de vencimento, inclusive quando a quantidade precisa ser dividida entre lotes ou posições.
+
+O ajuste opcional reduz somente as unidades comprometidas pelo lote original. Ele exige motivo, preserva a quantidade originalmente solicitada e mantém o pedido com pelo menos uma unidade. Em pedidos faturados ou confirmados pelo ERP, mantenha a quantidade. Se já houver leituras ou volumes, devolva fisicamente os itens a suas posições e desfaça os volumes antes de confirmar. O sistema descarta os registros de preparo e devolve o pedido à separação para uma nova conferência. O histórico fica acessível em cada lote envolvido.
+
+A prévia usa `GET /api/{slug}/lotes/rastreabilidade/{lote}/reservas/{pedido}/realocacao`. O `POST` na mesma rota recebe `quantidadeOrigem`, `quantidadeRealocada`, `versaoPreparo`, `devolucaoConfirmada` e `motivo`, com suporte a `Idempotency-Key`. Atualize a prévia se o pedido for alterado antes de confirmar. Consulte o histórico paginado em `GET /api/{slug}/lotes/rastreabilidade/{lote}/realocacoes`.
+
+### Proteção de autenticação, reenvios e paginação
+
+Aplique `db/035-protecao-autenticacao-e-listagens.sql` após a migração 034. Se a aplicação usa um papel separado, conceda `SELECT, INSERT, UPDATE, DELETE` em `limite_autenticacao` e `EXECUTE` em `pontewms_busca(text)`. O estado dos contadores é compartilhado pelo PostgreSQL e contém identificadores derivados com HMAC, sem logins ou endereços em texto.
+
+O login operacional e administrativo compartilha os limites de 150 tentativas por origem a cada minuto, 24 por conta a cada cinco minutos e oito por combinação de conta e origem a cada cinco minutos. A reautorização de recebimentos e expedições usa uma janela independente de cinco minutos com 30 tentativas por operador autenticado, 24 por conta de supervisor e oito por combinação. Tentativas válidas e inválidas contam, pois a reserva ocorre antes da verificação da senha. Os limites podem ser ajustados com `WMS_AUTH_LIMITE_ORIGEM`, `WMS_AUTH_LIMITE_CONTA`, `WMS_AUTH_LIMITE_CONTA_ORIGEM` e `WMS_AUTH_LIMITE_OPERADOR`.
+
+Um bloqueio responde com HTTP 429 e `Retry-After` em segundos. O primeiro bloqueio de cada contador é registrado como `AUTENTICACAO_LIMITADA` para o monitoramento. O limite por origem usa o endereço remoto reconhecido pelo Quarkus. Atrás de proxy, valide quais endereços chegam à aplicação antes de ajustar limites. Encaminhe endereços de clientes apenas por proxies de confiança que descartem os cabeçalhos enviados diretamente pelo cliente. Monitore os bloqueios e confirme o limite no proxy do ambiente publicado.
+
+`POST /api/{slug}/pedidos` e `POST /api/{slug}/recebimentos` aceitam o cabeçalho opcional `Idempotency-Key` com um UUID. A mesma chave e os mesmos dados retornam a resposta da primeira criação, incluindo `Location`. A mesma chave com dados diferentes retorna HTTP 409. O painel conserva a chave para reenvios enquanto o formulário de criação estiver aberto. Um novo formulário recebe outra chave, mesmo que seus dados sejam iguais.
+
+O painel consulta `GET /api/{slug}/produtos/paginados`, `GET /api/{slug}/pedidos/paginados` e `GET /api/{slug}/pedidos/reservas/paginadas`. As rotas retornam `registros` e `temMais`, da ordem mais recente para a mais antiga. A página começa em zero. O limite padrão é 50 e aceita valores de 1 a 100. Os filtros e a busca são aplicados antes da paginação. As rotas anteriores continuam aceitando os consumidores existentes.
+
 ### Central de Alertas
 
 Aplique `db/022-central-de-alertas.sql` após a migração 021. Para ambientes com usuário de execução separado, conceda `SELECT`, `INSERT` e `UPDATE` em `alerta_operacional` e `alerta_operacional_atualizacao`, `SELECT` e `INSERT` em `alerta_operacional_leitura` e `USAGE` na sequência de `alerta_operacional`.

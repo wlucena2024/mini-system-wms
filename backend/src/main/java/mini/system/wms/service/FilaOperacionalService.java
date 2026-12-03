@@ -14,6 +14,7 @@ import mini.system.wms.entity.enums.PermissaoTela;
 import mini.system.wms.exception.AcessoNegadoException;
 import mini.system.wms.exception.ConflictException;
 import mini.system.wms.exception.EntityNotFoundException;
+import mini.system.wms.repository.PedidoRepository;
 import mini.system.wms.security.ArmazemAutenticado;
 import mini.system.wms.util.HorarioOperacional;
 
@@ -26,21 +27,23 @@ public class FilaOperacionalService {
             Long usuarioId, String responsavel, int prioridade, boolean coletor) {}
 
     private static final String FILA = """
-            with etapas as (
-                select p.id, p.numero, p.data, e.id as expedicao,
-                    (coalesce(p.fluxo_saida, :fluxo) <> 'BALCAO' or p.checkout_em is not null or exists
-                        (select 1 from volume_checkout v where v.pedido_id = p.id)) as coletor,
+            with fatos as (
+                select p.id, p.numero, p.data, p.separado_em, p.checkout_em, (%s) as fluxo
+                from pedido p where (%s)
+            ), preparacao as (
+                select *, (%s) as preparo from fatos
+            ), etapas as (
+                select p.id, p.numero, p.data, e.id as expedicao, p.fluxo <> 'BALCAO' as coletor,
                     case
-                        when p.separado_em is null and coalesce(p.fluxo_saida, :fluxo) <> 'BALCAO' then 'SEPARACAO'
-                        when p.separado_em is not null and p.checkout_em is null and
-                            (coalesce(p.fluxo_saida, :fluxo) = 'CHECKOUT_VOLUMES' or exists
-                             (select 1 from volume_checkout v where v.pedido_id = p.id)) then 'CONFERENCIA'
+                        when p.preparo = 'SEPARACAO' then 'SEPARACAO'
+                        when p.preparo = 'CHECKOUT' then 'CONFERENCIA'
                         when e.id is not null then 'EXPEDICAO'
                     end as etapa
-                from pedido p left join expedicao e on e.pedido_id = p.id and e.status = 'PENDENTE'
-                where p.status in ('RESERVADO','BAIXADO')
+                from preparacao p left join expedicao e on e.pedido_id = p.id and e.status = 'PENDENTE'
             )
-            """;
+            """.formatted(SaidaPedidoSql.FLUXO.formatted(
+                    "exists (select 1 from volume_checkout v where v.pedido_id = p.id)"),
+                    PedidoRepository.SQL_PEDIDO_ABERTO, SaidaPedidoSql.ETAPA_PREPARO);
 
     private final EntityManager em;
     private final ArmazemAutenticado autenticado;
@@ -64,7 +67,7 @@ public class FilaOperacionalService {
                 order by coalesce(t.prioridade, 0) desc, f.data, f.id
                 """).setParameter("prazo", estrategias.getPedido().prazoExpedicaoDashboard)
                 .setParameter("unidade", ator.armazem.id).setParameter("minhas", minhas).setParameter("ator", ator.id)
-                .setParameter("fluxo", estrategias.fluxoSaida(null).name()).getResultList();
+                .setParameter("fluxoPadrao", estrategias.fluxoSaida(null).name()).getResultList();
         return rows.stream().map(r -> new Tarefa(numero(r[0]), numero(r[1]), (String) r[2], Etapa.valueOf((String) r[3]),
                 r[4] instanceof java.sql.Date data ? data.toLocalDate() : (LocalDate) r[4], numero(r[5]),
                 (String) r[6], ((Number) r[7]).intValue(), (boolean) r[8])).toList();
@@ -88,7 +91,7 @@ public class FilaOperacionalService {
         }
         if (em.createNativeQuery(FILA + "select id from etapas where id = :pedido and etapa = :etapa")
                 .setParameter("pedido", pedidoId).setParameter("etapa", etapa.name())
-                .setParameter("fluxo", estrategias.fluxoSaida(null).name()).getResultList().isEmpty()) {
+                .setParameter("fluxoPadrao", estrategias.fluxoSaida(null).name()).getResultList().isEmpty()) {
             throw new ConflictException("O pedido já avançou para outra etapa.");
         }
         if (entrada.usuarioId() != null && responsaveis().stream().noneMatch(u -> u.id().equals(entrada.usuarioId())

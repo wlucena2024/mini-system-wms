@@ -387,33 +387,12 @@ export function ExpedicoesPage() {
             <FieldError id="expedicao-pedido-error" message={fieldErrors.pedidoId} />
           </div>
 
-          <div className="field">
-            <label className="field__label" htmlFor="expedicao-transportadora">
-              Transportadora
-            </label>
-            <input
-              id="expedicao-transportadora"
-              className="field__input"
-              type="text"
-              value={form.transportadora}
-              aria-invalid={Boolean(fieldErrors.transportadora)}
-              aria-describedby={
-                fieldErrors.transportadora
-                  ? 'expedicao-transportadora-error'
-                  : undefined
-              }
-              onChange={(e) =>
-                setForm((f) => ({ ...f, transportadora: e.target.value, transportadoraId: undefined }))
-              }
-            />
-            <FieldError
-              id="expedicao-transportadora-error"
-              message={fieldErrors.transportadora}
-            />
-            <SelecionarEntidade papel="TRANSPORTADORA" selecionada={form.transportadoraId} nome={form.transportadora}
-              onChange={(entidade) => setForm((f) => ({ ...f, transportadoraId: entidade?.id,
-                transportadora: entidade?.nome ?? f.transportadora }))} />
-          </div>
+          <SelecionarEntidade papel="TRANSPORTADORA" selecionada={form.transportadoraId} nome={form.transportadora}
+            manual={{ id: 'expedicao-transportadora',
+              onChange: (e) => setForm((f) => ({ ...f, transportadora: e.target.value, transportadoraId: undefined })) }}
+            erroManual={fieldErrors.transportadora}
+            onChange={(entidade) => setForm((f) => ({ ...f, transportadoraId: entidade?.id,
+              transportadora: entidade?.nome ?? f.transportadora }))} />
 
           <div className="field">
             <label className="field__label" htmlFor="expedicao-observacao">

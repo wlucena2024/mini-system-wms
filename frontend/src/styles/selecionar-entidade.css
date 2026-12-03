@@ -1,0 +1,59 @@
+.entidade-picker {
+  min-width: 0;
+}
+
+.filtros-carga > .entidade-picker.field {
+  flex: 1 1 min(340px, 100%);
+  max-width: 450px;
+  align-self: flex-start;
+}
+
+.entidade-picker__cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  min-height: 30px;
+}
+
+.filtros-carga {
+  align-items: flex-start;
+}
+
+.filtros-carga > label.field > .field__label {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+}
+
+.entidade-picker__busca {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+
+.entidade-picker__campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr));
+  gap: var(--space-2);
+}
+
+.entidade-picker__campos > label {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.entidade-picker__busca .field__input {
+  width: 100%;
+  min-height: 34px;
+}
+
+.entidade-picker__busca p {
+  margin: 0;
+}

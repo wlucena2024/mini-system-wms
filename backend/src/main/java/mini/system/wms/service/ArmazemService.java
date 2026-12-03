@@ -1,9 +1,11 @@
 package mini.system.wms.service;
 
 import java.time.LocalDateTime;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -13,6 +15,7 @@ import jakarta.transaction.Transactional;
 import mini.system.wms.api.dto.armazem.ArmazemRequest;
 import mini.system.wms.api.dto.armazem.ArmazemResponse;
 import mini.system.wms.api.dto.armazem.OperadorRequest;
+import mini.system.wms.api.dto.armazem.MeuAcessoRequest;
 import mini.system.wms.api.dto.armazem.SenhaTemporariaResponse;
 import mini.system.wms.api.dto.armazem.UsuarioUnidadeResponse;
 import mini.system.wms.entity.Armazem;
@@ -157,6 +160,28 @@ public class ArmazemService {
         return temporaria;
     }
 
+    public record AtualizacaoMeuAcesso(boolean reautenticar) {}
+
+    @Transactional
+    public AtualizacaoMeuAcesso editarMeuAcesso(MeuAcessoRequest request) {
+        var gestao = autorizarGestao(null, LockModeType.PESSIMISTIC_WRITE);
+        var titular = gestao.ator();
+        if (titular.perfil != PerfilUsuario.SUPERVISOR) {
+            throw new AcessoNegadoException("A configuração do próprio acesso é reservada ao supervisor titular.");
+        }
+        boolean mudouFuncao = titular.funcaoSeparador != request.funcaoSeparador()
+                || titular.funcaoConferente != request.funcaoConferente();
+        titular.funcaoSeparador = request.funcaoSeparador();
+        titular.funcaoConferente = request.funcaoConferente();
+        boolean mudouAcesso = aplicarPermissoes(titular, request.permissoesTelas());
+        if (mudouAcesso) {
+            titular.versaoCredencial++;
+            registrar(gestao, Acao.PERMISSOES_TELAS_ALTERADAS, titular);
+        }
+        if (mudouFuncao) registrar(gestao, Acao.FUNCOES_OPERACIONAIS_ALTERADAS, titular);
+        return new AtualizacaoMeuAcesso(mudouAcesso);
+    }
+
     @Transactional
     public UsuarioUnidadeResponse editarOperador(Long unidadeId, Long usuarioId, OperadorRequest request) {
         var gestao = autorizarGestao(unidadeId, LockModeType.PESSIMISTIC_WRITE);
@@ -258,14 +283,23 @@ public class ArmazemService {
             operador.gerenciaUsuarios = request.gerenciaUsuarios();
         }
         if (request.permissoesTelas() != null) {
-            long solicitadas = PermissaoTela.mascara(request.permissoesTelas());
-            if (!gestao.podeDelegar() && solicitadas != PermissaoTela.efetivas(operador)) {
+            if (!gestao.podeDelegar() && PermissaoTela.mascara(request.permissoesTelas()) != PermissaoTela.efetivas(operador)) {
                 throw new AcessoNegadoException("A configuração das telas é restrita ao supervisor titular.");
             }
-            operador.permissoesTelas = solicitadas;
+            if (gestao.podeDelegar()) aplicarPermissoes(operador, request.permissoesTelas());
         }
         operador.nome = request.nome().trim();
         operador.login = login;
+    }
+
+    private static boolean aplicarPermissoes(Usuario usuario, Set<PermissaoTela> solicitadas) {
+        var telas = EnumSet.noneOf(PermissaoTela.class);
+        telas.addAll(solicitadas);
+        if (telas.contains(PermissaoTela.ESTRATEGIAS_EDITAR)) telas.add(PermissaoTela.ESTRATEGIAS);
+        long antes = PermissaoTela.efetivas(usuario);
+        usuario.permissoesTelas = usuario.perfil == PerfilUsuario.SUPERVISOR && telas.size() == PermissaoTela.values().length
+                ? null : PermissaoTela.mascara(telas);
+        return antes != PermissaoTela.efetivas(usuario);
     }
 
     private void registrar(Gestao gestao, Acao acao, Usuario operador) {
@@ -280,16 +314,19 @@ public class ArmazemService {
         return new SenhaTemporariaResponse(usuario.login, senhaTemporaria);
     }
 
-    /**
-     * Exclui o armazém e os usuários dele. Quando os dados operacionais passarem a
-     * ser isolados por armazém (etapa seguinte), a exclusão será bloqueada se
-     * houver movimentação, sugerindo inativar.
-     */
+    /** Exclui a unidade vazia. As dependências operacionais impedem a exclusão. */
     @Transactional
     public void excluir(Long id) {
         Armazem armazem = obter(id);
-        usuarioRepository.excluirPorArmazem(armazem.id);
-        armazemRepository.delete(armazem);
+        try {
+            usuarioRepository.excluirPorArmazem(armazem.id);
+            armazemRepository.delete("id", armazem.id);
+        } catch (org.hibernate.exception.ConstraintViolationException falha) {
+            if ("23503".equals(falha.getSQLState())) {
+                throw new ConflictException("A unidade possui dependências. Inative a unidade para preservar seu histórico.");
+            }
+            throw falha;
+        }
     }
 
     // ---------------------------------------------------------------- internos

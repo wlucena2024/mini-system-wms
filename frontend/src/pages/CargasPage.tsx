@@ -79,12 +79,10 @@ export function CargasPage() {
           rastreio: String(dados.get('rastreio')).trim(), expedicoes }, { onSuccess: () => { form.reset(); setTransportadora(''); setTransportadoraId(undefined) } })
       }}>
         <h2 className="panel__title">Preparar carga</h2>
-        <div className="filters">
-          <label className="field"><span className="field__label">Transportadora</span>
-            <input className="field__input" name="transportadora" required maxLength={120} value={transportadora}
-              onChange={(e) => { setTransportadora(e.target.value); setTransportadoraId(undefined) }} />
-          </label>
+        <div className="filters filtros-carga">
           <SelecionarEntidade papel="TRANSPORTADORA" selecionada={transportadoraId} nome={transportadora}
+            manual={{ name: 'transportadora', required: true, maxLength: 120,
+              onChange: (e) => { setTransportadora(e.target.value); setTransportadoraId(undefined) } }}
             onChange={(e) => { setTransportadoraId(e?.id); if (e) setTransportadora(e.nome) }} />
           <label className="field"><span className="field__label">Código de rastreio</span>
             <input className="field__input" name="rastreio" maxLength={120} />

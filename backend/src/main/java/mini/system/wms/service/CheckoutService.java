@@ -24,6 +24,8 @@ import mini.system.wms.util.HorarioOperacional;
 @ApplicationScoped
 public class CheckoutService {
     @jakarta.inject.Inject FilaOperacionalService fila;
+    @jakarta.inject.Inject LoteEstoqueService lotes;
+    @jakarta.inject.Inject MovimentacaoEstoqueService estoque;
     @jakarta.inject.Inject
     mini.system.wms.security.ArmazemAutenticado autenticado;
 
@@ -175,6 +177,11 @@ public class CheckoutService {
             garantirExpedicao(pedido);
             return resposta(pedido);
         }
+        if (lotes != null) {
+            estoque.lockProdutos(pedido.itens.stream().filter(i -> i.produto.controlaLote)
+                    .map(i -> i.produto.id).toList());
+            lotes.exigirPedidoSemBloqueio(pedido.id);
+        }
         var volumes = volumes(pedido);
         var quantidades = embalados(volumes);
         if (volumes.isEmpty() || volumes.stream().anyMatch(v -> v.itens.isEmpty())
@@ -214,6 +221,10 @@ public class CheckoutService {
             volume.lidoEm = HorarioOperacional.agora();
             volume.lidoPor = operador;
         }
+    }
+
+    void descartarVolumes(Pedido pedido) {
+        volumes(pedido).forEach(em::remove);
     }
 
     public void limparLeituras(Pedido pedido) {

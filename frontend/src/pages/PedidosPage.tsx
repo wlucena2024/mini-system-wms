@@ -2,6 +2,8 @@ import { useAuth } from '../auth/AuthContext'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { TablePanel } from '../components/TablePanel'
+import { PaginacaoLista } from '../components/PaginacaoLista'
+import { useEnvioRascunho } from '../hooks/useEnvioRascunho'
 import { PageHeader } from '../components/PageHeader'
 import { ChartColumn, ChevronDown, ClipboardList, Eye, Plus, Trash2, Upload } from 'lucide-react'
 import { useState } from 'react'
@@ -127,15 +129,13 @@ function csvResultFromError(err: ApiError): ImportarCsvResult | null {
   return null
 }
 
-function normalizarBusca(valor: string): string {
-  return valor.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
-}
-
 export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boolean }) {
   const { showToast } = useToast()
 
   const [filtro, setFiltro] = useState<FiltroState>(EMPTY_FILTRO)
   const [busca, setBusca] = useState('')
+  const [pagina, setPagina] = useState(0)
+  const { chavePara, reiniciar } = useEnvioRascunho()
   const [pedidoConsultado, setPedidoConsultado] = useState<PedidoResponse | null>(null)
   const [params, setParams] = useSearchParams()
   const pedidoId = Number(params.get('pedido'))
@@ -160,10 +160,9 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
     fim: filtro.fim.trim() ? filtro.fim.trim() : undefined,
   }
 
-  const query = usePedidos(listarFiltro, somenteReservas)
-  const termo = normalizarBusca(busca.trim())
-  const pedidosVisiveis = (query.data ?? []).filter((pedido) => !termo
-    || [pedido.numero, pedido.cliente, pedido.numeroExterno].some((valor) => valor && normalizarBusca(valor).includes(termo)))
+  const termo = busca.trim()
+  const query = usePedidos(listarFiltro, somenteReservas, pagina, termo)
+  const pedidosVisiveis = query.data?.registros ?? []
   const produtosQuery = useProdutosParaPedido(!somenteReservas)
   const criar = useCriarPedido()
   const cancelar = useCancelarPedido(somenteReservas)
@@ -204,6 +203,7 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
 
   // ---------- Criacao ----------
   function openCreate() {
+    reiniciar()
     setForm({ ...EMPTY_FORM, itens: [{ ...EMPTY_ITEM }] })
     setFieldErrors({})
     setItensError(null)
@@ -285,14 +285,15 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
     }
 
     try {
-      const pedido = await criar.mutateAsync(body)
+      const pedido = await criar.mutateAsync({ body, chave: chavePara(body) })
+      setPagina(0)
       showToast(
           `Pedido ${pedido.numero} criado (${STATUS_LABEL(pedido)}, ${MODO_BAIXA_LABEL[pedido.modoBaixa]}).`,
           'success',
       )
       closeModal()
     } catch (err) {
-      handleApiError(err, 'Nao foi possivel criar o pedido.', setFieldErrors)
+      handleApiError(err, 'O pedido ficou sem confirmação. Tente salvar novamente neste formulário.', setFieldErrors)
     }
   }
 
@@ -471,7 +472,7 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
             <label className="field__label" htmlFor="filtro-busca-pedido">Buscar pedido</label>
             <input id="filtro-busca-pedido" className="field__input" type="search"
                 placeholder="Número, cliente ou referência externa" value={busca}
-                onChange={(event) => setBusca(event.target.value)} />
+                maxLength={160} onChange={(event) => { setBusca(event.target.value); setPagina(0) }} />
           </div>
           <div className="field">
             <label className="field__label" htmlFor="filtro-tipo">
@@ -481,9 +482,10 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
                 id="filtro-tipo"
                 className="field__input"
                 value={filtro.tipo}
-                onChange={(e) =>
-                    setFiltro((f) => ({ ...f, tipo: e.target.value as FiltroState['tipo'] }))
-                }
+                onChange={(e) => {
+                  setFiltro((f) => ({ ...f, tipo: e.target.value as FiltroState['tipo'] }))
+                  setPagina(0)
+                }}
             >
               <option value="">Todos</option>
               <option value="FISICO">Fisico</option>
@@ -499,7 +501,7 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
                 className="field__input"
                 type="date"
                 value={filtro.inicio}
-                onChange={(e) => setFiltro((f) => ({ ...f, inicio: e.target.value }))}
+                onChange={(e) => { setFiltro((f) => ({ ...f, inicio: e.target.value })); setPagina(0) }}
             />
           </div>
           <div className="field">
@@ -511,7 +513,7 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
                 className="field__input"
                 type="date"
                 value={filtro.fim}
-                onChange={(e) => setFiltro((f) => ({ ...f, fim: e.target.value }))}
+                onChange={(e) => { setFiltro((f) => ({ ...f, fim: e.target.value })); setPagina(0) }}
             />
           </div>
         </div>
@@ -593,6 +595,8 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
             </TablePanel>
         )}
 
+        <PaginacaoLista pagina={pagina} temMais={query.data?.temMais} carregando={query.isFetching} mudar={setPagina} />
+
         {pedidoDireto.isLoading && <Spinner label="Carregando pedido..." />}
         {pedidoDireto.isError && <ErrorState message="Não foi possível abrir o pedido." onRetry={() => pedidoDireto.refetch()} />}
         {pedidoAberto && <ConsultaPedidoDialog pedido={pedidoAberto} onClose={fecharConsulta} />}
@@ -641,23 +645,10 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
               {usuario?.armazemTipo === "LOJA" && <CanalLoja valor={form.canalOperacional} onChange={(canalOperacional) => setForm((atual) => ({ ...atual, canalOperacional }))} />}
             </div>
 
-            <div className="field">
-              <label className="field__label" htmlFor="pedido-cliente">
-                Cliente
-              </label>
-              <input
-                  id="pedido-cliente"
-                  className="field__input"
-                  type="text"
-                  value={form.cliente}
-                  aria-invalid={Boolean(fieldErrors.cliente)}
-                  aria-describedby={fieldErrors.cliente ? 'pedido-cliente-error' : undefined}
-                  onChange={(e) => setForm((f) => ({ ...f, cliente: e.target.value, clienteId: undefined }))}
-              />
-              <FieldError id="pedido-cliente-error" message={fieldErrors.cliente} />
-              <SelecionarEntidade papel="CLIENTE" selecionada={form.clienteId} nome={form.cliente}
-                onChange={(entidade) => setForm((f) => ({ ...f, clienteId: entidade?.id, cliente: entidade?.nome ?? f.cliente }))} />
-            </div>
+            <SelecionarEntidade papel="CLIENTE" selecionada={form.clienteId} nome={form.cliente}
+              manual={{ id: 'pedido-cliente', onChange: (e) => setForm((f) => ({ ...f, cliente: e.target.value, clienteId: undefined })) }}
+              erroManual={fieldErrors.cliente}
+              onChange={(entidade) => setForm((f) => ({ ...f, clienteId: entidade?.id, cliente: entidade?.nome ?? f.cliente }))} />
 
             {isVirtualForm && (
                 <>

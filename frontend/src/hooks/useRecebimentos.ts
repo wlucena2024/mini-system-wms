@@ -40,7 +40,7 @@ export function invalidarRecebimentos(queryClient: ReturnType<typeof useQueryCli
 export function useCriarRecebimento() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body: CadastroRecebimentoRequest) => criarRecebimento(body),
+    mutationFn: ({ body, chave }: { body: CadastroRecebimentoRequest; chave: string }) => criarRecebimento(body, chave),
     onSuccess: () => invalidarRecebimentos(queryClient),
   })
 }

@@ -22,6 +22,7 @@ import { DashboardEstoquePage } from './pages/DashboardEstoquePage'
 import { DashboardFinanceiroPage } from './pages/DashboardFinanceiroPage'
 import { DashboardOperacionalPage } from './pages/DashboardOperacionalPage'
 import { LotesEstoquePage } from './pages/LotesEstoquePage'
+import { RastreabilidadeLotesPage } from './pages/RastreabilidadeLotesPage'
 import { EnderecamentoPage } from './pages/EnderecamentoPage'
 import { FilaOperacionalPage } from './pages/FilaOperacionalPage'
 import { RetornosEstoquePage } from './pages/RetornosEstoquePage'
@@ -29,11 +30,14 @@ import { TransferenciasPage } from './pages/TransferenciasPage'
 import { AdminVinculosTransferenciaPage } from './pages/AdminVinculosTransferenciaPage'
 import { CargasPage } from './pages/CargasPage'
 import { EstoquePage } from './pages/EstoquePage'
+import { CiclosInventarioPage } from './pages/CiclosInventarioPage'
+import { ReposicaoEstoquePage } from './pages/ReposicaoEstoquePage'
 import { InventarioPage } from './pages/InventarioPage'
 import { EstrategiasPage } from './pages/EstrategiasPage'
 import { ConfiguracoesIntegracaoPage, LogsIntegracaoPage } from './pages/IntegracoesPage'
 import { ExpedicoesPage } from './pages/ExpedicoesPage'
 import { LoginPage } from './pages/LoginPage'
+import { HomePage } from './pages/HomePage'
 import { MovimentacoesPage } from './pages/MovimentacoesPage'
 import { PedidosPage } from './pages/PedidosPage'
 import { ProdutosPage } from './pages/ProdutosPage'
@@ -58,7 +62,8 @@ export function App() {
   const { usuario } = useAuth()
   const { pathname, search, hash } = useLocation()
   const global = pathname === '/admin' || pathname.startsWith('/admin/')
-  const canonica = !slugDaPagina && usuario?.armazemSlug && !global
+  const naTelaDeLogin = pathname === '/login' || pathname === ROTA_LOGIN_COLETOR
+  const canonica = !slugDaPagina && usuario?.armazemSlug && !global && !naTelaDeLogin
     ? urlDaUnidade(usuario.armazemSlug, pathname + search + hash) : null
 
   useEffect(() => {
@@ -69,6 +74,7 @@ export function App() {
   return (
     <Routes>
       {/* Públicas */}
+      <Route index element={<HomePage />} />
       <Route path="/login" element={<LoginPage />} />
       {!slugDaPagina && <Route path="/admin/login" element={<AdminLoginPage />} />}
       <Route path={ROTA_LOGIN_COLETOR} element={<ColetorLoginPage />} />
@@ -100,7 +106,6 @@ export function App() {
       <Route element={<RequireAuth area="armazem" />}>
         <Route path="alterar-senha" element={<AlterarSenhaPage />} />
         <Route element={<Layout />}>
-          <Route index element={<Navigate to="/dashboard/pedidos" replace />} />
           <Route path="dashboard">
             <Route index element={<Navigate to="pedidos" replace />} />
             <Route path="pedidos" element={<DashboardPage />} />
@@ -113,10 +118,13 @@ export function App() {
           <Route path="produtos" element={<ProdutosPage />} />
           <Route path="estoque" element={<EstoquePage />} />
           <Route path="estoque/lotes" element={<LotesEstoquePage />} />
+          <Route path="estoque/lotes/rastreabilidade" element={<RastreabilidadeLotesPage />} />
           <Route path="estoque/enderecos" element={<EnderecamentoPage />} />
           <Route path="estoque/retornos" element={<RetornosEstoquePage />} />
           <Route path="estoque/transferencias" element={<TransferenciasPage />} />
           <Route path="estoque/inventario" element={<InventarioPage />} />
+          <Route path="estoque/inventario/ciclos" element={<CiclosInventarioPage />} />
+          <Route path="estoque/reposicao" element={<ReposicaoEstoquePage />} />
           <Route path="movimentacoes" element={<MovimentacoesPage />} />
           <Route path="recebimentos" element={<RecebimentosPage />} />
           <Route path="recebimentos/previsoes" element={<PrevisoesRecebimentoPage />} />
