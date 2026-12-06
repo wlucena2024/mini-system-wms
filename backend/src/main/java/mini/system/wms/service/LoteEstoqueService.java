@@ -397,6 +397,24 @@ public class LoteEstoqueService {
         gravar(destino, request.quantidade(), "TRANSFERENCIA_POSICAO", null, request.motivo());
     }
 
+    long saldoSemEndereco(long produto, String lote) {
+        var saldo = em.createNativeQuery("""
+                select s.id from saldo_lote s join lote_estoque l on l.id = s.lote_id
+                where l.produto_id = :produto and l.codigo = :lote and s.endereco_id is null
+                """).setParameter("produto", produto).setParameter("lote", lote).getSingleResultOrNull();
+        if (saldo == null) throw new ConflictException("O lote não tem saldo em Sem endereço.");
+        return id(saldo);
+    }
+
+    List<Saldo> saldosValidosEnderecados(long produto) {
+        return em.unwrap(org.hibernate.Session.class).createNativeQuery(SALDOS + """
+                where l.produto_id = :produto and s.endereco_id is not null and s.quantidade > coalesce(r.quantidade,0)
+                    and l.bloqueado_em is null and l.validade >= :hoje
+                order by l.validade,e.codigo,s.id
+                """, Object[].class).setParameter("produto", produto).setParameter("hoje", HorarioOperacional.hoje())
+                .getResultList().stream().map(LoteEstoqueService::saldo).toList();
+    }
+
     public long baixar(Baixa request) {
         var row = bloquearSaldo(request.saldoId());
         exigirLivre(row, request.quantidade());

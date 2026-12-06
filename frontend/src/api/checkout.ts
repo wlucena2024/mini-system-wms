@@ -1,4 +1,5 @@
 import { del, get, post, postIdempotente } from './client'
+import { exigirLeiturasResolvidas, postLeituraColetor } from './leiturasColetor'
 import type { DocumentoColetorSaida } from './coletorSaida'
 
 export interface CheckoutVolume {
@@ -23,15 +24,28 @@ const BASE = '/expedicoes/checkout'
 
 export const listarCheckouts = () => get<DocumentoColetorSaida[]>(BASE)
 export const obterCheckout = (pedidoId: number) => get<Checkout>(BASE + '/' + pedidoId)
-export const criarVolume = (pedidoId: number) => postIdempotente<Checkout>(BASE + '/' + pedidoId + '/volumes', {})
+export const criarVolume = (pedidoId: number) => {
+  exigirLeiturasResolvidas()
+  return postIdempotente<Checkout>(BASE + '/' + pedidoId + '/volumes', {})
+}
 export type ModoLeituraCheckout = 'AUTOMATICO' | 'CAIXA_FECHADA' | 'TRANSFERIR'
 
 export const lerProduto = (pedidoId: number, volumeId: number | undefined, codigo: string, embalagens: number,
-  modo: ModoLeituraCheckout) => postIdempotente<Checkout>(BASE + '/' + pedidoId + '/ler',
-    { codigo, embalagens, volumeId, modo })
-export const retirarProduto = (pedidoId: number, volumeId: number, produtoId: number) =>
-  del<Checkout>(BASE + '/' + pedidoId + '/volumes/' + volumeId + '/itens/' + produtoId)
-export const excluirVolume = (pedidoId: number, volumeId: number) =>
-  del<Checkout>(BASE + '/' + pedidoId + '/volumes/' + volumeId)
-export const concluirCheckout = (pedidoId: number) => post<Checkout>(BASE + '/' + pedidoId + '/concluir')
-export const reabrirCheckout = (pedidoId: number) => post<Checkout>(BASE + '/' + pedidoId + '/reabrir')
+  modo: ModoLeituraCheckout) => postLeituraColetor<Checkout>(BASE + '/' + pedidoId + '/ler',
+    { codigo, embalagens, volumeId, modo }, `Checkout #${pedidoId} · ${codigo}`)
+export const retirarProduto = (pedidoId: number, volumeId: number, produtoId: number) => {
+  exigirLeiturasResolvidas()
+  return del<Checkout>(BASE + '/' + pedidoId + '/volumes/' + volumeId + '/itens/' + produtoId)
+}
+export const excluirVolume = (pedidoId: number, volumeId: number) => {
+  exigirLeiturasResolvidas()
+  return del<Checkout>(BASE + '/' + pedidoId + '/volumes/' + volumeId)
+}
+export const concluirCheckout = (pedidoId: number) => {
+  exigirLeiturasResolvidas()
+  return post<Checkout>(BASE + '/' + pedidoId + '/concluir')
+}
+export const reabrirCheckout = (pedidoId: number) => {
+  exigirLeiturasResolvidas()
+  return post<Checkout>(BASE + '/' + pedidoId + '/reabrir')
+}

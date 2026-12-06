@@ -31,6 +31,8 @@ public class CicloInventarioService {
             select c.id,c.produto_id,p.codigo,p.nome,c.endereco_id,e.codigo,c.saldo_lote_id,l.codigo,
                 c.responsavel_id,u.nome,c.prazo,c.intervalo_dias,
                 case when c.cancelado_em is not null then 'CANCELADA' when i.aprovadoem is not null then 'CONCLUIDA'
+                     when i.contagem_cega and i.quantidadecontada <> i.saldoanterior and i.quantidade_recontada is null
+                         then 'RECONTAGEM'
                      when i.id is not null then 'EM_APROVACAO' else 'PENDENTE' end, i.id,
                 c.cancelado_em is null and i.aprovadoem is null and c.prazo < :hoje
             from ciclo_inventario c join produto p on p.id = c.produto_id
@@ -70,6 +72,21 @@ public class CicloInventarioService {
                 .setParameter("hoje", HorarioOperacional.hoje()).setParameter("id", id).getSingleResultOrNull();
         if (row == null) throw new EntityNotFoundException("Tarefa de inventário não encontrada.");
         return tarefa(row);
+    }
+
+    public List<Tarefa> tarefasDoColetor(int pagina) {
+        if (pagina < 0 || pagina > Integer.MAX_VALUE / 50) throw new BusinessException("Página inválida.");
+        var usuario = autenticado.exigirUsuario();
+        return em.unwrap(org.hibernate.Session.class).createNativeQuery(TAREFAS + """
+                where c.cancelado_em is null and (
+                    (i.id is null and (c.responsavel_id is null or c.responsavel_id = :usuario or :supervisor))
+                    or (i.aprovadoem is null and i.contagem_cega and i.quantidadecontada <> i.saldoanterior
+                        and i.quantidade_recontada is null and i.contado_por_id <> :usuario)
+                ) order by c.prazo, c.id
+                """, Object[].class).setParameter("hoje", HorarioOperacional.hoje())
+                .setParameter("usuario", usuario.id).setParameter("supervisor", autenticado.ehSupervisor())
+                .setFirstResult(pagina * 50).setMaxResults(50).getResultList().stream()
+                .map(CicloInventarioService::tarefa).toList();
     }
 
     public Tarefa criar(Cadastro dados) {
@@ -159,7 +176,7 @@ public class CicloInventarioService {
                     select generate_series(cast(:inicio as date), cast(:inicio as date) + 49, interval '7 days')::date as dia
                 ), totais as (
                     select cast(date_trunc('week',aprovadoem) as date) as dia,count(*) as contagens,
-                        count(*) filter (where saldoanterior = quantidadecontada) as exatas
+                        count(*) filter (where saldoanterior = coalesce(quantidade_recontada, quantidadecontada)) as exatas
                     from inventario where ciclo_id is not null and aprovadoem >= :inicio group by 1
                 )
                 select s.dia,coalesce(t.contagens,0),coalesce(t.exatas,0)

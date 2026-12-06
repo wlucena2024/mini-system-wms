@@ -48,6 +48,7 @@ import mini.system.wms.repository.ProdutoRepository;
 import mini.system.wms.security.OperacaoArmazem;
 import mini.system.wms.service.ExpedicaoService;
 import mini.system.wms.service.DadosMestresService;
+import mini.system.wms.service.CargaOperacaoService;
 import mini.system.wms.service.OperacaoIdempotente;
 import mini.system.wms.service.PedidoService;
 import mini.system.wms.service.RecebimentoService;
@@ -77,6 +78,7 @@ public class IntegracaoApiResource {
     @Context UriInfo uri;
     @jakarta.inject.Inject DadosMestresService entidades;
     @jakarta.inject.Inject PrevisaoRecebimentoService previsoes;
+    @jakarta.inject.Inject CargaOperacaoService cargas;
     private final IntegracaoRequisicao requisicao;
     private final OperacaoIdempotente idempotencia;
     private final ObjectMapper json;
@@ -281,6 +283,15 @@ public class IntegracaoApiResource {
         var dados = interpretar(corpo, Contagem.class);
         return inventario.contar(new InventarioResource.Contagem(
                 produtoId(dados.produtoId(), dados.codigoProduto()), dados.quantidade(), dados.motivo()));
+    }
+
+    @POST @Path("/rastreamento/eventos")
+    public Response registrarRastreio(@HeaderParam("Idempotency-Key") String chave, String corpo) {
+        return escrever("RASTREIO_TRANSPORTADORA", RASTREIO, chave, corpo, 200, () -> {
+            var credencial = requisicao.acesso();
+            var evento = interpretar(corpo, CargaOperacaoService.EventoTransportadora.class);
+            return cargas.registrarTransportadora(credencial.transportadoraId(), credencial.ator(), evento);
+        });
     }
 
     private Long produtoId(Long id, String sku) {

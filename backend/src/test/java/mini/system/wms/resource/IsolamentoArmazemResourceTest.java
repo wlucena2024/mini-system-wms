@@ -615,6 +615,7 @@ class IsolamentoArmazemResourceTest {
         int carga = given().auth().oauth2(supervisor).contentType(ContentType.JSON)
                 .body(Map.of("transportadora", "Teste de rastreabilidade", "expedicoes", List.of(expedicao)))
                 .post("/api/cargas").then().statusCode(200).extract().as(Integer.class);
+        conferirCarregamento(supervisor, carga);
         decidirLote(supervisor, detalheLote, true);
         given().auth().oauth2(supervisor).contentType(ContentType.JSON).body(Map.of("evento", "COLETA"))
                 .post("/api/cargas/{id}/eventos", carga).then().statusCode(409);
@@ -1141,12 +1142,17 @@ class IsolamentoArmazemResourceTest {
         given().auth().oauth2(outraUnidade).get("/api/cargas/{id}", carga).then().statusCode(404);
         given().auth().oauth2(supervisor).get("/api/cargas/pedidos/{id}", pedido).then().statusCode(200)
                 .body("cargaId", equalTo(carga));
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON).body(Map.of("evento", "COLETA"))
+                .post("/api/cargas/{id}/eventos", carga).then().statusCode(409);
+        conferirCarregamento(supervisor, carga);
         for (String evento : List.of("COLETA", "OCORRENCIA", "ENTREGA")) {
             given().auth().oauth2(supervisor).contentType(ContentType.JSON).body(Map.of("evento", evento, "observacao", "Registro QA"))
                     .post("/api/cargas/{id}/eventos", carga).then().statusCode(200);
         }
         given().auth().oauth2(supervisor).get("/api/cargas/{id}", carga).then().statusCode(200)
                 .body("carga.estado", equalTo("ENTREGUE")).body("carga.volumes", equalTo(1)).body("eventos.size()", equalTo(3));
+        given().auth().oauth2(supervisor).get("/api/pedidos/{id}/rastreio", pedido).then().statusCode(200)
+                .body("estado", equalTo("ENTREGUE")).body("eventos.size()", equalTo(3));
 
         int retorno = given().auth().oauth2(supervisor).contentType(ContentType.JSON)
                 .body(Map.of("pedidoId", pedido, "produtoId", produto, "quantidade", 1, "motivo", "Devolução QA"))
@@ -1162,6 +1168,18 @@ class IsolamentoArmazemResourceTest {
         given().auth().oauth2(supervisor).contentType(ContentType.JSON)
                 .body(Map.of("pedidoId", pedido, "produtoId", produto, "quantidade", 3, "motivo", "Quantidade excessiva"))
                 .post("/api/retornos").then().statusCode(409);
+    }
+
+    private void conferirCarregamento(String token, int carga) {
+        String base = "/api/cargas/" + carga + "/carregamento";
+        List<String> volumes = given().auth().oauth2(token).get(base).then().statusCode(200)
+                .extract().jsonPath().getList("volumes.codigo");
+        for (String codigo : volumes) {
+            given().auth().oauth2(token).contentType(ContentType.JSON).body(Map.of("codigo", codigo))
+                    .post(base + "/ler").then().statusCode(200);
+        }
+        given().auth().oauth2(token).post(base + "/concluir").then().statusCode(200)
+                .body("concluidoEm", notNullValue());
     }
 
     private String criarOperadorLocal(String token, String login, boolean delegar) {

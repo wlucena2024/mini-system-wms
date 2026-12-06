@@ -46,6 +46,10 @@ public class VolumeCheckout {
     public Map<Long, Integer> itens = new LinkedHashMap<>();
 
     public String codigo() {
+        return codigo(id);
+    }
+
+    public static String codigo(long id) {
         return String.format(java.util.Locale.ROOT, "V%08d", id);
     }
 }

@@ -19,8 +19,11 @@ interface Registro {
   produtoCodigo: string
   produtoNome: string
   unidade: string
-  saldoAnterior: number
-  quantidadeContada: number
+  saldoAnterior: number | null
+  quantidadeContada: number | null
+  aguardaRecontagem?: boolean
+  quantidadeRecontada?: number | null
+  recontadoPor?: string | null
   motivo: string
   contadoPor: string
   contadoEm: string
@@ -148,15 +151,19 @@ export function InventarioPage() {
                     {enderecos.data?.find((item) => item.id === registro.enderecoId)?.codigo ?? 'Endereço #' + registro.enderecoId}
                   </span>}
                 </td>
-                <td>{registro.saldoAnterior} {registro.unidade}</td>
-                <td>{registro.quantidadeContada} {registro.unidade}</td>
-                <td>{registro.quantidadeContada - registro.saldoAnterior}</td>
+                <td>{registro.saldoAnterior === null ? '—' : `${registro.saldoAnterior} ${registro.unidade}`}</td>
+                <td>{registro.quantidadeContada === null ? '—' : `${registro.quantidadeContada} ${registro.unidade}`}
+                  {registro.quantidadeRecontada != null && <span className="cell-sub">Recontagem {registro.quantidadeRecontada} · {registro.recontadoPor}</span>}
+                </td>
+                <td>{registro.saldoAnterior === null || registro.quantidadeContada === null ? '—'
+                  : (registro.quantidadeRecontada ?? registro.quantidadeContada) - registro.saldoAnterior}</td>
                 <td>{registro.motivo}<br />{registro.contadoPor} · {new Date(registro.contadoEm).toLocaleString('pt-BR')}</td>
                 <td>
-                  {registro.aprovadoPor ? 'Aprovada por ' + registro.aprovadoPor : registro.canceladoEm ? 'Cancelada' : 'Pendente'}
+                  {registro.aprovadoPor ? 'Aprovada por ' + registro.aprovadoPor : registro.canceladoEm ? 'Cancelada'
+                    : registro.aguardaRecontagem ? 'Aguardando recontagem' : 'Pendente'}
                   {!registro.aprovadoPor && !registro.canceladoEm && usuario?.perfil === 'SUPERVISOR' && (
                     <div className="filters__actions">
-                      <Button type="button" disabled={decidir.isPending}
+                      <Button type="button" disabled={decidir.isPending || registro.aguardaRecontagem}
                         onClick={() => decidir.mutate({ id: registro.id, acao: 'aprovar' })}>Aprovar</Button>
                       <Button type="button" variant="secondary" disabled={decidir.isPending}
                         onClick={() => decidir.mutate({ id: registro.id, acao: 'cancelar' })}>Cancelar</Button>

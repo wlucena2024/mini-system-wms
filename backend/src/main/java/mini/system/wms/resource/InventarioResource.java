@@ -2,6 +2,7 @@ package mini.system.wms.resource;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -28,6 +29,7 @@ import mini.system.wms.security.ArmazemAutenticado;
 import mini.system.wms.security.OperacaoArmazem;
 import mini.system.wms.service.MovimentacaoEstoqueService;
 import mini.system.wms.service.EnderecamentoService;
+import mini.system.wms.service.OperacaoIdempotente;
 
 @Path("/api/inventarios")
 @Produces(MediaType.APPLICATION_JSON)
@@ -36,6 +38,10 @@ import mini.system.wms.service.EnderecamentoService;
 @Transactional
 public class InventarioResource {
     @jakarta.inject.Inject mini.system.wms.service.CicloInventarioService ciclos;
+    @jakarta.inject.Inject OperacaoIdempotente idempotencia;
+
+    public record Leitura(@NotNull @PositiveOrZero Integer quantidade) {}
+    public record LeituraRegistrada(Long id) {}
 
     public record Contagem(@NotNull Long produtoId, @NotNull @PositiveOrZero Integer quantidade,
             @NotBlank @Size(max = 160) String motivo, Long enderecoId, Long saldoLoteId, Long cicloId) {
@@ -45,13 +51,20 @@ public class InventarioResource {
     }
 
     public record Registro(Long id, Long produtoId, String produtoCodigo, String produtoNome, String unidade,
-            int saldoAnterior, int quantidadeContada, String motivo, String contadoPor, LocalDateTime contadoEm,
-            String aprovadoPor, LocalDateTime aprovadoEm, LocalDateTime canceladoEm, Long enderecoId, String codigoLote) {
+            Integer saldoAnterior, Integer quantidadeContada, String motivo, String contadoPor, LocalDateTime contadoEm,
+            String aprovadoPor, LocalDateTime aprovadoEm, LocalDateTime canceladoEm, Long enderecoId, String codigoLote,
+            boolean aguardaRecontagem, Integer quantidadeRecontada, String recontadoPor, LocalDateTime recontadoEm) {
         static Registro de(Inventario contagem) {
+            return de(contagem, true);
+        }
+        static Registro de(Inventario contagem, boolean supervisor) {
             var produto = contagem.produto;
+            boolean exibir = supervisor || !contagem.contagemCega || contagem.aprovadoEm != null;
             return new Registro(contagem.id, produto.id, produto.codigo, produto.nome, produto.unidadeMedida.sigla,
-                    contagem.saldoAnterior, contagem.quantidadeContada, contagem.motivo, contagem.contadoPor,
-                    contagem.contadoEm, contagem.aprovadoPor, contagem.aprovadoEm, contagem.canceladoEm, contagem.enderecoId, contagem.codigoLote);
+                    exibir ? contagem.saldoAnterior : null, exibir ? contagem.quantidadeContada : null,
+                    contagem.motivo, contagem.contadoPor, contagem.contadoEm, contagem.aprovadoPor, contagem.aprovadoEm,
+                    contagem.canceladoEm, contagem.enderecoId, contagem.codigoLote, contagem.aguardaRecontagem(),
+                    exibir ? contagem.quantidadeRecontada : null, contagem.recontadoPor, contagem.recontadoEm);
         }
     }
 
@@ -76,22 +89,63 @@ public class InventarioResource {
         if (pagina < 0 || pagina > Integer.MAX_VALUE / 50) {
             throw new mini.system.wms.exception.BusinessException("Página inválida.");
         }
+        boolean supervisor = autenticado.ehSupervisor();
         return em.createQuery("""
                 select i from Inventario i join fetch i.produto p join fetch p.unidadeMedida
                 where i.armazemId = :unidade order by i.id desc
                 """, Inventario.class).setParameter("unidade", autenticado.exigirUsuario().armazem.id)
                 .setFirstResult(pagina * 50).setMaxResults(50)
-                .getResultList().stream().map(Registro::de).toList();
+                .getResultList().stream().map(contagem -> Registro.de(contagem, supervisor)).toList();
     }
 
     @GET
     @Path("/{id}")
     public Registro consultar(@PathParam("id") Long id) {
-        return Registro.de(buscar(id, LockModeType.NONE));
+        return Registro.de(buscar(id, LockModeType.NONE), autenticado.ehSupervisor());
+    }
+
+    @GET @Path("/coletor")
+    public List<mini.system.wms.service.CicloInventarioService.Tarefa> tarefasDoColetor(
+            @QueryParam("pagina") @DefaultValue("0") int pagina) {
+        return ciclos.tarefasDoColetor(pagina);
+    }
+
+    @POST @Path("/coletor/{cicloId}")
+    public Object contarNoColetor(@PathParam("cicloId") long cicloId, @NotNull @Valid Leitura leitura,
+            @HeaderParam("Idempotency-Key") UUID chave) {
+        return idempotencia.executar(chave, List.of("contagem-cega", cicloId, autenticado.exigirUsuario().id, leitura), () -> {
+            var tarefa = ciclos.consultar(cicloId);
+            var dados = new Contagem(tarefa.produtoId(), leitura.quantidade(), "Inventário cíclico pelo coletor",
+                    tarefa.enderecoId(), tarefa.saldoLoteId(), cicloId);
+            return new LeituraRegistrada(registrarContagem(dados).id);
+        });
+    }
+
+    @POST @Path("/coletor/{id}/recontar")
+    public Object recontar(@PathParam("id") Long id, @NotNull @Valid Leitura leitura,
+            @HeaderParam("Idempotency-Key") UUID chave) {
+        var usuario = autenticado.exigirUsuario();
+        return idempotencia.executar(chave, List.of("recontagem-cega", id, usuario.id, leitura), () -> {
+            var contagem = buscar(id, LockModeType.PESSIMISTIC_WRITE);
+            if (contagem.canceladoEm != null || contagem.aprovadoEm != null || !contagem.aguardaRecontagem()) {
+                throw new ConflictException("A contagem não está aguardando recontagem.");
+            }
+            if (usuario.id.equals(contagem.contadoPorId)) {
+                throw new AcessoNegadoException("A recontagem deve ser feita por outro usuário.");
+            }
+            contagem.quantidadeRecontada = leitura.quantidade();
+            contagem.recontadoPor = usuario.login;
+            contagem.recontadoEm = LocalDateTime.now();
+            return new LeituraRegistrada(contagem.id);
+        });
     }
 
     @POST
     public Registro contar(@NotNull @Valid Contagem request) {
+        return Registro.de(registrarContagem(request), autenticado.ehSupervisor());
+    }
+
+    private Inventario registrarContagem(Contagem request) {
         var produto = estoque.lockProdutos(List.of(request.produtoId())).getFirst();
         var contagem = new Inventario();
         var usuario = autenticado.exigirUsuario();
@@ -116,15 +170,17 @@ public class InventarioResource {
         if (request.cicloId() != null) {
             ciclos.validarContagem(request.cicloId(), produto.id, contagem.enderecoId, contagem.saldoLoteId);
             contagem.cicloId = request.cicloId();
+            contagem.contagemCega = true;
         }
         contagem.quantidadeContada = request.quantidade();
         contagem.motivo = request.motivo().strip();
         contagem.contadoPor = usuario.login;
+        contagem.contadoPorId = usuario.id;
         contagem.contadoEm = LocalDateTime.now();
         em.persist(contagem);
         Registro registro = Registro.de(contagem);
         integracoes.emitir(Evento.INVENTARIO_CONTADO, registro);
-        return registro;
+        return contagem;
     }
 
     @POST
@@ -138,9 +194,10 @@ public class InventarioResource {
         Inventario contagem = buscar(id, LockModeType.PESSIMISTIC_WRITE);
         if (contagem.aprovadoEm != null) return Registro.de(contagem);
         if (contagem.canceladoEm != null) throw new ConflictException("A contagem foi cancelada.");
+        if (contagem.aguardaRecontagem()) throw new ConflictException("Registre uma segunda contagem antes de aprovar.");
         var produto = estoque.lockProdutos(List.of(contagem.produto.id)).getFirst();
         var saldoLote = lotes.exigirSaldo(produto.id, contagem.saldoLoteId, produto.controlaLote);
-        String observacao = "Saldo " + contagem.saldoAnterior + " para " + contagem.quantidadeContada
+        String observacao = "Saldo " + contagem.saldoAnterior + " para " + contagem.quantidadeParaAprovacao()
                 + " | Aprovação: " + login + " | " + contagem.motivo;
         if (saldoLote != null) {
             if (saldoLote.quantidade() != contagem.saldoAnterior
@@ -149,7 +206,7 @@ public class InventarioResource {
             }
             exigirReserva(contagem, saldoLote.reservado());
             estoque.registrarAjusteDeLote(produto.id, saldoLote.saldoId(),
-                    contagem.quantidadeContada - saldoLote.quantidade(), id, observacao);
+                    contagem.quantidadeParaAprovacao() - saldoLote.quantidade(), id, observacao);
         } else {
             ajustarSaldoSemLote(contagem, produto, observacao);
         }
@@ -178,7 +235,7 @@ public class InventarioResource {
         }
         int reservado = saldoEndereco == null ? produto.saldoReservado : saldoEndereco.reservado();
         exigirReserva(contagem, reservado);
-        int diferenca = contagem.quantidadeContada - saldoAtual;
+        int diferenca = contagem.quantidadeParaAprovacao() - saldoAtual;
         if (diferenca > 0) {
             estoque.registrarEntrada(produto.id, diferenca, OrigemDocumento.AJUSTE, id, id.toString(), observacao);
             if (saldoEndereco != null) enderecamento.ajustar(produto.id, contagem.enderecoId, diferenca);
@@ -189,7 +246,7 @@ public class InventarioResource {
     }
 
     private void exigirReserva(Inventario contagem, int reservado) {
-        if (reservado > contagem.quantidadeContada) {
+        if (reservado > contagem.quantidadeParaAprovacao()) {
             throw new ConflictException("A contagem é menor que a reserva ativa. Resolva a divergência na reserva antes de aprovar.");
         }
     }

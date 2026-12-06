@@ -34,6 +34,11 @@ export const PERMISSOES_OPERACIONAIS = [
 export const ROTA_PORTAL_COLETOR = '/coletor'
 export const ROTA_LOGIN_COLETOR = '/coletor/entrar'
 export const ROTA_COLETOR_RECEBIMENTO = '/coletor/recebimento'
+export const ROTA_COLETOR_INVENTARIO = '/coletor/inventario'
+export const ROTA_COLETOR_ARMAZENAGEM = '/coletor/armazenagem'
+export const ROTA_COLETOR_REPOSICAO = '/coletor/reposicao-interna'
+export const ROTA_COLETOR_ONDAS = '/coletor/ondas'
+export const ROTA_COLETOR_CARREGAMENTO = '/coletor/carregamento'
 export const ROTAS_COLETORES_SAIDA = {
   separacao: '/coletor/separacao',
   checkout: '/coletor/checkout',
@@ -54,11 +59,23 @@ export function identificarTela(rota: string) {
   if (normalizada === ROTA_DOCUMENTACAO_INTEGRACAO) {
     return { permissao: 'INTEGRACOES', rota: normalizada, nome: 'Documentação da API' } as const
   }
-  if (normalizada === '/cargas') {
+  if (normalizada === '/cargas' || normalizada === ROTA_COLETOR_CARREGAMENTO) {
     return { permissao: 'EXPEDICOES', rota: normalizada, nome: 'Cargas e entregas' } as const
   }
   if (normalizada === '/fila-operacional') {
     return { permissao: 'EXPEDICOES', rota: normalizada, nome: 'Fila operacional' } as const
+  }
+  if (normalizada === '/fila-operacional/ondas' || normalizada === ROTA_COLETOR_ONDAS) {
+    return { permissao: 'EXPEDICOES', rota: normalizada, nome: 'Ondas de separação' } as const
+  }
+  if (normalizada === '/estoque/armazenagem' || normalizada === ROTA_COLETOR_ARMAZENAGEM) {
+    return { permissao: 'ESTOQUE', rota: normalizada, nome: 'Armazenagem' } as const
+  }
+  if (normalizada === '/estoque/reposicao-interna' || normalizada === ROTA_COLETOR_REPOSICAO) {
+    return { permissao: 'ESTOQUE', rota: normalizada, nome: 'Reposição interna' } as const
+  }
+  if (normalizada === '/estoque/conciliacao') {
+    return { permissao: 'ESTOQUE', rota: normalizada, nome: 'Conciliação de estoque' } as const
   }
   if (normalizada === '/estoque/transferencias') {
     return { permissao: 'ESTOQUE', rota: normalizada, nome: 'Transferências' } as const
@@ -76,7 +93,7 @@ export function identificarTela(rota: string) {
     return { permissao: 'ESTOQUE', rota: normalizada,
       nome: normalizada.endsWith('/ciclos') ? 'Inventário cíclico' : 'Reposição de estoque' } as const
   }
-  if (normalizada === '/estoque/inventario') {
+  if (normalizada === '/estoque/inventario' || normalizada === ROTA_COLETOR_INVENTARIO) {
     return { permissao: 'ESTOQUE', rota: normalizada, nome: 'Inventário' } as const
   }
   if (normalizada.startsWith('/configuracoes/dados-mestres/')) {
@@ -105,6 +122,7 @@ export function identificarTela(rota: string) {
 
 export function podeAcessarRota(usuario: UsuarioLogado | null, rota: string): boolean {
   const normalizada = rota.replace(/\/+$/, '') || '/'
+  if (normalizada === '/estoque/conciliacao') return usuario?.perfil === 'SUPERVISOR' && temPermissaoTela(usuario, 'ESTOQUE')
   if (normalizada === ROTA_GESTAO_USUARIOS) return podeGerenciarUsuarios(usuario)
   if (normalizada === ROTA_INTEGRACOES) {
     return usuario?.perfil === 'SUPERVISOR' && temPermissaoTela(usuario, 'INTEGRACOES')

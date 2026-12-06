@@ -41,6 +41,8 @@ import {
 } from '../hooks/useRecebimentos'
 import { useToast } from '../hooks/useToast'
 import { formatarMoeda, paraNumero } from '../utils/moeda'
+import { formatarDataIso } from '../utils/semana'
+import '../styles/recebimentos.css'
 
 interface ItemForm {
   codigoLote: string
@@ -48,6 +50,24 @@ interface ItemForm {
   produtoId: string
   quantidade: string
   custoUnitario: string
+  informacaoNfe?: string
+}
+
+interface PreviaNfe {
+  chave: string
+  data: string
+  fornecedor: string
+  fornecedorId: number | null
+  itens: {
+    produtoId: number | null
+    codigoNota: string
+    descricao: string
+    gtin: string | null
+    quantidade: number
+    custoUnitario: number
+    codigoLote: string | null
+    validade: string | null
+  }[]
 }
 
 interface FormState {
@@ -111,6 +131,9 @@ export function RecebimentosPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [itensError, setItensError] = useState<string | null>(null)
   const [pending, setPending] = useState<PendingAction | null>(null)
+  const [importandoNfe, setImportandoNfe] = useState(false)
+  const [lendoNfe, setLendoNfe] = useState(false)
+  const [erroNfe, setErroNfe] = useState<string>()
 
   useEffect(() => {
     if (abrirComPrevisao <= 0 || (!previsaoInicial.data && !previsaoInicial.error)) return
@@ -157,6 +180,39 @@ export function RecebimentosPage() {
     setFieldErrors({})
     setItensError(null)
     setModalOpen(true)
+  }
+
+  async function carregarNfe(arquivo: File | undefined) {
+    if (!arquivo || lendoNfe) return
+    setErroNfe(undefined)
+    if (arquivo.size > 1024 * 1024) {
+      setErroNfe('Selecione um arquivo XML de até 1 MB.')
+      return
+    }
+    setLendoNfe(true)
+    try {
+      const previa = await post<PreviaNfe>('/recebimentos/importar-nfe', { xml: await arquivo.text() })
+      openCreate()
+      setForm({
+        fornecedor: previa.fornecedor,
+        fornecedorId: previa.fornecedorId ?? undefined,
+        notaFiscal: previa.chave,
+        data: previa.data,
+        itens: previa.itens.map((item) => ({
+          produtoId: item.produtoId?.toString() ?? '',
+          quantidade: String(item.quantidade),
+          custoUnitario: String(item.custoUnitario),
+          codigoLote: item.codigoLote ?? '',
+          validade: item.validade ?? '',
+          informacaoNfe: [item.codigoNota, item.descricao, item.gtin].filter(Boolean).join(' · '),
+        })),
+      })
+      setImportandoNfe(false)
+    } catch (erro) {
+      setErroNfe(erro instanceof Error ? erro.message : 'Não foi possível ler a NF-e.')
+    } finally {
+      setLendoNfe(false)
+    }
   }
 
   function openEdit(recebimento: RecebimentoResponse) {
@@ -309,20 +365,32 @@ export function RecebimentosPage() {
   return (
       <section className="page">
         <PageHeader title="Recebimentos" icon={PackageCheck}>
-          {coletorAtivo && (
-            <Button variant="secondary" onClick={() => navigate(ROTA_COLETOR_RECEBIMENTO)}
-                iconLeft={<ScanBarcode size={16} aria-hidden="true" />}>
-              Coletor virtual
+          <div className="page__actions recebimentos-cabecalho-acoes">
+            {coletorAtivo && (
+              <Button variant="secondary" onClick={() => navigate(ROTA_COLETOR_RECEBIMENTO)}
+                  iconLeft={<ScanBarcode size={16} aria-hidden="true" />}>
+                Coletor virtual
+              </Button>
+            )}
+            <Button variant="secondary" onClick={() => { setErroNfe(undefined); setImportandoNfe(true) }}
+              iconLeft={<FileText size={16} aria-hidden="true" />}>Importar XML da NF-e</Button>
+            <Button onClick={openCreate} iconLeft={<Plus size={16} aria-hidden="true" />}>
+              Novo recebimento
             </Button>
-          )}
-          <Button
-              variant="primary"
-              onClick={openCreate}
-              iconLeft={<Plus size={16} aria-hidden="true" />}
-          >
-            Novo recebimento
-          </Button>
+          </div>
         </PageHeader>
+
+        {importandoNfe && <Modal open title="Importar XML da NF-e"
+          onClose={() => { if (!lendoNfe) setImportandoNfe(false) }}>
+          <p>Selecione a nota para preencher um rascunho. Revise os produtos, as quantidades e os custos na unidade base antes de salvar.</p>
+          <label className="field">
+            <span className="field__label">Arquivo XML</span>
+            <input className="field__input" type="file" accept=".xml,text/xml,application/xml" disabled={lendoNfe}
+              onChange={(evento) => void carregarNfe(evento.target.files?.[0])} />
+          </label>
+          {lendoNfe && <p role="status">Lendo nota fiscal…</p>}
+          {erroNfe && <p role="alert" className="field-error">{erroNfe}</p>}
+        </Modal>}
 
         {query.isLoading && <Spinner label="Carregando recebimentos..." />}
 
@@ -350,95 +418,97 @@ export function RecebimentosPage() {
         )}
 
         {query.isSuccess && query.data.length > 0 && (
+          <div className="recebimentos-registros">
             <TablePanel title="Recebimentos registrados" count={query.data.length}>
-              <table className="table">
+              <table className="table recebimentos-tabela" role="table">
                 <thead>
                 <tr>
-                  <th className="table__num">#</th>
-                  <th>Nota fiscal</th>
-                  <th>Fornecedor</th>
-                  <th>Data</th>
-                  <th>Itens</th>
-                  <th className="table__num">Valor total</th>
-                  <th>Status</th>
-                  <th className="table__actions-col">Ações</th>
+                  <th scope="col" className="table__num" aria-label="Recebimento">#</th>
+                  <th scope="col">Nota fiscal</th>
+                  <th scope="col">Fornecedor</th>
+                  <th scope="col">Data</th>
+                  <th scope="col" className="table__num">Itens</th>
+                  <th scope="col" className="table__num">Valor total</th>
+                  <th scope="col">Status</th>
+                  <th scope="col" className="table__actions-col">Ações</th>
                 </tr>
                 </thead>
                 <tbody>
                 {query.data.map((recebimento) => (
                     <tr key={recebimento.id}>
-                      <td className="table__num">{recebimento.id}</td>
-                      <td>{recebimento.notaFiscal || '—'}</td>
-                      <td>{recebimento.fornecedor ?? '-'}
+                      <td className="table__num recebimentos-tabela__id" data-label="Recebimento">{recebimento.id}</td>
+                      <td className="recebimentos-tabela__nota" data-label="Nota fiscal">{recebimento.notaFiscal || '—'}</td>
+                      <td className="recebimentos-tabela__fornecedor" data-label="Fornecedor">
+                        {recebimento.fornecedor || '—'}
                         {recebimento.previsaoId && <Link className="cell-sub"
                           to={'/recebimentos/previsoes?id=' + recebimento.previsaoId}>Previsão #{recebimento.previsaoId}</Link>}
                       </td>
-                      <td>{recebimento.data}</td>
-                      <td>{recebimento.itens.length}</td>
-                      <td className="table__num">{formatarMoeda(recebimento.valorTotal)}</td>
-                      <td>
+                      <td className="recebimentos-tabela__data" data-label="Data">
+                        <time dateTime={recebimento.data}>{formatarDataIso(recebimento.data)}</time>
+                      </td>
+                      <td className="table__num" data-label="Itens">{recebimento.itens.length}</td>
+                      <td className="table__num" data-label="Valor total">{formatarMoeda(recebimento.valorTotal)}</td>
+                      <td className="recebimentos-tabela__status" data-label="Status">
                         <StatusBadge status={recebimento.status} />
                       </td>
-                      <td className="table__actions">
-                        {recebimento.status === 'CONFIRMADO' && (
-                          <>
-                            <Button variant="secondary" size="sm" iconLeft={<FileText size={16} aria-hidden="true" />}
-                                onClick={() => setReport(recebimento)}>
-                              Relatório
-                            </Button>
-                            <Button variant="secondary" size="sm" iconLeft={<RotateCcw size={16} aria-hidden="true" />}
-                                onClick={() => setReopening(recebimento)}>
-                              Reabrir
-                            </Button>
-                          </>
-                        )}
-                        {recebimento.status === 'CANCELADO' && (
-                          <Button type="button" variant="secondary" onClick={() => {
-                            void post('/recebimentos/' + recebimento.id + '/retomar')
-                              .then(() => queryClient.invalidateQueries())
-                              .catch((erro: Error) => showToast(erro.message, 'error'))
-                          }}>Retomar</Button>
-                        )}
-                        {recebimento.status === 'RASCUNHO' && usuario?.perfil === 'SUPERVISOR' && (
-                          <Button type="button" variant="secondary" onClick={() => setDivergencia(recebimento)}>
-                            Exceção ou divergência
-                          </Button>
-                        )}
-                        {recebimento.status === 'RASCUNHO' && (
+                      <td className="recebimentos-tabela__acoes">
+                        <div className="recebimentos-acoes">
+                          {recebimento.status === 'CONFIRMADO' && (
                             <>
-                              {coletorAtivo && recebimento.notaFiscal && recebimento.conferenciaObrigatoria !== false && (
-                                <Button variant="secondary" size="sm" iconLeft={<ScanBarcode size={16} aria-hidden="true" />}
-                                    onClick={() => navigate(ROTA_COLETOR_RECEBIMENTO + '?nota=' + recebimento.id)}>
-                                  Conferir
-                                </Button>
-                              )}
-                              <Button variant="secondary" size="sm" iconLeft={<Pencil size={16} aria-hidden="true" />}
-                                  onClick={() => openEdit(recebimento)}>
-                                Editar
+                              <Button variant="secondary" size="sm" iconLeft={<FileText size={16} aria-hidden="true" />}
+                                  onClick={() => setReport(recebimento)}>
+                                Relatório
                               </Button>
-                              {recebimento.conferenciaObrigatoria !== true && (
-                                <Button variant="secondary" size="sm"
-                                  onClick={() => setPending({ kind: 'confirmar', recebimento })}>
-                                  Confirmar
-                                </Button>
-                              )}
-                              <Button
-                                  variant="danger"
-                                  size="sm"
-                                  onClick={() =>
-                                      setPending({ kind: 'cancelar', recebimento })
-                                  }
-                              >
-                                Cancelar
+                              <Button variant="secondary" size="sm" iconLeft={<RotateCcw size={16} aria-hidden="true" />}
+                                  onClick={() => setReopening(recebimento)}>
+                                Reabrir
                               </Button>
                             </>
-                        )}
+                          )}
+                          {recebimento.status === 'CANCELADO' && (
+                            <Button variant="secondary" size="sm" onClick={() => {
+                              void post('/recebimentos/' + recebimento.id + '/retomar')
+                                .then(() => queryClient.invalidateQueries())
+                                .catch((erro: Error) => showToast(erro.message, 'error'))
+                            }}>Retomar</Button>
+                          )}
+                          {recebimento.status === 'RASCUNHO' && (
+                              <>
+                                {coletorAtivo && recebimento.notaFiscal && recebimento.conferenciaObrigatoria !== false && (
+                                  <Button variant="secondary" size="sm" iconLeft={<ScanBarcode size={16} aria-hidden="true" />}
+                                      onClick={() => navigate(ROTA_COLETOR_RECEBIMENTO + '?nota=' + recebimento.id)}>
+                                    Conferir
+                                  </Button>
+                                )}
+                                <Button variant="secondary" size="sm" iconLeft={<Pencil size={16} aria-hidden="true" />}
+                                    onClick={() => openEdit(recebimento)}>
+                                  Editar
+                                </Button>
+                                {recebimento.conferenciaObrigatoria !== true && (
+                                  <Button variant="secondary" size="sm"
+                                    onClick={() => setPending({ kind: 'confirmar', recebimento })}>
+                                    Confirmar
+                                  </Button>
+                                )}
+                                {usuario?.perfil === 'SUPERVISOR' && (
+                                  <Button variant="secondary" size="sm" onClick={() => setDivergencia(recebimento)}>
+                                    {recebimento.conferenciaObrigatoria === true && !recebimento.notaFiscal
+                                      ? 'Autorizar sem NF' : 'Divergência'}
+                                  </Button>
+                                )}
+                                <Button variant="danger" size="sm" onClick={() => setPending({ kind: 'cancelar', recebimento })}>
+                                  Cancelar
+                                </Button>
+                              </>
+                          )}
+                        </div>
                       </td>
                     </tr>
                 ))}
                 </tbody>
               </table>
             </TablePanel>
+          </div>
         )}
 
         {report && <RecebimentoReport recebimento={report} onClose={() => setReport(null)} />}
@@ -532,11 +602,18 @@ export function RecebimentosPage() {
               </div>
               {form.itens.map((item, index) => (
                   <div className="item-row" key={index}>
+                    {item.informacaoNfe && <p className="field__hint" style={{ gridColumn: '1 / -1' }}>
+                      NF-e · {item.informacaoNfe}{!item.produtoId && ' · Vincule a um produto cadastrado'}
+                    </p>}
                     <select
                         className="field__input"
                         aria-label={`Produto do item ${index + 1}`}
                         value={item.produtoId}
-                        onChange={(e) => updateItem(index, { produtoId: e.target.value, codigoLote: '', validade: '' })}
+                        onChange={(e) => {
+                          const produtoId = e.target.value
+                          const manterLote = item.informacaoNfe && produtosSelecionaveis.get(Number(produtoId))?.controlaLote
+                          updateItem(index, { produtoId, ...(manterLote ? {} : { codigoLote: '', validade: '' }) })
+                        }}
                     >
                       <option value="" disabled>
                         {produtosQuery.isLoading

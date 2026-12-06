@@ -44,6 +44,8 @@ Defina `WMS_MFA_KEY` como uma chave aleatória de pelo menos 32 caracteres e man
 
 ### Homologação do MVP
 
+A migração `db/037-inventario-cego.sql` acrescenta os dados da recontagem. A equipe vê as tarefas de inventário no coletor sem exibição dos saldos esperados. Se a primeira contagem divergir, outro usuário com acesso a estoque precisa registrar a recontagem antes que o supervisor aprove o ajuste. A aprovação usa a quantidade recontada e preserva as duas leituras.
+
 Aplique `db/014-integridade-estoque-inventario.sql` após as migrações anteriores. O banco rejeita a migração se encontrar saldo físico abaixo da reserva. Investigue e reconcilie os produtos envolvidos antes de aplicar novamente. Em um banco de desenvolvimento vazio, a criação inicial das tabelas pelo Hibernate é uma etapa explícita com `WMS_DB_GENERATION=update`. Reinicie com `WMS_DB_GENERATION=none` e execute as migrações versionadas antes de testar.
 
 Use a conta proprietária para migrar e a conta de execução para consultar e gravar. Conceda à conta de execução acesso às tabelas e sequências de que precisa, incluindo as que a migração 014 cria. Mantenha a conta de execução sem propriedade das tabelas, `SUPERUSER`, `BYPASSRLS` ou permissão para criar esquemas. Valide `GET /q/health/ready` antes de liberar tráfego.
@@ -73,6 +75,24 @@ A migração `db/018-fluxos-e-historico-de-estrategias.sql` registra o fluxo dos
 ### Endereçamento e operações entre unidades
 
 Aplique as migrações `023-enderecamento.sql` a `027-cargas.sql` em ordem antes de iniciar a versão. Em ambientes com papéis separados, conceda ao papel de execução acesso às novas tabelas e às sequências usadas nas inserções. As tabelas operacionais continuam protegidas por RLS. A transferência e seu histórico de recebimentos ficam visíveis às duas unidades participantes.
+
+### Armazenagem, reposição interna e ondas
+
+Aplique `db/038-armazenagem-reposicao-ondas.sql` depois da migração 037. Com papéis separados, conceda ao papel de execução `SELECT, INSERT, UPDATE` em `tarefa_armazenagem`, `onda_separacao` e `onda_separacao_pedido`, `SELECT, INSERT, UPDATE, DELETE` em `regra_reposicao_interna` e `USAGE` nas sequências de identidade das tabelas inseridas.
+
+- **Estoque → Armazenagem** lista as tarefas abertas na confirmação do recebimento em um armazém. O supervisor escolhe o destino e o operador confirma a posição pela etiqueta no coletor. O estoque livre é movimentado de **Sem endereço** para a posição escolhida. Reabrir o recebimento encerra as tarefas ligadas à confirmação anterior.
+- **Estoque → Reposição interna** configura o mínimo disponível de um SKU na sua posição de separação. O coletor sugere uma origem livre, prioriza a menor validade entre os lotes disponíveis e valida as etiquetas antes de movimentar.
+- **Saída → Ondas de separação** permite ao supervisor selecionar de 2 a 40 pedidos e registrar a rota, a transportadora ou o horário de corte como critério. No coletor, o roteiro ordena as retiradas por posição e mantém a conferência de cada pedido. Cancelar uma onda libera seus pedidos para outro planejamento e conserva as leituras registradas.
+- O coletor guarda a leitura pendente no navegador antes do envio, por conta e unidade, e usa a mesma chave idempotente quando reconecta. A operação orienta o operador a resolver a pendência antes de lançar a próxima leitura ou concluir a etapa.
+
+### Movimentações entre posições e unidades
+
+A migração `db/039-conciliacao-carregamento-rastreio.sql` adiciona a conferência de carregamento e o rastreio da transportadora. Para um papel separado de execução, conceda `SELECT, INSERT, DELETE` em `carga_volume_leitura`. Mantenha as permissões existentes nas tabelas de ondas, cargas, eventos e credenciais.
+
+- Em **Estoque → Conciliação de estoque**, envie um CSV UTF-8 com `sku;saldo` ou `sku;lote;saldo`. Use saldos físicos inteiros da mesma unidade. No modelo com lote, deixe o lote em branco para comparar o total do SKU. É possível exportar as diferenças para revisão.
+- Em **Coletor → Carregamento**, leia os volumes esperados e conclua a conferência. Cargas novas com volumes etiquetados exigem essa etapa antes da coleta. O romaneio fica no detalhe da carga. Cargas legadas adotam a conferência ao registrar a primeira leitura.
+- Novas ondas exibem uma etiqueta Code 39 para cada caixa de separação. Imprima a etiqueta no painel da onda e leia-a junto com o produto no coletor.
+- Para receber rastreio, gere uma credencial com escopo exclusivo **Rastreio**, vinculada à transportadora. Na carga, cadastre a mesma transportadora e o código de rastreio. O provedor ou seu adaptador envia `POST /api/{slug}/integracoes/v1/rastreamento/eventos` com `Authorization: Bearer` e `Idempotency-Key`. Envie o mesmo identificador externo em reenvios. A entrega exige coleta registrada. O histórico aparece na carga e na consulta dos pedidos vinculados. [Contrato OpenAPI](src/main/resources/integracao/swagger.json)
 
 - **Estoque › Endereçamento** cadastra posições e transfere unidades livres. Entradas e saldos anteriores ficam em **Sem endereço** até a armazenagem. Reservas novas direcionam o coletor às posições com saldo. A confirmação da expedição consome as quantidades reservadas na posição. Contagens por posição usam a aprovação do inventário e verificam se a posição mudou desde a contagem.
 - **Saída › Fila operacional** ordena pedidos por prioridade e prazo. O supervisor atribui tarefas a usuários com acesso à expedição e, quando necessário, função de separador ou conferente.

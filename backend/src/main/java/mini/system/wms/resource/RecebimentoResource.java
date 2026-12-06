@@ -31,6 +31,7 @@ import mini.system.wms.service.AuthService;
 import mini.system.wms.api.dto.recebimento.CadastroRecebimentoRequest;
 import mini.system.wms.api.dto.recebimento.RecebimentoResponse;
 import mini.system.wms.service.RecebimentoService;
+import mini.system.wms.service.ImportacaoNfeService;
 import mini.system.wms.exception.AcessoNegadoException;
 import mini.system.wms.exception.BusinessException;
 
@@ -48,6 +49,7 @@ public class RecebimentoResource {
     @jakarta.inject.Inject
     mini.system.wms.service.OperacaoIdempotente idempotencia;
     @jakarta.inject.Inject mini.system.wms.security.RotaUnidade rotaUnidade;
+    @jakarta.inject.Inject ImportacaoNfeService importacaoNfe;
 
 
     private final RecebimentoService service;
@@ -63,6 +65,13 @@ public class RecebimentoResource {
     }
 
     public record ColetorStatus(boolean ativo) {}
+
+    public record ArquivoNfe(@NotNull @jakarta.validation.constraints.Size(max = 1048576) String xml) {}
+
+    @POST @Path("/importar-nfe")
+    public ImportacaoNfeService.Previa importarNfe(@NotNull @Valid ArquivoNfe arquivo) {
+        return importacaoNfe.importar(arquivo.xml());
+    }
 
     public record ConferirItem(
             @NotNull @Pattern(regexp = "[0-9]{1,32}", message = "Informe um código de barras numérico de até 32 dígitos.") String ean13,

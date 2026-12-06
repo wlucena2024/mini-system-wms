@@ -2,6 +2,7 @@ package mini.system.wms.resource;
 
 import java.net.URI;
 import java.util.List;
+import java.util.UUID;
 
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
@@ -9,6 +10,7 @@ import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
@@ -26,6 +28,8 @@ import mini.system.wms.api.dto.PaginaConsulta;
 import mini.system.wms.api.dto.cadastroProduto.CadastroProdutoRequest;
 import mini.system.wms.api.dto.cadastroProduto.ProdutoResponse;
 import mini.system.wms.service.ProdutoService;
+import mini.system.wms.service.CargaInicialEstoqueService;
+import mini.system.wms.service.OperacaoIdempotente;
 
 /**
  * Endpoints de produto. Os saldos são calculados na resposta; nunca editáveis
@@ -40,9 +44,20 @@ import mini.system.wms.service.ProdutoService;
 public class ProdutoResource {
 
     private final ProdutoService service;
+    @jakarta.inject.Inject CargaInicialEstoqueService cargaInicial;
+    @jakarta.inject.Inject OperacaoIdempotente idempotencia;
 
     public ProdutoResource(ProdutoService service) {
         this.service = service;
+    }
+
+    @POST @Path("/carga-inicial") @Consumes("text/csv")
+    public Object carregar(String csv, @QueryParam("aplicar") @DefaultValue("false") boolean aplicar,
+            @HeaderParam("Idempotency-Key") UUID chave) {
+        cargaInicial.exigirSupervisor();
+        if (!aplicar) return cargaInicial.processar(csv, false);
+        if (csv == null || csv.length() > 1024 * 1024) return cargaInicial.processar(csv, true);
+        return idempotencia.executar(chave, List.of("carga-inicial", csv), () -> cargaInicial.processar(csv, true));
     }
 
     @GET

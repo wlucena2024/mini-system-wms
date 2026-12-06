@@ -35,6 +35,9 @@
       "name": "Expedição"
     },
     {
+      "name": "Rastreamento"
+    },
+    {
       "name": "Eventos de saída"
     },
     {
@@ -47,6 +50,129 @@
     }
   ],
   "paths": {
+    "/rastreamento/eventos": {
+      "post": {
+        "operationId": "registrarRastreioTransportadora",
+        "tags": [
+          "Rastreamento"
+        ],
+        "summary": "Registra um evento da transportadora",
+        "description": "Use uma credencial exclusiva RASTREIO vinculada à transportadora da carga. Reenvie o mesmo evento com o mesmo identificador externo. A entrega exige coleta registrada e as cargas com conferência obrigatória precisam ter o carregamento concluído para a coleta.",
+        "x-pontewms-escopo": "RASTREIO",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "rastreio",
+                  "eventoExternoId",
+                  "evento",
+                  "ocorridoEm"
+                ],
+                "properties": {
+                  "cargaId": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1,
+                    "description": "Informe quando o código de rastreio identificar mais de uma carga."
+                  },
+                  "rastreio": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "eventoExternoId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "evento": {
+                    "type": "string",
+                    "enum": [
+                      "COLETA",
+                      "ENTREGA",
+                      "OCORRENCIA"
+                    ]
+                  },
+                  "observacao": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "description": "Obrigatória para OCORRENCIA."
+                  },
+                  "ocorridoEm": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              },
+              "example": {
+                "rastreio": "ENVIO-12345",
+                "eventoExternoId": "COLETA-1",
+                "evento": "COLETA",
+                "ocorridoEm": "2026-12-05T14:32:00-03:00"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Evento registrado ou reconhecido como duplicado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "cargaId",
+                    "estado",
+                    "duplicado"
+                  ],
+                  "properties": {
+                    "cargaId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "estado": {
+                      "type": "string",
+                      "enum": [
+                        "PREPARADA",
+                        "COLETADA",
+                        "ENTREGUE"
+                      ]
+                    },
+                    "duplicado": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SemEscopo"
+          },
+          "404": {
+            "$ref": "#/components/responses/NaoEncontrado"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflito"
+          },
+          "422": {
+            "$ref": "#/components/responses/RequisicaoInvalida"
+          }
+        }
+      }
+    },
     "/pedidos": {
       "post": {
         "operationId": "criarPedido",

@@ -14,7 +14,7 @@ export interface TarefaCiclo {
   responsavel: string | null
   prazo: string
   intervaloDias: number | null
-  situacao: 'PENDENTE' | 'EM_APROVACAO' | 'CONCLUIDA' | 'CANCELADA'
+  situacao: 'PENDENTE' | 'RECONTAGEM' | 'EM_APROVACAO' | 'CONCLUIDA' | 'CANCELADA'
   contagemId: number | null
   atrasada: boolean
 }
@@ -31,6 +31,11 @@ const base = '/inventarios/ciclos'
 export const ciclosKey = ['inventario-ciclico'] as const
 export const consultarCiclo = (id: number) => get<TarefaCiclo>(base + '/' + id)
 export const listarCiclos = (pagina: number) => get<TarefaCiclo[]>(base, { pagina })
+const baseColetor = '/inventarios/coletor'
+export const listarCiclosColetor = (pagina: number) => get<TarefaCiclo[]>(baseColetor, { pagina })
+export const registrarContagemCega = (tarefa: TarefaCiclo, quantidade: number) =>
+  postIdempotente<{ id: number }>(baseColetor + (tarefa.situacao === 'RECONTAGEM'
+    ? '/' + tarefa.contagemId + '/recontar' : '/' + tarefa.id), { quantidade })
 export const criarCiclo = (dados: CadastroCiclo) => postIdempotente<TarefaCiclo>(base, dados)
 export const listarResponsaveis = () => get<{ id: number; nome: string }[]>(base + '/responsaveis')
 export const acuracidadeCiclos = () => get<{ inicio: string; contagens: number; exatas: number }[]>(base + '/acuracidade')

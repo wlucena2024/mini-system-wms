@@ -73,6 +73,7 @@ function EmbalarPedido({ pedidoId }: { pedidoId: number }) {
   const chave = ['checkout', pedidoId] as const
   const query = useQuery({ queryKey: chave, queryFn: () => obterCheckout(pedidoId) })
   const operacao = useMutation({
+    networkMode: 'always',
     mutationFn: (acao: () => Promise<Checkout>) => acao(),
     onSuccess: (dados) => {
       cache.setQueryData(chave, dados)

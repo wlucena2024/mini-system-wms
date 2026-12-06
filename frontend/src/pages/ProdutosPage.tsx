@@ -5,8 +5,10 @@ import { Package, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
+import { useAuth } from '../auth/AuthContext'
 import type { CadastroProdutoRequest, ProdutoResponse, Violation } from '../api/types'
 import { Button } from '../components/Button'
+import { CargaInicialDialog } from '../components/CargaInicialDialog'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { EmptyState } from '../components/EmptyState'
 import { ErrorState } from '../components/ErrorState'
@@ -91,6 +93,8 @@ function isEstoqueBaixo(produto: ProdutoResponse): boolean {
 }
 
 export function ProdutosPage() {
+  const { usuario } = useAuth()
+  const [cargaInicial, setCargaInicial] = useState(false)
   const { showToast } = useToast()
 
   const [filtroAtivo, setFiltroAtivo] = useState<FiltroAtivo>(EMPTY_FILTRO)
@@ -312,6 +316,7 @@ export function ProdutosPage() {
   return (
       <section className="page">
         <PageHeader title="Produtos" icon={Package}>
+          {usuario?.perfil === 'SUPERVISOR' && <Button variant="secondary" onClick={() => setCargaInicial(true)}>Carga inicial CSV</Button>}
           <Button
               variant="primary"
               onClick={openCreate}
@@ -320,6 +325,7 @@ export function ProdutosPage() {
             Novo produto
           </Button>
         </PageHeader>
+        {cargaInicial && <CargaInicialDialog onClose={() => setCargaInicial(false)} />}
 
         <p className="page__hint">
           O monitoramento de saldos e movimentacoes vive na tela Estoque. Aqui o foco e

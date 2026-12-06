@@ -40,6 +40,7 @@ import mini.system.wms.repository.RecebimentoRepository;
 public class RecebimentoService {
     @jakarta.inject.Inject DadosMestresService entidades;
     @jakarta.inject.Inject PrevisaoRecebimentoService previsoes;
+    @jakarta.inject.Inject ArmazenagemService armazenagem;
     @jakarta.inject.Inject
     mini.system.wms.security.ArmazemAutenticado autenticado;
 
@@ -177,6 +178,7 @@ public class RecebimentoService {
         entity.confirmadoPorId = null;
         entity.divergenciaAprovadaPor = null;
         entity.leituras.clear();
+        armazenagem.estornar(entity.id);
         return entity;
     }
 
@@ -383,6 +385,7 @@ public class RecebimentoService {
         entity.status = StatusRecebimento.CONFIRMADO;
         entity.confirmadoEm = HorarioOperacional.agora();
         entity.confirmadoPorId = autenticado.usuarioIdOuNulo();
+        armazenagem.gerar(entity);
         integracoes.emitir(Evento.RECEBIMENTO_CONFIRMADO, RecebimentoResponse.from(entity));
     }
 

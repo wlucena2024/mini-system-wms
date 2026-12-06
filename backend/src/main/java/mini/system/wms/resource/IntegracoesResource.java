@@ -17,6 +17,7 @@ import mini.system.wms.integracao.IntegracaoDestinos;
 import mini.system.wms.integracao.IntegracaoLogs;
 import mini.system.wms.security.ArmazemAutenticado;
 import mini.system.wms.security.OperacaoArmazem;
+import mini.system.wms.service.DadosMestresService;
 
 @Path("/api/integracoes")
 @Produces(MediaType.APPLICATION_JSON)
@@ -28,6 +29,7 @@ public class IntegracoesResource {
     private final IntegracaoDestinos destinos;
     private final IntegracaoLogs logs;
     private final ArmazemAutenticado autenticado;
+    @jakarta.inject.Inject DadosMestresService entidades;
 
     public IntegracoesResource(IntegracaoCredenciais credenciais, IntegracaoDestinos destinos, IntegracaoLogs logs,
             ArmazemAutenticado autenticado) {
@@ -39,6 +41,12 @@ public class IntegracoesResource {
 
     @GET @Path("/credenciais")
     public List<Chave> listarCredenciais() { return credenciais.listar(); }
+
+    @GET @Path("/transportadoras")
+    public List<DadosMestresService.Opcao> transportadoras(@QueryParam("busca") String busca,
+            @QueryParam("pagina") @DefaultValue("0") int pagina) {
+        return entidades.opcoes(DadosMestresService.Papel.TRANSPORTADORA, busca, pagina);
+    }
 
     @POST @Path("/credenciais")
     public Response criarCredencial(@NotNull @Valid NovaChave nova) {

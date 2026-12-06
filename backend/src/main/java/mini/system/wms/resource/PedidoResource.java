@@ -48,12 +48,18 @@ public class PedidoResource {
     @jakarta.inject.Inject
     mini.system.wms.service.OperacaoIdempotente idempotencia;
     @jakarta.inject.Inject RotaUnidade rotaUnidade;
+    @jakarta.inject.Inject mini.system.wms.service.CargaOperacaoService transporte;
 
 
     private final PedidoService service;
 
     public PedidoResource(PedidoService service) {
         this.service = service;
+    }
+
+    @GET @Path("/{id}/rastreio")
+    public mini.system.wms.service.CargaOperacaoService.RastreioPedido rastreio(@PathParam("id") long id) {
+        return transporte.rastreioDoPedido(id);
     }
 
     @POST

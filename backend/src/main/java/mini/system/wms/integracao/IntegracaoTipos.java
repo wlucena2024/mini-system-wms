@@ -7,12 +7,14 @@ import java.util.UUID;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 public final class IntegracaoTipos {
     private IntegracaoTipos() {}
 
-    public enum Escopo { PEDIDOS, RECEBIMENTOS, FATURAMENTO, ESTOQUE_LEITURA, ESTOQUE_AJUSTE, EXPEDICAO, DADOS_MESTRES_LEITURA, DADOS_MESTRES_ESCRITA }
+    public enum Escopo { PEDIDOS, RECEBIMENTOS, FATURAMENTO, ESTOQUE_LEITURA, ESTOQUE_AJUSTE, EXPEDICAO,
+        DADOS_MESTRES_LEITURA, DADOS_MESTRES_ESCRITA, RASTREIO }
     public enum Evento {
         PEDIDO_CRIADO, PEDIDO_CONFIRMADO, RECEBIMENTO_CRIADO, RECEBIMENTO_CONFIRMADO,
         FATURAMENTO_REGISTRADO, EXPEDICAO_CRIADA, EXPEDICAO_CONFIRMADA, INVENTARIO_CONTADO, ESTOQUE_AJUSTADO,
@@ -22,8 +24,10 @@ public final class IntegracaoTipos {
     public enum Metodo { POST, PUT, PATCH }
     public enum Direcao { ENTRADA, SAIDA }
 
-    public record NovaChave(@NotBlank @Size(max = 100) String nome, @NotEmpty Set<@NotNull Escopo> escopos) {}
-    public record Chave(UUID id, String nome, Set<Escopo> escopos, Instant criadoEm, Instant revogadoEm) {}
+    public record NovaChave(@NotBlank @Size(max = 100) String nome, @NotEmpty Set<@NotNull Escopo> escopos,
+            @Positive Long transportadoraId) {}
+    public record Chave(UUID id, String nome, Set<Escopo> escopos, Instant criadoEm, Instant revogadoEm,
+            Long transportadoraId) {}
     public record ChaveGerada(Chave credencial, String token) {}
 
     public record EditarDestino(@NotBlank @Size(max = 100) String nome,

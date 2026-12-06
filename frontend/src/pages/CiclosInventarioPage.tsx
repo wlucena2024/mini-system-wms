@@ -7,6 +7,7 @@ import { criarCiclo, listarCiclos, ciclosKey, listarResponsaveis, acuracidadeCic
   cancelarCiclo, podeContarCiclo } from '../api/ciclosInventario'
 import type { TarefaCiclo } from '../api/ciclosInventario'
 import { useAuth } from '../auth/AuthContext'
+import { ROTA_COLETOR_INVENTARIO } from '../auth/permissoesTelas'
 import { Button } from '../components/Button'
 import { Modal } from '../components/Modal'
 import { ErrorState } from '../components/ErrorState'
@@ -15,7 +16,7 @@ import { SelecionarSaldoLote } from '../components/SelecionarSaldoLote'
 import { TablePanel } from '../components/TablePanel'
 import { useSaldosEstoque } from '../hooks/useConsultasOperacionais'
 
-const SITUACOES = { PENDENTE: 'Pendente', EM_APROVACAO: 'Em aprovação', CONCLUIDA: 'Concluída', CANCELADA: 'Cancelada' }
+const SITUACOES = { PENDENTE: 'Pendente', RECONTAGEM: 'Aguardando recontagem', EM_APROVACAO: 'Em aprovação', CONCLUIDA: 'Concluída', CANCELADA: 'Cancelada' }
 const data = (iso: string) => iso.split('-').reverse().join('/')
 
 export function CiclosInventarioPage() {
@@ -52,7 +53,8 @@ export function CiclosInventarioPage() {
           <td>{t.responsavel ?? 'Sem atribuição'}</td>
           <td>{SITUACOES[t.situacao]}{t.atrasada && <span className="cell-sub field-error">Atrasada</span>}</td>
           <td><div className="filters__actions">
-            {podeContarCiclo(t, usuario) && <Link className="btn btn--secondary btn--sm" to={'/estoque/inventario?ciclo=' + t.id}>Contar</Link>}
+            {(podeContarCiclo(t, usuario) || t.situacao === 'RECONTAGEM') &&
+              <Link className="btn btn--secondary btn--sm" to={ROTA_COLETOR_INVENTARIO}>Abrir coletor</Link>}
             {t.contagemId && <Link className="btn btn--secondary btn--sm" to={'/estoque/inventario?contagem=' + t.contagemId}>Abrir contagem</Link>}
             {supervisor && t.situacao === 'PENDENTE' && <Button size="sm" variant="secondary"
               onClick={() => { atualizar.reset(); setEdicao(t); setResponsavel(t.responsavelId?.toString() ?? '') }}>Gerenciar</Button>}

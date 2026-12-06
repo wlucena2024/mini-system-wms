@@ -7,8 +7,8 @@ type ProdutoPedido = ProdutoOpcao & Pick<ProdutoResponse, 'precoVenda'>
 export type SaldoEstoque = Pick<ProdutoResponse, 'id' | 'codigo' | 'nome' | 'estoqueMinimo'
   | 'saldoFisico' | 'saldoReservado' | 'saldoDisponivel' | 'custoMedioUnitario' | 'valorEstoque' | 'controlaLote'>
 
-export function useSaldosEstoque() {
-  return useQuery({ queryKey: ['produtos', 'estoque'], queryFn: () => get<SaldoEstoque[]>('/estoque') })
+export function useSaldosEstoque(enabled = true) {
+  return useQuery({ queryKey: ['produtos', 'estoque'], enabled, queryFn: () => get<SaldoEstoque[]>('/estoque') })
 }
 
 export function useProdutosParaPedido(enabled: boolean) {

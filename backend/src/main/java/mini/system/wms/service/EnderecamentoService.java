@@ -63,7 +63,11 @@ public class EnderecamentoService {
     }
 
     public List<Saldo> saldos(Long produtoId) {
-        var produto = produtos.findById(produtoId, LockModeType.PESSIMISTIC_READ);
+        return saldos(produtoId, LockModeType.PESSIMISTIC_READ);
+    }
+
+    List<Saldo> saldos(Long produtoId, LockModeType bloqueio) {
+        var produto = produtos.findById(produtoId, bloqueio);
         if (produto == null) throw new EntityNotFoundException("Produto não encontrado.");
         var posicoes = saldosInternos(produtoId);
         List<Saldo> resultado = new ArrayList<>(posicoes);
@@ -109,11 +113,16 @@ public class EnderecamentoService {
     }
 
     public Saldo saldoNoEndereco(Long produto, Long endereco) {
+        String codigo = exigirEndereco(endereco);
+        return saldosInternos(produto).stream().filter(s -> endereco.equals(s.enderecoId())).findFirst()
+                .orElse(new Saldo(endereco, codigo, 0, 0));
+    }
+
+    String exigirEndereco(long endereco) {
         var codigo = em.createNativeQuery("select codigo from endereco_estoque where id = :id")
                 .setParameter("id", endereco).getSingleResultOrNull();
         if (codigo == null) throw new EntityNotFoundException("Endereço não encontrado.");
-        return saldosInternos(produto).stream().filter(s -> endereco.equals(s.enderecoId())).findFirst()
-                .orElse(new Saldo(endereco, (String) codigo, 0, 0));
+        return (String) codigo;
     }
 
     public long revisao(Long produto, Long endereco) {
@@ -124,10 +133,14 @@ public class EnderecamentoService {
     }
 
     public void ajustar(Long produto, Long endereco, int diferenca) {
+        ajustar(produto, endereco, diferenca, "Contagem de inventário aprovada");
+    }
+
+    void ajustar(Long produto, Long endereco, int diferenca, String motivo) {
         if (diferenca == 0) return;
         alterarSaldo(produto, endereco, diferenca);
         gravar(produto, diferenca < 0 ? endereco : null, diferenca > 0 ? endereco : null,
-                Math.abs(diferenca), "Contagem de inventário aprovada");
+                Math.abs(diferenca), motivo);
     }
 
     // Chamadas pelo livro-razão enquanto o produto está bloqueado.

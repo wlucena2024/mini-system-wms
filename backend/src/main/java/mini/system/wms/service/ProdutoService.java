@@ -252,7 +252,7 @@ public class ProdutoService {
         produto.embalagens.addAll(novas);
     }
 
-    private void validarCodigoBarras(String codigo, boolean interno, Long produtoId) {
+    void validarCodigoBarras(String codigo, boolean interno, Long produtoId) {
         if (!codigo.matches("[0-9]{1,32}")) {
             throw new BusinessException("Informe um código de barras com até 32 dígitos, somente números.");
         }

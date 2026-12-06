@@ -173,7 +173,7 @@ body {
   min-width: 0;
 }
 
-/* ---------- Topbar ---------- */
+/* ---------- Topbar operacional ---------- */
 .topbar {
   display: flex;
   align-items: center;
@@ -181,8 +181,8 @@ body {
   height: var(--topbar-height);
   flex-shrink: 0;
   padding: 0 var(--space-6);
-  background-color: var(--color-surface);
-  border-bottom: 1px solid var(--color-border);
+  background-color: var(--color-primary);
+  border-bottom: 1px solid var(--color-sidebar-border);
   position: sticky;
   top: 0;
   z-index: var(--z-sticky);
@@ -190,9 +190,10 @@ body {
 
 .topbar__title {
   margin: 0;
+  min-width: 0;
   font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  color: var(--color-text-secondary);
+  font-weight: var(--weight-semibold);
+  color: var(--color-primary-contrast);
 }
 
 .topbar__actions {
@@ -200,6 +201,7 @@ body {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
 }
 
 .topbar__coletor {
@@ -209,21 +211,44 @@ body {
   white-space: nowrap;
 }
 
+.topbar .topbar__coletor {
+  background-color: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-accent-contrast);
+}
+
+.topbar .topbar__coletor:hover:not(:disabled) { background-color: var(--color-accent-hover); }
+
+.topbar .topbar__armazem {
+  display: block;
+  padding: var(--space-1) var(--space-3);
+  overflow: hidden;
+  border: 1px solid var(--color-sidebar-border);
+  border-radius: var(--radius-full);
+  background-color: var(--color-sidebar-surface);
+  color: #ccd9eb;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar :is(.topbar__coletor, .hamburger):focus-visible { outline-color: #ffbb89; }
+
 @media (max-width: 600px) {
-  .topbar:has(.topbar__coletor) {
+  .topbar {
     gap: var(--space-2);
     padding-inline: var(--space-3);
   }
 
   .topbar__coletor { min-height: 44px; }
-  .topbar__actions:has(.topbar__coletor) { min-width: 0; }
-
-  .topbar:has(.topbar__coletor) .topbar__title,
-  .topbar__coletor + .topbar__armazem {
+  .topbar__title {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+
+  .topbar .topbar__armazem { max-width: min(28vw, 140px); }
 }
 
 .hamburger {
@@ -231,16 +256,17 @@ body {
   align-items: center;
   justify-content: center;
   padding: var(--space-2);
-  border: 1px solid var(--color-border);
+  flex-shrink: 0;
+  border: 1px solid #3e5776;
   border-radius: var(--radius-sm);
-  background-color: var(--color-surface);
-  color: var(--color-text);
+  background-color: var(--color-sidebar-surface);
+  color: var(--color-primary-contrast);
   cursor: pointer;
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
 .hamburger:hover {
-  background-color: var(--color-surface-sunken);
+  background-color: var(--color-sidebar-border);
 }
 
 /* ---------- Conteúdo ---------- */

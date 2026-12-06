@@ -3,7 +3,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ApiError } from '../api/client'
 import { conferirItem, concluirColetor, desfazerLeitura } from '../api/recebimentos'
 import type { RecebimentoResponse } from '../api/types'
 import { Button } from '../components/Button'
@@ -93,8 +92,8 @@ function Coletor() {
         setLeitura(mensagem)
       }
     } catch (err) {
-      setErro(err instanceof ApiError ? err.message : 'Não foi possível registrar a operação. Atualize a nota e tente novamente.')
-      await query.refetch()
+      setErro(err instanceof Error ? err.message : 'Não foi possível registrar a operação. Atualize a nota e tente novamente.')
+      if (navigator.onLine) void query.refetch()
     } finally {
       ocupado.current = false
       setPendente(false)

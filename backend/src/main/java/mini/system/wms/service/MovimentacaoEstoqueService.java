@@ -174,6 +174,18 @@ public class MovimentacaoEstoqueService {
         return mov;
     }
 
+    void registrarSaldoInicial(Long produtoId, int quantidade, BigDecimal custo, Long endereco,
+            String lote, java.time.LocalDate validade, UUID transacao) {
+        var produto = lock(produtoId);
+        LoteEstoqueService.validarRastreio(produto.controlaLote, lote, validade);
+        if (produto.controlaLote) {
+            lotes.receberEmPosicao(produto.id, lote, validade, endereco, quantidade, "CARGA_INICIAL", null);
+        } else if (endereco != null) {
+            enderecamento.ajustar(produto.id, endereco, quantidade, "Carga inicial de estoque");
+        }
+        entrada(produto, quantidade, custo, OrigemDocumento.AJUSTE, null, "CARGA-INICIAL", "Carga inicial de estoque", transacao);
+    }
+
     /**
      * Registra uma RESERVA. Bloqueada (SaldoInsuficienteException, 422) se
      * deixaria o saldo disponível negativo; nada é persistido nesse caso.

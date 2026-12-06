@@ -91,7 +91,19 @@ public class ColetorSaidaService {
 
     @Transactional
     public ColetorSaidaResponse ler(EtapaSaida etapa, Long id, String codigo, String operador, Long enderecoId, Long saldoLoteId) {
+        return ler(etapa, id, codigo, operador, enderecoId, saldoLoteId, null);
+    }
+
+    @Transactional
+    public ColetorSaidaResponse ler(EtapaSaida etapa, Long id, String codigo, String operador, Long enderecoId,
+            Long saldoLoteId, Long produtoEsperado) {
         Alvo alvo = alvo(etapa, id, true);
+        if (etapa == EtapaSaida.SEPARACAO && produtoEsperado == null && !pedidos.getEntityManager().createNativeQuery("""
+                select 1 from onda_separacao_pedido
+                where pedido_id = :pedido and liberado_em is null and caixa_codigo is not null
+                """).setParameter("pedido", id).setMaxResults(1).getResultList().isEmpty()) {
+            throw new ConflictException("Registre este produto na onda para conferir a etiqueta da caixa.");
+        }
         if (fila != null) fila.exigirResponsavel(alvo.pedido.id, FilaOperacionalService.Etapa.valueOf(etapa.name()));
         if (etapa == EtapaSaida.EXPEDICAO) exigirPedidoSemLotesBloqueados(alvo.pedido);
         if (etapa == EtapaSaida.EXPEDICAO && checkout.obrigatorio(alvo.pedido)) {
@@ -104,6 +116,9 @@ public class ColetorSaidaService {
                 .flatMap(item -> item.produto.embalagens.stream())
                 .filter(item -> codigo.equals(item.ean13)).findFirst()
                 .orElseThrow(() -> new BusinessException("Este código de barras não pertence aos produtos do pedido."));
+        if (produtoEsperado != null && !produtoEsperado.equals(embalagem.produto.id)) {
+            throw new ConflictException("O código lido pertence a outro produto da onda.");
+        }
         long conferido = leituras.quantidades(alvo.pedido.id, etapa).getOrDefault(embalagem.produto.id, 0L);
         long previsto = previstos(alvo.pedido).get(embalagem.produto.id).quantidade;
         if (embalagem.fatorConversao > previsto - conferido) {
@@ -270,6 +285,10 @@ public class ColetorSaidaService {
             throw new ConflictException("Selecione uma expedição pendente com separação concluída.");
         }
         return new Alvo(pedido, expedicao);
+    }
+
+    boolean separacaoDisponivel(Pedido pedido) {
+        return pedido.separadoEm == null && PEDIDOS_ABERTOS.contains(pedido.status) && usarColetor(pedido);
     }
 
     private void exigirAberto(Pedido pedido) {

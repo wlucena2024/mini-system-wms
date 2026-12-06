@@ -20,7 +20,8 @@ final class AcessoTelas {
             case "alertas" -> ALERTAS.permite(usuario);
             case "unidades" -> UNIDADES.permite(usuario);
             case "produtos" -> PRODUTOS.permite(usuario);
-            case "estoque" -> leitura && ESTOQUE.permite(usuario);
+            case "estoque" -> ESTOQUE.permite(usuario) && (leitura || (HttpMethod.POST.equals(metodo)
+                    && "/api/estoque/conciliacao".equals(rota) && usuario.perfil == PerfilUsuario.SUPERVISOR));
             case "enderecos", "retornos", "transferencias", "lotes" -> ESTOQUE.permite(usuario);
             case "inventarios" -> ESTOQUE.permite(usuario);
             case "movimentacoes" -> MOVIMENTACOES.permite(usuario);

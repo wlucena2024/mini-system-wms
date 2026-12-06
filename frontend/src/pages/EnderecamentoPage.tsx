@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MapPin } from 'lucide-react'
 import { get, post } from '../api/client'
 import { Button } from '../components/Button'
+import { EtiquetaImprimivel } from '../components/EtiquetaVolume'
 import { ErrorState } from '../components/ErrorState'
 import { PageHeader } from '../components/PageHeader'
 import { TablePanel } from '../components/TablePanel'
@@ -18,6 +19,7 @@ const BASE = '/enderecos'
 export function EnderecamentoPage() {
   const cache = useQueryClient()
   const [codigo, setCodigo] = useState('')
+  const [etiqueta, setEtiqueta] = useState<Endereco | null>(null)
   const [produto, setProduto] = useState('')
   const [origem, setOrigem] = useState('')
   const [destino, setDestino] = useState('')
@@ -66,6 +68,20 @@ export function EnderecamentoPage() {
         <Button type="submit" loading={cadastrar.isPending}>Cadastrar endereço</Button>
         {cadastrar.isError && <p role="alert" className="field-error">{cadastrar.error.message}</p>}
       </form>
+      {Boolean(enderecos.data?.length) && <section className="panel">
+        <h2 className="panel__title">Etiquetas de posição</h2>
+        <label className="field">
+          <span className="field__label">Escolha o endereço para imprimir</span>
+          <select className="field__input" value={etiqueta?.id ?? ''} onChange={(evento) => {
+            setEtiqueta(enderecos.data?.find((item) => item.id === Number(evento.target.value)) ?? null)
+          }}>
+            <option value="">Selecione um endereço</option>
+            {enderecos.data?.map((e) => <option key={e.id} value={e.id}>{e.codigo}</option>)}
+          </select>
+        </label>
+      </section>}
+      {etiqueta && <EtiquetaImprimivel titulo="Etiqueta de posição" descricao={etiqueta.codigo}
+        codigo={'E' + etiqueta.id} onClose={() => setEtiqueta(null)} />}
       <section className="panel">
         <h2 className="panel__title">Consultar e movimentar</h2>
         <p className="field__hint">Entradas e saldos legados ficam em Sem endereço até a armazenagem.</p>

@@ -9,7 +9,7 @@ import {
   obterConferenciaSaida, registrarLeituraSaida,
 } from '../api/coletorSaida'
 import type { ConferenciaSaida, DecisaoSeparacao, EtapaSaida } from '../api/coletorSaida'
-import { ApiError } from '../api/client'
+import { normalizarEtiqueta } from '../utils/etiqueta'
 import { useAuth } from '../auth/AuthContext'
 import { ROTAS_COLETORES_SAIDA } from '../auth/permissoesTelas'
 import { Button } from '../components/Button'
@@ -157,8 +157,8 @@ function Conferencia({ etapa, id, onOcupado, onConcluir }: ConferenciaProps) {
         showToast(retorno, 'success')
       }
     } catch (err) {
-      setErro(err instanceof ApiError ? err.message : 'Não foi possível registrar a operação. Confira o progresso antes de tentar novamente.')
-      await query.refetch()
+      setErro(err instanceof Error ? err.message : 'Não foi possível registrar a operação. Confira o progresso antes de tentar novamente.')
+      if (navigator.onLine) void query.refetch()
     } finally {
       emCurso.current = false
       setPendente(false)
@@ -170,9 +170,44 @@ function Conferencia({ etapa, id, onOcupado, onConcluir }: ConferenciaProps) {
   function ler(event: FormEvent) {
     event.preventDefault()
     if (emCurso.current) return
-    const leitura = checkout ? codigo.trim().toUpperCase().replace(/^\]A[0-9]/, '').replace(/^\*|\*$/g, '') : codigo.trim()
+    const leitura = normalizarEtiqueta(codigo)
+    if (etapa === 'separacao' && /^[EL][0-9]{1,19}$/.test(leitura)) {
+      const itensPedido = query.data?.itens ?? []
+      const identificador = leitura.slice(1)
+      const lotesPedido = itensPedido.flatMap((item) => item.lotes ?? [])
+      setCodigo('')
+      setErro(undefined)
+      setMensagem('')
+      input.current?.focus()
+      if (leitura.startsWith('E')) {
+        const posicao = itensPedido.flatMap((item) => item.enderecos ?? [])
+          .find((item) => String(item.enderecoId) === identificador && item.separadas < item.quantidade)
+        const loteNaPosicao = lotesPedido.find((item) => String(item.enderecoId) === identificador
+          && !item.bloqueado && item.separadas < item.quantidade)
+        if (!posicao && !loteNaPosicao) {
+          setErro('A posição da etiqueta não tem itens pendentes para este pedido.')
+          return
+        }
+        setEndereco(identificador)
+        setSaldoLote('')
+        setMensagem(`Posição ${posicao?.codigo ?? loteNaPosicao?.endereco} selecionada.`)
+      } else {
+        const lote = lotesPedido.find((item) => String(item.saldoId) === identificador
+          && !item.bloqueado && item.separadas < item.quantidade)
+        if (!lote || (endereco && String(lote.enderecoId) !== endereco)) {
+          setErro('A etiqueta de lote não corresponde a um saldo pendente na posição selecionada.')
+          return
+        }
+        setSaldoLote(identificador)
+        setEndereco(lote.enderecoId?.toString() ?? '')
+        setMensagem(`Lote ${lote.lote} selecionado. Leia o produto para registrar a retirada.`)
+      }
+      return
+    }
     if (!(checkout ? /^V[0-9]{1,19}$/ : /^[0-9]{1,32}$/).test(leitura)) {
-      setErro(checkout ? 'Leia ou digite o código da etiqueta do volume.' : 'Leia ou digite um código numérico de até 32 dígitos.')
+      const orientacao = etapa === 'separacao' ? 'Leia um código de produto ou uma etiqueta de posição ou lote.'
+        : 'Leia ou digite um código numérico de até 32 dígitos.'
+      setErro(checkout ? 'Leia ou digite o código da etiqueta do volume.' : orientacao)
       input.current?.focus()
       return
     }
@@ -276,8 +311,10 @@ function Conferencia({ etapa, id, onOcupado, onConcluir }: ConferenciaProps) {
             </select>
           </label>}
           <div className="field">
-            <label className="field__label" htmlFor="coletor-saida-codigo">Ler código de barras</label>
-            <input ref={input} id="coletor-saida-codigo" className="field__input" inputMode="numeric"
+            <label className="field__label" htmlFor="coletor-saida-codigo">
+              {etapa === 'separacao' ? 'Ler produto, posição ou lote' : 'Ler código de barras'}
+            </label>
+            <input ref={input} id="coletor-saida-codigo" className="field__input" inputMode={etapa === 'separacao' ? 'text' : 'numeric'}
                 autoComplete="off" value={codigo} readOnly={pendente}
                 aria-describedby="coletor-saida-dica coletor-saida-erro" aria-invalid={Boolean(erro)}
                 onChange={(event) => setCodigo(event.target.value)} />

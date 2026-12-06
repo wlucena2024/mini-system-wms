@@ -3,7 +3,8 @@ import { ArrowDownLeft, ArrowUpRight, BookOpen, ClipboardList, Copy, KeyRound, P
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { buscarLog, criarCredencial, editarCredencial, ESCOPOS_INTEGRACAO, EVENTOS_INTEGRACAO, excluirDestino, listarCredenciais, listarDestinos, listarLogs, revogarCredencial, salvarDestino } from '../api/integracoes'
+import { buscarLog, criarCredencial, editarCredencial, ESCOPOS_INTEGRACAO, EVENTOS_INTEGRACAO, excluirDestino, listarCredenciais,
+  listarDestinos, listarLogs, listarTransportadorasIntegracao, revogarCredencial, salvarDestino } from '../api/integracoes'
 import { buildUrl } from '../api/client'
 import type { CredencialIntegracao, DestinoIntegracao, DestinoIntegracaoRequest, DirecaoIntegracao, EscopoIntegracao, EventoIntegracao } from '../api/integracoes'
 import { useAuth } from '../auth/AuthContext'
@@ -138,12 +139,19 @@ function CredencialDialog({ credencial, onClose }: { credencial: CredencialInteg
   const { showToast } = useToast()
   const [nome, setNome] = useState(credencial?.nome ?? '')
   const [escopos, setEscopos] = useState<EscopoIntegracao[]>(credencial?.escopos ?? [])
+  const [busca, setBusca] = useState('')
+  const [transportadora, setTransportadora] = useState<{ id: number; nome: string }>()
+  const rastreio = escopos.includes('RASTREIO')
+  const consultaTransportadoras = useQuery({ queryKey: ['integracoes', 'transportadoras', busca],
+    queryFn: () => listarTransportadorasIntegracao(busca), enabled: rastreio && !credencial })
+  const opcoes = new Map((consultaTransportadoras.data ?? []).map((item) => [item.id, item]))
+  if (transportadora) opcoes.set(transportadora.id, transportadora)
   const [token, setToken] = useState('')
   const salvar = useMutation({
     gcTime: 0,
     mutationFn: async () => credencial
-      ? { credencial: await editarCredencial(credencial.id, nome, escopos), token: null }
-      : criarCredencial(nome, escopos),
+      ? { credencial: await editarCredencial(credencial.id, nome, escopos, credencial.transportadoraId ?? undefined), token: null }
+      : criarCredencial(nome, escopos, transportadora?.id),
     onSuccess: (resultado) => {
       if (resultado.token) {
         setToken(resultado.token)
@@ -169,7 +177,7 @@ function CredencialDialog({ credencial, onClose }: { credencial: CredencialInteg
       ? <Button onClick={onClose}>Concluir</Button>
       : <>
         <Button variant="secondary" onClick={onClose} disabled={salvar.isPending}>Voltar</Button>
-        <Button type="submit" form="integracao-credencial" disabled={!nome.trim() || !escopos.length}
+        <Button type="submit" form="integracao-credencial" disabled={!nome.trim() || !escopos.length || (rastreio && !credencial && !transportadora)}
           loading={salvar.isPending}>{credencial ? 'Salvar alterações' : 'Gerar token'}</Button>
       </>}>
     {token ? <div className="form">
@@ -182,7 +190,25 @@ function CredencialDialog({ credencial, onClose }: { credencial: CredencialInteg
       <label className="field"><span className="field__label">Nome do sistema</span>
         <input className="field__input" required maxLength={100} value={nome} onChange={(e) => setNome(e.target.value)} />
       </label>
-      <Selecao<EscopoIntegracao> title="Operações autorizadas" opcoes={ESCOPOS_INTEGRACAO} selecionados={escopos} onChange={setEscopos} />
+      {credencial?.transportadoraId ? <p>Rastreio da transportadora #{credencial.transportadoraId}</p> :
+        <Selecao<EscopoIntegracao> title="Operações autorizadas" opcoes={ESCOPOS_INTEGRACAO} selecionados={escopos}
+          onChange={(novos) => {
+            setEscopos(novos.includes('RASTREIO') ? ['RASTREIO'] : novos)
+            if (!novos.includes('RASTREIO')) setTransportadora(undefined)
+          }} />}
+      {rastreio && !credencial && <>
+        <label className="field"><span className="field__label">Buscar transportadora</span>
+          <input className="field__input" type="search" value={busca} onChange={(e) => setBusca(e.target.value)} />
+        </label>
+        <label className="field"><span className="field__label">Transportadora vinculada</span>
+          <select required className="field__input" value={transportadora?.id ?? ''}
+            onChange={(e) => setTransportadora(opcoes.get(Number(e.target.value)))}>
+            <option value="">Selecione uma transportadora</option>
+            {[...opcoes.values()].map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}
+          </select>
+        </label>
+        {consultaTransportadoras.error && <p role="alert" className="state--error">{consultaTransportadoras.error.message}</p>}
+      </>}
       {salvar.error && <p role="alert" className="state--error">{mensagem(salvar.error)}</p>}
     </form>}
   </Modal>
@@ -266,7 +292,8 @@ export function ConfiguracoesIntegracaoPage() {
       {!!credenciais.data?.length && <div className="integracao-lista">
         {credenciais.data.map((credencial) => <div className="integracao-linha" key={credencial.id}>
           <div><strong>{credencial.nome}</strong>
-            <p>{credencial.escopos.map((escopo) => ESCOPOS_INTEGRACAO[escopo]).join(' · ')}</p>
+            <p>{credencial.escopos.map((escopo) => ESCOPOS_INTEGRACAO[escopo]).join(' · ')}
+              {credencial.transportadoraId && ' · Transportadora #' + credencial.transportadoraId}</p>
             <small>Criada em {formatoData.format(new Date(credencial.criadoEm))}</small>
           </div>
           <span className={credencial.revogadoEm ? 'badge badge--neutral' : 'badge badge--success'}>{credencial.revogadoEm ? 'Revogada' : 'Ativa'}</span>

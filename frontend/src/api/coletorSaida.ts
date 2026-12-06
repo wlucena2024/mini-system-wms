@@ -1,4 +1,5 @@
-import { get, post, postIdempotente } from './client'
+import { get, post } from './client'
+import { exigirLeiturasResolvidas, postLeituraColetor } from './leiturasColetor'
 import type { Checkout } from './checkout'
 import type { FluxoSaida, ProdutoEmbalagemResponse } from './types'
 
@@ -44,23 +45,28 @@ export function obterConferenciaSaida(etapa: EtapaSaida, id: number) {
 }
 
 export function registrarLeituraSaida(etapa: EtapaSaida, id: number, codigo: string, enderecoId?: number, saldoLoteId?: number) {
-  return postIdempotente<ConferenciaSaida>(`${BASE}/${etapa}/${id}/ler`, { codigo, enderecoId, saldoLoteId })
+  return postLeituraColetor<ConferenciaSaida>(`${BASE}/${etapa}/${id}/ler`, { codigo, enderecoId, saldoLoteId },
+    `${etapa === 'separacao' ? 'Separação' : 'Expedição'} #${id} · ${codigo}`)
 }
 
 export function desfazerLeituraSaida(etapa: EtapaSaida, id: number, produtoId: number) {
+  exigirLeiturasResolvidas()
   return post<ConferenciaSaida>(`${BASE}/${etapa}/${id}/desfazer/${produtoId}`)
 }
 
 export function concluirColetorSaida(etapa: EtapaSaida, id: number) {
+  exigirLeiturasResolvidas()
   return post<void>(`${BASE}/${etapa}/${id}/concluir`)
 }
 
 export type DecisaoSeparacao = 'RETOMAR' | 'PARCIAL' | 'CANCELAR'
 
 export function apontarDivergenciaSaida(id: number, motivo: string) {
+  exigirLeiturasResolvidas()
   return post<ConferenciaSaida>(`${BASE}/separacao/${id}/divergencia`, { motivo })
 }
 
 export function decidirDivergenciaSaida(id: number, acao: DecisaoSeparacao) {
+  exigirLeiturasResolvidas()
   return post<void>(`${BASE}/separacao/${id}/divergencia/decidir`, { acao })
 }

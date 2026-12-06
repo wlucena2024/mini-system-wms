@@ -1,4 +1,4 @@
-import { Boxes, ChartColumn, CircleCheck, Clock3, ListChecks, PackageOpen, ScanBarcode, Truck } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Boxes, ChartColumn, CircleCheck, Clock3, ListChecks, PackageOpen, ScanBarcode, Truck } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
@@ -19,10 +19,10 @@ import { formatarDataIso } from '../utils/semana'
 const grupos = [
   { id: 'ABERTOS', campo: 'abertos', titulo: 'Em aberto', icon: PackageOpen, tom: 'azul' },
   { id: 'RESERVADOS', campo: 'reservados', titulo: 'Reservados', icon: Boxes, tom: 'azul' },
-  { id: 'ATRASADOS', campo: 'atrasados', titulo: 'Atrasados', icon: Clock3, tom: 'vermelho' },
+  { id: 'ATRASADOS', campo: 'atrasados', titulo: 'Atrasados', icon: Clock3, tom: 'vermelho', prioridade: 'Prazo vencido' },
   { id: 'SEPARACAO', campo: 'separacao', titulo: 'Em separação', icon: ScanBarcode, tom: 'amarelo', progresso: 'Unidades separadas' },
-  { id: 'CONFERENCIA', campo: 'conferencia', titulo: 'Em conferência', icon: ListChecks, tom: 'amarelo', progresso: 'Unidades conferidas' },
-  { id: 'CONFERIDOS', campo: 'conferidos', titulo: 'Conferidos', icon: CircleCheck, tom: 'azul', progresso: 'Unidades conferidas' },
+  { id: 'CONFERENCIA', campo: 'conferencia', titulo: 'Em conferência', icon: ListChecks, tom: 'amarelo', progresso: 'Unidades conferidas', prioridade: 'Conferência em andamento' },
+  { id: 'CONFERIDOS', campo: 'conferidos', titulo: 'Conferidos', icon: CircleCheck, tom: 'azul', progresso: 'Unidades conferidas', prioridade: 'Aguardam expedição' },
   { id: 'EXPEDIDOS', campo: 'expedidos', titulo: 'Expedidos', icon: Truck, tom: 'verde' },
 ] as const
 
@@ -58,32 +58,49 @@ export function DashboardPage() {
             <button key={id} type="button" className={`stat-card tracking-card indicador--${tom}`}
               aria-haspopup="dialog" onClick={(evento) => abrir(id, evento.currentTarget)}>
               <span className="stat-card__icon"><Icon size={18} aria-hidden="true" /></span>
+              <ArrowUpRight size={15} className="tracking-card__shortcut" aria-hidden="true" />
               <span className="stat-card__label">{titulo}</span>
               <strong className="stat-card__value">{formatarQuantidade(dados[campo])}</strong>
-              <span className="stat-card__hint">Ver pedidos</span>
             </button>
           ))}
         </section>
 
-        <section className="panel" aria-label="Gráfico de pedidos por indicador">
-          <h2 className="panel__title"><ChartColumn size={18} aria-hidden="true" /> Pedidos por indicador</h2>
-          <p className="field__hint">
-            Pedidos conferidos aguardam a expedição. Atrasos consideram o prazo da unidade de {dados.prazoDias}{' '}
-            {dados.prazoDias === 1 ? 'dia corrido' : 'dias corridos'} após a criação. Retiradas imediatas no balcão saem da fila após a baixa.
-          </p>
-          <div className="tracking-grafico">
-            {grupos.map(({ id, titulo, campo, tom }) => (
-              <button type="button" key={id} className={`tracking-grafico__linha indicador--${tom}`}
-                aria-haspopup="dialog" onClick={(evento) => abrir(id, evento.currentTarget)}>
-                <span>{titulo}</span>
-                <span className="tracking-grafico__fundo" aria-hidden="true">
-                  <span style={{ width: `${dados[campo] / maior * 100}%` }} />
-                </span>
-                <strong>{formatarQuantidade(dados[campo])}</strong>
-              </button>
-            ))}
-          </div>
-        </section>
+        <div className="tracking-overview">
+          <section className="panel" aria-label="Gráfico de pedidos por indicador">
+            <h2 className="panel__title"><ChartColumn size={18} aria-hidden="true" /> Pedidos por indicador</h2>
+            <p className="field__hint">Retiradas imediatas no balcão saem da fila após a baixa.</p>
+            <div className="tracking-grafico">
+              {grupos.map(({ id, titulo, campo, tom }) => (
+                <button type="button" key={id} className={`tracking-grafico__linha indicador--${tom}`}
+                  aria-haspopup="dialog" onClick={(evento) => abrir(id, evento.currentTarget)}>
+                  <span>{titulo}</span>
+                  <span className="tracking-grafico__fundo" aria-hidden="true">
+                    <span style={{ width: `${dados[campo] / maior * 100}%` }} />
+                  </span>
+                  <strong>{formatarQuantidade(dados[campo])}</strong>
+                </button>
+              ))}
+            </div>
+          </section>
+          <section className="panel tracking-priorities" aria-labelledby="tracking-priorities-title">
+            <h2 id="tracking-priorities-title" className="panel__title">Prioridades dos pedidos</h2>
+            <ul>
+              {grupos.filter((indicador) => 'prioridade' in indicador).map(({ id, titulo, prioridade, campo, icon: Icon, tom }) => (
+                <li key={id}>
+                  <button type="button" className={`tracking-priorities__row indicador--${tom}`} aria-haspopup="dialog"
+                    onClick={(evento) => abrir(id, evento.currentTarget)}>
+                    <span className="tracking-priorities__icon" aria-hidden="true"><Icon size={18} /></span>
+                    <span>{titulo}<small>{prioridade}</small></span>
+                    <strong>{formatarQuantidade(dados[campo])}</strong>
+                    <ArrowRight size={15} aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="tracking-priorities__note">Prazo da unidade de {dados.prazoDias}{' '}
+              {dados.prazoDias === 1 ? 'dia corrido' : 'dias corridos'} após a criação.</p>
+          </section>
+        </div>
       </>}
 
       <DashboardCanaisPedidos />

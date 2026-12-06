@@ -44,6 +44,11 @@ import { ProdutosPage } from './pages/ProdutosPage'
 import { PrevisoesRecebimentoPage } from './pages/PrevisoesRecebimentoPage'
 import { RecebimentosPage } from './pages/RecebimentosPage'
 import { ColetorRecebimentoPage } from './pages/ColetorRecebimentoPage'
+import { ColetorInventarioPage } from './pages/ColetorInventarioPage'
+import { ArmazenagemPage } from './pages/ArmazenagemPage'
+import { ReposicaoInternaPage } from './pages/ReposicaoInternaPage'
+import { OndasSeparacaoPage } from './pages/OndasSeparacaoPage'
+import { ConciliacaoEstoquePage } from './pages/ConciliacaoEstoquePage'
 import { ColetorSaidaPage } from './pages/ColetorSaidaPage'
 import { CheckoutPage } from './pages/CheckoutPage'
 import { ColetorLoginPage } from './pages/ColetorLoginPage'
@@ -96,6 +101,11 @@ export function App() {
         <Route path={ROTA_PORTAL_COLETOR} element={<ColetorLayout />}>
           <Route index element={<ColetorInicio />} />
           <Route path="recebimento" element={<ColetorRecebimentoPage />} />
+          <Route path="inventario" element={<ColetorInventarioPage />} />
+          <Route path="armazenagem" element={<ArmazenagemPage coletor />} />
+          <Route path="reposicao-interna" element={<ReposicaoInternaPage coletor />} />
+          <Route path="ondas" element={<OndasSeparacaoPage coletor />} />
+          <Route path="carregamento" element={<CargasPage coletor />} />
           <Route path="separacao" element={<ColetorSaidaPage etapa="separacao" />} />
           <Route path="checkout" element={<CheckoutPage />} />
           <Route path="expedicao" element={<ColetorSaidaPage etapa="expedicao" />} />
@@ -120,6 +130,9 @@ export function App() {
           <Route path="estoque/lotes" element={<LotesEstoquePage />} />
           <Route path="estoque/lotes/rastreabilidade" element={<RastreabilidadeLotesPage />} />
           <Route path="estoque/enderecos" element={<EnderecamentoPage />} />
+          <Route path="estoque/armazenagem" element={<ArmazenagemPage />} />
+          <Route path="estoque/reposicao-interna" element={<ReposicaoInternaPage />} />
+          <Route path="estoque/conciliacao" element={<ConciliacaoEstoquePage />} />
           <Route path="estoque/retornos" element={<RetornosEstoquePage />} />
           <Route path="estoque/transferencias" element={<TransferenciasPage />} />
           <Route path="estoque/inventario" element={<InventarioPage />} />
@@ -131,6 +144,7 @@ export function App() {
           <Route path="pedidos" element={<PedidosPage />} />
           <Route path="pedidos/reservas" element={<PedidosPage somenteReservas />} />
           <Route path="fila-operacional" element={<FilaOperacionalPage />} />
+          <Route path="fila-operacional/ondas" element={<OndasSeparacaoPage />} />
           <Route path="expedicoes" element={<ExpedicoesPage />} />
           <Route path="cargas" element={<CargasPage />} />
           <Route path="estrategias" element={<EstrategiasPage />} />

@@ -75,6 +75,67 @@
 
 .sidebar__close { display: none; }
 
+.sidebar__search {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  min-height: 41px;
+  margin: 0 3px -4px;
+  padding: 0 6px;
+  border: 1px solid #3e5776;
+  border-radius: 9px;
+  background: var(--color-sidebar-surface);
+  color: #aac0db;
+}
+
+.sidebar__search:focus-within { border-color: #ffad73; }
+.sidebar__search input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 39px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-sidebar-text-active);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.sidebar__search input:focus-visible { outline: none; }
+.sidebar__search input::placeholder { color: #aac0db; opacity: 1; }
+.sidebar__search input::-webkit-search-cancel-button { appearance: none; }
+
+.sidebar__search button {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 27px;
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.sidebar__search button:hover { background: #ffffff12; }
+.sidebar__search button:disabled { background: transparent; cursor: default; }
+.sidebar__search .sidebar__search-submit { width: 21px; }
+.sidebar__search-toggle { align-self: center; border-color: #3e5776; background: var(--color-sidebar-surface); }
+
+.sidebar__search-status {
+  margin: 0;
+  padding: 5px 7px;
+  color: #afc0d7;
+  font-size: var(--text-xs);
+}
+
+.sidebar__result-text { display: grid; gap: 2px; min-width: 0; }
+.sidebar__result-text small { color: #acbed7; font-size: var(--text-xs); line-height: var(--leading-tight); }
+
 .sidebar__user-text {
   display: flex;
   flex: 1;
@@ -331,6 +392,8 @@
   }
   .sidebar__collapse { display: none; }
   .sidebar__close { display: grid; }
+  .sidebar__search input { min-height: 44px; font-size: var(--text-base); }
+  .sidebar__search button { width: 32px; min-height: 36px; }
   .sidebar__link,
   .sidebar__submenu .sidebar__link,
   .sidebar__section-toggle,

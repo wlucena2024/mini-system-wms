@@ -1,0 +1,10 @@
+.romaneio-carga-print { display: none; }
+
+@media print {
+  body:has(> .romaneio-carga-print) { background: white; overflow: visible; }
+  body:has(> .romaneio-carga-print) > :not(.romaneio-carga-print) { display: none !important; }
+  .romaneio-carga-print { display: block; padding: 12px; }
+  .romaneio-carga-print h1 { font-size: 20pt; }
+  .romaneio-carga-print .table { width: 100%; min-width: 0; }
+  .romaneio-carga-print tr { break-inside: avoid; }
+}

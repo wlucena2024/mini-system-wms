@@ -7,6 +7,7 @@ export const ESCOPOS_INTEGRACAO = {
   ESTOQUE_LEITURA: 'Consultar estoque, inventário e movimentações',
   ESTOQUE_AJUSTE: 'Contar, aprovar e ajustar o estoque',
   EXPEDICAO: 'Criar, consultar e confirmar expedições',
+  RASTREIO: 'Enviar eventos de rastreio da transportadora',
   DADOS_MESTRES_LEITURA: 'Consultar clientes, fornecedores e transportadoras',
   DADOS_MESTRES_ESCRITA: 'Cadastrar e atualizar dados mestres',
 } as const
@@ -36,6 +37,7 @@ export interface CredencialIntegracao {
   escopos: EscopoIntegracao[]
   criadoEm: string
   revogadoEm: string | null
+  transportadoraId: number | null
 }
 
 export interface DestinoIntegracao {
@@ -72,14 +74,16 @@ export interface LogIntegracao {
 const BASE = '/integracoes'
 export const listarDestinos = () => get<DestinoIntegracao[]>(BASE + '/destinos')
 export const listarCredenciais = () => get<CredencialIntegracao[]>(BASE + '/credenciais')
+export const listarTransportadorasIntegracao = (busca: string) =>
+  get<{ id: number; nome: string }[]>(BASE + '/transportadoras', { busca })
 export const salvarDestino = (id: number | undefined, dados: DestinoIntegracaoRequest) => id === undefined
   ? post<DestinoIntegracao>(BASE + '/destinos', dados)
   : put<DestinoIntegracao>(BASE + '/destinos/' + id, dados)
 export const excluirDestino = (id: number) => del<void>(BASE + '/destinos/' + id)
-export const criarCredencial = (nome: string, escopos: EscopoIntegracao[]) =>
-  post<{ credencial: CredencialIntegracao; token: string }>(BASE + '/credenciais', { nome, escopos })
-export const editarCredencial = (id: string, nome: string, escopos: EscopoIntegracao[]) =>
-  put<CredencialIntegracao>(BASE + '/credenciais/' + id, { nome, escopos })
+export const criarCredencial = (nome: string, escopos: EscopoIntegracao[], transportadoraId?: number) =>
+  post<{ credencial: CredencialIntegracao; token: string }>(BASE + '/credenciais', { nome, escopos, transportadoraId })
+export const editarCredencial = (id: string, nome: string, escopos: EscopoIntegracao[], transportadoraId?: number) =>
+  put<CredencialIntegracao>(BASE + '/credenciais/' + id, { nome, escopos, transportadoraId })
 export const revogarCredencial = (id: string) => post<void>(BASE + '/credenciais/' + id + '/revogar')
 export const listarLogs = (pagina: number, direcao?: DirecaoIntegracao) =>
   get<LogIntegracao[]>(BASE + '/logs', { pagina, direcao })

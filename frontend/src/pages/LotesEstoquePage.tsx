@@ -6,6 +6,7 @@ import { Boxes } from 'lucide-react'
 import { get, postIdempotente } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { Button } from '../components/Button'
+import { EtiquetaImprimivel } from '../components/EtiquetaVolume'
 import { ErrorState } from '../components/ErrorState'
 import { Modal } from '../components/Modal'
 import { PageHeader } from '../components/PageHeader'
@@ -48,6 +49,7 @@ const tipos: Record<string, string> = {
   TRANSFERENCIA_POSICAO: 'Mudança de posição',
   BAIXA: 'Baixa de estoque',
   AJUSTE: 'Ajuste de inventário',
+  CARGA_INICIAL: 'Carga inicial',
   QUARENTENA_AVARIA: 'Avaria em quarentena',
   REINTEGRACAO_AVARIA: 'Reintegração de avaria',
   REINTEGRACAO_DEVOLUCAO: 'Reintegração de devolução',
@@ -68,6 +70,7 @@ export function LotesEstoquePage() {
   const [historico, setHistorico] = useState(false)
   const [pagina, setPagina] = useState(0)
   const [acao, setAcao] = useState<{ tipo: 'movimentar' | 'baixar'; saldo: Saldo } | null>(null)
+  const [etiqueta, setEtiqueta] = useState<Saldo | null>(null)
   const [destino, setDestino] = useState('')
   const [quantidade, setQuantidade] = useState('1')
   const [motivo, setMotivo] = useState('')
@@ -132,6 +135,9 @@ export function LotesEstoquePage() {
         description="Consulte o saldo por lote, armazene em uma posição e acompanhe as movimentações." highlight>
         {saldoDireto && <Link className="btn btn--secondary" to="/estoque/lotes">Ver todos os lotes</Link>}
       </PageHeader>
+      {etiqueta && <EtiquetaImprimivel titulo="Etiqueta de lote na posição" descricao={`${etiqueta.sku} · Lote ${etiqueta.lote}`}
+        detalhe={`${etiqueta.endereco ?? 'Sem endereço'} · Validade ${dataLocal(etiqueta.validade)}`}
+        codigo={'L' + etiqueta.saldoId} onClose={() => setEtiqueta(null)} />}
       <div className="panel filters">
         <Button variant={historico ? 'secondary' : 'primary'} aria-pressed={!historico}
           onClick={() => { setHistorico(false); setPagina(0) }}>Saldos</Button>
@@ -180,6 +186,7 @@ export function LotesEstoquePage() {
                 </td><td>{saldo.endereco ?? 'Sem endereço'}</td><td>{saldo.quantidade}</td>
                 <td>{saldo.reservado}</td><td>{livres}</td>
                 <td><div className="filters__actions">
+                  <Button variant="secondary" disabled={saldo.quantidade < 1} onClick={() => setEtiqueta(saldo)}>Etiqueta</Button>
                   <Button variant="secondary" disabled={livres < 1} onClick={() => abrir('movimentar', saldo)}>Mover</Button>
                   {usuario?.perfil === 'SUPERVISOR' && <Button variant="secondary" disabled={livres < 1}
                     onClick={() => abrir('baixar', saldo)}>Baixar</Button>}

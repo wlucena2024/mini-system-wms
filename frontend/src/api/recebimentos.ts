@@ -1,4 +1,5 @@
 import { get, post, postIdempotente, put } from './client'
+import { exigirLeiturasResolvidas, postLeituraColetor } from './leiturasColetor'
 import type { LoginRequest } from './authTypes'
 import type { CadastroRecebimentoRequest, RecebimentoResponse } from './types'
 
@@ -40,13 +41,16 @@ export function obterStatusColetor() {
 }
 
 export function conferirItem(id: number, ean13: string, variacao: 1 | -1, codigoLote?: string) {
-  return postIdempotente<RecebimentoResponse>(`${BASE}/${id}/coletor/conferir`, { ean13, variacao, codigoLote })
+  return postLeituraColetor<RecebimentoResponse>(`${BASE}/${id}/coletor/conferir`, { ean13, variacao, codigoLote },
+    `Recebimento #${id} · ${ean13}`)
 }
 
 export function concluirColetor(id: number) {
+  exigirLeiturasResolvidas()
   return post<RecebimentoResponse>(`${BASE}/${id}/coletor/concluir`)
 }
 
 export function desfazerLeitura(id: number, produtoId: number, codigoLote?: string) {
+  exigirLeiturasResolvidas()
   return post<RecebimentoResponse>(`${BASE}/${id}/coletor/desfazer/${produtoId}`, undefined, { codigoLote })
 }

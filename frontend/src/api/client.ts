@@ -95,6 +95,7 @@ interface RequestOptions {
   tokenExplicito?: string
   idempotente?: boolean
   chaveOperacao?: string
+  signal?: AbortSignal
 }
 
 const operacoesSemResposta = new Map<string, { chave: string; expira: number }>()
@@ -138,7 +139,7 @@ async function request<T>(
   if (token) {
     headers.Authorization = `Bearer ${token}`
   }
-  const init: RequestInit = { method, headers }
+  const init: RequestInit = { method, headers, signal: options.signal }
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json'
     init.body = JSON.stringify(options.body)
@@ -158,8 +159,8 @@ export function post<T>(path: string, body?: unknown, params?: QueryParams): Pro
   return request<T>('POST', path, { body, params })
 }
 
-export function postIdempotente<T>(path: string, body: unknown, chaveOperacao?: string): Promise<T> {
-  return request<T>('POST', path, { body, idempotente: chaveOperacao === undefined, chaveOperacao })
+export function postIdempotente<T>(path: string, body: unknown, chaveOperacao?: string, signal?: AbortSignal): Promise<T> {
+  return request<T>('POST', path, { body, idempotente: chaveOperacao === undefined, chaveOperacao, signal })
 }
 
 export function postComToken<T>(path: string, tokenExplicito: string, body?: unknown): Promise<T> {
