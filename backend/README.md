@@ -120,6 +120,26 @@ Aplique as migrações de `042-personalizacao-menu.sql` até `045-unidade-demons
 
 Aplique as migrações de `046-rastreio-sequencial.sql` até `049-portal-cliente-devolucoes.sql` em ordem.
 
+## Licenças de usuário e caixa
+
+Aplique `db/050-licencas-e-caixa.sql` antes de iniciar esta versão do backend. A migração preserva uma vaga para cada usuário que já ocupa licença, com mínimo de uma por unidade. Uma unidade nova começa com a vaga do supervisor. Uma conta inativada libera a vaga. Contas suspensas continuam ocupando vaga até serem inativadas.
+
+O administrador ajusta a quantidade contratada em **Administração → Unidades → Usuários** e define o preço em **Administração → Licenças**. O preço é em reais por vaga adicional, em compra avulsa. Supervisor titular ou delegado pode emitir a cobrança em **Configurações → Usuários**. A unidade de demonstração não emite cobranças.
+
+| Variável do backend | Valor |
+| --- | --- |
+| `WMS_ASAAS_API_KEY` | Chave da conta Asaas que recebe as cobranças do PonteWMS |
+| `WMS_ASAAS_WEBHOOK_TOKEN` | Token exclusivo do webhook, com pelo menos 32 caracteres, diferente da chave da API |
+| `WMS_ASAAS_SANDBOX` | `true` para homologação, valor padrão. Use `false` com a conta e o banco de produção |
+| `WMS_ASAAS_PIX_CORPORATIVO` | Chave de repasse para a conta corporativa no formato `TIPO:chave` |
+| `WMS_ASAAS_PIX_PESSOAL` | Chave de repasse para a conta pessoal no formato `TIPO:chave` |
+
+Os tipos de chave aceitos são `CPF`, `CNPJ`, `EMAIL`, `PHONE` e `EVP`. Mantenha as credenciais e as chaves apenas no ambiente do backend. Use um banco separado em homologação.
+
+Configure no Asaas um webhook público HTTPS em `/api/webhooks/asaas` com o token acima. Habilite eventos de cobrança, incluindo `PAYMENT_RECEIVED` e `PAYMENT_REFUNDED`, e de transferência, incluindo `TRANSFER_DONE`, `TRANSFER_FAILED` e `TRANSFER_CANCELLED`. A liberação ocorre quando o Asaas informa `RECEIVED`. A consulta manual também verifica o estado diretamente no Asaas. Um estorno devolve as vagas ao limite anterior se houver vagas livres suficientes. Se elas estiverem em uso, a compra fica pendente de ajuste. Após liberar as vagas, consulte a compra novamente.
+
+O caixa consulta o saldo disponível da conta Asaas. Para repassar, o administrador escolhe um dos destinos configurados e confirma o valor com a senha. A conta Asaas precisa estar habilitada para transferências Pix. Se um envio ficar em conciliação, use **Consultar repasse** e confira a situação no Asaas antes de reenviar. [Cobranças Pix no Asaas](https://docs.asaas.com/docs/cobrancas-via-pix) · [Transferências Pix no Asaas](https://docs.asaas.com/docs/transferencia-para-contas-de-outra-instituicao-pix-ted)
+
 - Em **Estratégias › Expedição › Rastreio sequencial**, ajuste prefixo, próximo número e mínimo de dígitos. A configuração inicial gera códigos como `PW-000001` para cargas novas com o campo de rastreio em branco. Quando uma transportadora fornece seu código, ele pode ser informado diretamente no preparo. Uma troca posterior segue as regras de vínculo com o histórico externo.
 - Em **Portaria › Agenda de docas**, o titular cadastra as docas. Quem tem acesso à tela agenda recebimentos previstos ou cargas preparadas e registra chegada, início da operação e saída do veículo.
 - No detalhe de uma carga entregue, registre **Comprovantes de entrega** por pedido. O comprovante guarda o nome do recebedor, a data e a hora e um arquivo PDF, JPEG ou PNG de até 4 MB.

@@ -1,17 +1,19 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
+import { useLocation } from 'react-router-dom'
 import { consultarSessao } from '../api/auth'
 import { slugDaPagina } from './rotaUnidade'
 import type { LoginResponse, UsuarioLogado } from '../api/authTypes'
 import {
-  CHAVE_SESSAO,
+  areaSessaoDoCaminho,
+  chaveDaArea,
   EVENTO_SESSAO_EXPIRADA,
   lerSessao,
   limparSessao,
   salvarSessao,
 } from './authStorage.ts'
-import type { Sessao } from './authStorage.ts'
+import type { AreaSessao, Sessao, SessaoRecusada } from './authStorage.ts'
 
 interface AuthContextValue {
   usuario: UsuarioLogado | null
@@ -27,8 +29,15 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 const MAX_TIMEOUT_MS = 2_147_483_000
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation()
+  const inicioAdmin = pathname === '/' && !slugDaPagina && !lerSessao('armazem') && !!lerSessao('admin')
+  const area = slugDaPagina ? 'armazem' : inicioAdmin ? 'admin' : areaSessaoDoCaminho(pathname)
+  return <SessaoProvider key={area} area={area}>{children}</SessaoProvider>
+}
+
+function SessaoProvider({ area, children }: { area: AreaSessao; children: ReactNode }) {
   const queryClient = useQueryClient()
-  const [sessao, setSessao] = useState<Sessao | null>(() => lerSessao())
+  const [sessao, setSessao] = useState<Sessao | null>(() => lerSessao(area))
   const [aviso, setAviso] = useState<string | null>(null)
 
   const entrar = useCallback((resposta: LoginResponse) => {
@@ -37,31 +46,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       expiraEm: resposta.expiraEm,
       usuario: resposta.usuario,
     }
+    queryClient.clear()
     salvarSessao(nova)
     setSessao(nova)
     setAviso(null)
-  }, [])
+  }, [queryClient])
 
   // Sair: limpa o storage, o cache de dados e o estado em memoria.
   const sair = useCallback(
     (mensagem?: string) => {
-      limparSessao()
+      limparSessao(area)
       queryClient.clear()
       setSessao(null)
       setAviso(mensagem ?? null)
     },
-    [queryClient],
+    [area, queryClient],
   )
 
   // O backend recusou o token (401): encerra a sessao com a mensagem recebida.
   useEffect(() => {
     function aoExpirar(evento: Event) {
-      const detalhe = (evento as CustomEvent<string | undefined>).detail
-      sair(detalhe ?? 'Sua sessão expirou. Entre novamente.')
+      const detalhe = (evento as CustomEvent<SessaoRecusada>).detail
+      if (detalhe?.area === area && lerSessao(area)?.token === detalhe.token) sair(detalhe.mensagem)
     }
     window.addEventListener(EVENTO_SESSAO_EXPIRADA, aoExpirar)
     return () => window.removeEventListener(EVENTO_SESSAO_EXPIRADA, aoExpirar)
-  }, [sair])
+  }, [area, sair])
 
   // Expiracao local do token.
   useEffect(() => {
@@ -83,26 +93,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Sincroniza logout/login entre abas.
   useEffect(() => {
     function aoMudarStorage(evento: StorageEvent) {
-      if (evento.key === CHAVE_SESSAO) {
-        queryClient.clear()
-        setSessao(lerSessao())
-      }
+      if (!chaveDaArea(evento.key, area)) return
+      const atual = lerSessao(area)
+      if (atual?.token !== sessao?.token) queryClient.clear()
+      setSessao(atual)
     }
     window.addEventListener('storage', aoMudarStorage)
     return () => window.removeEventListener('storage', aoMudarStorage)
-  }, [queryClient])
+  }, [area, queryClient, sessao?.token])
 
   useEffect(() => {
     if (!sessao || sessao.usuario.perfil === 'MASTER' || sessao.usuario.armazemSlug) return
     let ativa = true
     void consultarSessao().then((usuario) => {
-      if (!ativa || lerSessao()?.token !== sessao.token) return
+      if (!ativa || lerSessao(area)?.token !== sessao.token) return
       const atualizada = { ...sessao, usuario }
       salvarSessao(atualizada)
       setSessao(atualizada)
     }).catch(() => { /* O login continua disponível se a sessão antiga não puder ser atualizada. */ })
     return () => { ativa = false }
-  }, [sessao])
+  }, [area, sessao])
 
   const usuario = sessao?.usuario ?? null
   const usuarioDaPagina = slugDaPagina && usuario?.armazemSlug !== slugDaPagina ? null : usuario

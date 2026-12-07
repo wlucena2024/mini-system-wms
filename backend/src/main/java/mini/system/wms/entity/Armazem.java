@@ -35,6 +35,9 @@ public class Armazem {
     @Column(nullable = false, updatable = false)
     public boolean demonstracao;
 
+    @Column(name = "limite_licencas", nullable = false)
+    public int limiteLicencas = 1;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     public TipoArmazem tipo;

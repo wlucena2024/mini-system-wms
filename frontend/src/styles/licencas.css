@@ -1,0 +1,57 @@
+@media (max-width: 820px) {
+  .admin-workspace .admin-nav { grid-template-columns: 1.05fr .9fr .9fr 1.45fr .9fr; }
+}
+
+.licencas-conteudo {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+}
+.licencas-conteudo > .btn { justify-self: start; }
+.licencas-indicadores {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+.licencas-indicadores > div {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+.licencas-indicadores dt, .licencas-preco span { color: var(--color-text-secondary); font-size: var(--text-sm); }
+.licencas-indicadores dd { margin: 0; font-size: var(--text-xl); font-weight: 700; }
+.licencas-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+.licencas-form .field { min-width: min(160px, 100%); }
+.licencas-form .field__input { width: 100%; }
+.licencas-form .field-error { flex-basis: 100%; }
+.licencas-caixa__painel > .btn { justify-self: start; }
+.licencas-preco { display: grid; }
+.licencas-preco strong { font-size: var(--text-lg); }
+.licencas-alerta {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--color-warning-text);
+  background: var(--color-warning-soft);
+}
+.licencas-vazio { padding: var(--space-4); margin: 0; color: var(--color-text-secondary); }
+.licencas-caixa { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); align-items: start; }
+.licencas-caixa__painel { display: grid; gap: var(--space-3); }
+.licencas-caixa__painel h2 { font-size: var(--text-lg); margin: 0; }
+.licencas-caixa__painel > p { margin: 0; font-weight: 700; font-size: var(--text-xl); }
+.licencas-caixa__cabecalho, .licencas-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.licencas-caixa__cabecalho { justify-content: space-between; }
+.licencas-acoes .btn { text-decoration: none; }
+
+@media (max-width: 680px) {
+  .licencas-caixa { grid-template-columns: minmax(0, 1fr); }
+  .licencas-conteudo { padding-inline: var(--space-3); }
+  .licencas-indicadores { gap: var(--space-2); }
+}

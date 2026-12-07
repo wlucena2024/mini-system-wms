@@ -1,4 +1,5 @@
-import { notificarSessaoExpirada, obterToken } from '../auth/authStorage.ts'
+import { areaSessaoDoCaminho, notificarSessaoExpirada, obterToken } from '../auth/authStorage.ts'
+import type { SessaoRecusada } from '../auth/authStorage.ts'
 import { slugDaPagina } from '../auth/rotaUnidade'
 import type { ErrorResponse, Violation } from './types'
 
@@ -38,7 +39,7 @@ export class ApiError extends Error {
 
 export function buildUrl(path: string, params?: QueryParams): string {
   const normalized = path.startsWith('/') ? path : `/${path}`
-  const global = /^\/(?:admin|auth\/admin)(?:\/|$)/.test(normalized)
+  const global = areaSessaoDoCaminho(normalized) === 'admin'
   const prefixo = slugDaPagina && !global ? API_PREFIX + '/' + slugDaPagina : API_PREFIX
   const rota = slugDaPagina && normalized.startsWith('/integracao/v1')
     ? normalized.replace('/integracao/v1', '/integracoes/v1') : normalized
@@ -53,7 +54,9 @@ export function buildUrl(path: string, params?: QueryParams): string {
   return url.toString()
 }
 
-async function parseError(response: Response, notificarSessao: boolean): Promise<never> {
+type TokenEnviado = Omit<SessaoRecusada, 'mensagem'>
+
+async function parseError(response: Response, sessao?: TokenEnviado): Promise<never> {
   let body: ErrorResponse | null = null
   let message = `Erro ${response.status}`
   try {
@@ -68,15 +71,15 @@ async function parseError(response: Response, notificarSessao: boolean): Promise
     // corpo não-JSON ou vazio; mantém mensagem padrão
   }
   // Token invalido/expirado ou armazem suspenso: encerra a sessao no frontend.
-  if (response.status === 401 && notificarSessao) {
-    notificarSessaoExpirada(message)
+  if (response.status === 401 && sessao) {
+    notificarSessaoExpirada({ ...sessao, mensagem: message })
   }
   throw new ApiError(response.status, message, body)
 }
 
-async function handle<T>(response: Response, notificarSessao = true): Promise<T> {
+async function handle<T>(response: Response, sessao?: TokenEnviado): Promise<T> {
   if (!response.ok) {
-    await parseError(response, notificarSessao)
+    await parseError(response, sessao)
   }
   // 204 No Content ou corpo vazio
   if (response.status === 204) {
@@ -100,15 +103,15 @@ interface RequestOptions {
 
 const operacoesSemResposta = new Map<string, { chave: string; expira: number }>()
 
-async function enviar<T>(url: string, init: RequestInit, idempotente: boolean, notificarSessao = true): Promise<T> {
-  if (!idempotente) return handle<T>(await fetch(url, init), notificarSessao)
+async function enviar<T>(url: string, init: RequestInit, idempotente: boolean, sessao?: TokenEnviado): Promise<T> {
+  if (!idempotente) return handle<T>(await fetch(url, init), sessao)
   const headers = new Headers(init.headers)
   const operacao = JSON.stringify([headers.get('Authorization'), url, init.body])
   const anterior = operacoesSemResposta.get(operacao)
   const chave = anterior && anterior.expira > Date.now() ? anterior.chave : crypto.randomUUID()
   headers.set('Idempotency-Key', chave)
   try {
-    const resultado = await handle<T>(await fetch(url, { ...init, headers }), notificarSessao)
+    const resultado = await handle<T>(await fetch(url, { ...init, headers }), sessao)
     operacoesSemResposta.delete(operacao)
     return resultado
   } catch (erro) {
@@ -135,7 +138,8 @@ async function request<T>(
   options: RequestOptions = {},
 ): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  const token = options.tokenExplicito ?? obterToken()
+  const area = areaSessaoDoCaminho(path)
+  const token = options.tokenExplicito ?? obterToken(area)
   if (token) {
     headers.Authorization = `Bearer ${token}`
   }
@@ -147,8 +151,8 @@ async function request<T>(
   if (options.chaveOperacao) headers['Idempotency-Key'] = options.chaveOperacao
   // Falha de login (401) e erro de credenciais, nao sessao expirada.
   const ehLogin = path === '/auth/login' || path === '/auth/admin/login'
-  return enviar<T>(buildUrl(path, options.params), init, options.idempotente === true,
-    !ehLogin && options.tokenExplicito === undefined)
+  const sessao = token && !ehLogin && options.tokenExplicito === undefined ? { area, token } : undefined
+  return enviar<T>(buildUrl(path, options.params), init, options.idempotente === true, sessao)
 }
 
 export function get<T>(path: string, params?: QueryParams): Promise<T> {
@@ -164,7 +168,7 @@ export function postIdempotenteComToken<T>(path: string, tokenExplicito: string,
 }
 
 export async function baixarComprovante(path: string, tokenExplicito?: string) {
-  const token = tokenExplicito ?? obterToken()
+  const token = tokenExplicito ?? obterToken(areaSessaoDoCaminho(path))
   const resposta = await fetch(buildUrl(path), {
     cache: 'no-store', headers: token ? { Authorization: `Bearer ${token}` } : {},
   })
@@ -212,7 +216,8 @@ export async function postCsv<T>(
     Accept: 'application/json',
     'Content-Type': 'text/csv',
   }
-  const token = obterToken()
+  const area = areaSessaoDoCaminho(path)
+  const token = obterToken(area)
   if (token) {
     headers.Authorization = `Bearer ${token}`
   }
@@ -220,5 +225,5 @@ export async function postCsv<T>(
     method: 'POST',
     headers,
     body: csvBody,
-  }, true)
+  }, true, token ? { area, token } : undefined)
 }

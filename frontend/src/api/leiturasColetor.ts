@@ -25,7 +25,7 @@ const ROTAS = [
 ]
 
 const chaveDoUsuario = () => {
-  const usuario = lerSessao()?.usuario
+  const usuario = lerSessao('armazem')?.usuario
   return usuario?.armazemId == null ? null : 'pontewms:leituras:' + usuario.armazemId + ':' + usuario.id
 }
 

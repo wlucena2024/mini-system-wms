@@ -50,16 +50,18 @@ public class ArmazemService {
     private final AuditoriaAdminService auditoria;
     private final AdministradorAutenticado administrador;
     private final ArmazemAutenticado armazemAutenticado;
+    private final LicencasRegistro licencas;
 
     public ArmazemService(ArmazemRepository armazemRepository, UsuarioRepository usuarioRepository,
             SenhaService senhaService, AuditoriaAdminService auditoria, AdministradorAutenticado administrador,
-            ArmazemAutenticado armazemAutenticado) {
+            ArmazemAutenticado armazemAutenticado, LicencasRegistro licencas) {
         this.armazemRepository = armazemRepository;
         this.usuarioRepository = usuarioRepository;
         this.senhaService = senhaService;
         this.auditoria = auditoria;
         this.administrador = administrador;
         this.armazemAutenticado = armazemAutenticado;
+        this.licencas = licencas;
     }
 
     public List<ArmazemResponse> listar(StatusArmazem status) {
@@ -170,6 +172,7 @@ public class ArmazemService {
     @Transactional
     public SenhaTemporariaResponse criarOperador(Long unidadeId, OperadorRequest request) {
         var gestao = autorizarGestao(unidadeId, LockModeType.PESSIMISTIC_WRITE);
+        licencas.exigirVaga(gestao.unidade.id);
         Usuario operador = new Usuario();
         operador.armazem = gestao.unidade;
         operador.perfil = PerfilUsuario.OPERADOR;
@@ -235,6 +238,7 @@ public class ArmazemService {
         if (status == StatusArmazem.SUSPENSO && advertencia == null) {
             throw new BusinessException("Informe a advertência que será exibida ao usuário no login.");
         }
+        if (ativo && !operador.ativo) licencas.exigirVaga(gestao.unidade.id);
         if (operador.ativo != ativo || !Objects.equals(operador.motivoSuspensao, advertencia)) {
             operador.ativo = ativo;
             operador.motivoSuspensao = advertencia;

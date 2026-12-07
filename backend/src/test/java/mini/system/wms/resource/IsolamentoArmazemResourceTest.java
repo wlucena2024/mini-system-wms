@@ -1679,6 +1679,7 @@ class IsolamentoArmazemResourceTest {
             armazem.tipoDocumento = TipoDocumento.CPF;
             armazem.documento = "%011d".formatted(ThreadLocalRandom.current().nextLong(100_000_000_000L));
             armazem.nome = "Unidade temporária de teste";
+            armazem.limiteLicencas = 12;
             armazem.cep = "00000000";
             armazem.logradouro = "Teste";
             armazem.numero = "1";

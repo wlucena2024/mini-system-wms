@@ -12,6 +12,7 @@ import { PERMISSOES_OPERACIONAIS, temPermissaoTela } from '../auth/permissoesTel
 import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
 import { ErrorState } from '../components/ErrorState'
+import { LicencasDaUnidade } from '../components/LicencasDaUnidade'
 import { Modal } from '../components/Modal'
 import { PageHeader } from '../components/PageHeader'
 import { SenhaTemporariaConteudo } from '../components/SenhaTemporariaConteudo'
@@ -160,6 +161,7 @@ function UsuariosDaUnidade({ id }: { id?: number }) {
           <Button iconLeft={<Plus size={18} aria-hidden="true" />} onClick={() => abrir({ tipo: 'criar' })}>Novo operador</Button>
         </header>
       )}
+      <LicencasDaUnidade unidadeId={id} unidadeAtual={ator?.armazemId} />
       <section className="admin-directory" aria-labelledby="usuarios-unidade-titulo">
         <RecordPanelHeader title="Contas cadastradas" titleId="usuarios-unidade-titulo">
           {modoAdmin && <Link className="admin-inline-link" to={`/admin/historico?unidadeId=${id}`}><History size={16} aria-hidden="true" /> Histórico da unidade</Link>}

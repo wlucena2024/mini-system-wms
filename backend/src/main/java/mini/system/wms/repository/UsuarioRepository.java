@@ -24,6 +24,10 @@ public class UsuarioRepository implements PanacheRepository<Usuario> {
         return count("armazem.id", armazemId);
     }
 
+    public long contarLicencasOcupadas(Long armazemId) {
+        return count("armazem.id = ?1 and ativo = true", armazemId);
+    }
+
     public Optional<Usuario> findSupervisor(Long armazemId) {
         return findSupervisor(armazemId, LockModeType.NONE);
     }

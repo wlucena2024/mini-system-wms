@@ -77,6 +77,10 @@ public class LimiteAutenticacao {
                 new Limite("conta", login, porConta, 300));
     }
 
+    public void verificarRepasse(String login) {
+        verificar("repasse_licencas", new Limite("conta", login, porConta, 300));
+    }
+
     private void verificar(String operacao, Limite... limites) {
         var bloqueio = QuarkusTransaction.requiringNew().call(() -> {
             if (ThreadLocalRandom.current().nextInt(64) == 0) limparExpirados();

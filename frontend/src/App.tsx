@@ -14,6 +14,7 @@ import { AdminArmazensPage } from './pages/AdminArmazensPage'
 import { AdminVisaoGeralPage } from './pages/AdminVisaoGeralPage'
 import { AdminLoginPage } from './pages/AdminLoginPage'
 import { AdminHistoricoPage } from './pages/AdminHistoricoPage'
+import { AdminLicencasPage } from './pages/AdminLicencasPage'
 import { AdminUsuariosPage, UsuariosOperacionaisPage } from './pages/AdminUsuariosPage'
 import { AlterarSenhaPage } from './pages/AlterarSenhaPage'
 import { AgendaDocasPage } from './pages/AgendaDocasPage'
@@ -61,6 +62,7 @@ import { ColetorLoginPage } from './pages/ColetorLoginPage'
 import { UnidadesPage } from './pages/UnidadesPage'
 import './styles/auth-admin.css'
 import './styles/admin-workspace.css'
+import './styles/licencas.css'
 import './styles/dashboard-alertas.css'
 
 const DocumentacaoIntegracaoPage = lazy(() => import('./pages/DocumentacaoIntegracaoPage'))
@@ -103,6 +105,7 @@ export function App() {
           <Route path="historico" element={<AdminHistoricoPage />} />
           <Route path="transferencias" element={<AdminVinculosTransferenciaPage />} />
           <Route path="unidades/:id/usuarios" element={<AdminUsuariosPage />} />
+          <Route path="licencas" element={<AdminLicencasPage />} />
         </Route>
       </Route>}
 

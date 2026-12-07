@@ -26,15 +26,15 @@ if (!rootElement) {
 createRoot(rootElement).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <TemaProvider>
-          <ToastProvider>
-            <BrowserRouter basename={slugDaPagina ? '/' + slugDaPagina : undefined}>
+      <BrowserRouter basename={slugDaPagina ? '/' + slugDaPagina : undefined}>
+        <AuthProvider>
+          <TemaProvider>
+            <ToastProvider>
               <App />
-            </BrowserRouter>
-          </ToastProvider>
-        </TemaProvider>
-      </AuthProvider>
+            </ToastProvider>
+          </TemaProvider>
+        </AuthProvider>
+      </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,
 )

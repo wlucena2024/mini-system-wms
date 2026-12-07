@@ -1,4 +1,4 @@
-import { ArrowLeftRight, History, LayoutDashboard, LogOut, ShieldCheck, Warehouse } from 'lucide-react'
+import { ArrowLeftRight, History, LayoutDashboard, LogOut, ShieldCheck, Wallet, Warehouse } from 'lucide-react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { AlternarTema } from './AlternarTema'
@@ -7,6 +7,7 @@ import { Button } from './Button'
 const destinos = [
   { rota: '/admin', nome: 'Visão geral', icon: LayoutDashboard },
   { rota: '/admin/unidades', nome: 'Unidades', icon: Warehouse },
+  { rota: '/admin/licencas', nome: 'Licenças', icon: Wallet },
   { rota: '/admin/transferencias', nome: 'Transferências', icon: ArrowLeftRight },
   { rota: '/admin/historico', nome: 'Histórico', icon: History },
 ] as const
