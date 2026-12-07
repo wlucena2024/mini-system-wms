@@ -1,24 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
+import { History } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { listarHistoricoAdmin } from '../api/admin'
 import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
 import { ErrorState } from '../components/ErrorState'
+import { PageHeader } from '../components/PageHeader'
+import { RecordPanelHeader } from '../components/TablePanel'
 import { Spinner } from '../components/Spinner'
 import { useArmazens } from '../hooks/useArmazens'
-
-const ROTULOS: Record<string, string> = {
-  UNIDADE_CRIADA: 'Unidade cadastrada', UNIDADE_EDITADA: 'Cadastro alterado',
-  UNIDADE_SUSPENSA: 'Unidade suspensa', UNIDADE_INATIVADA: 'Unidade inativada',
-  UNIDADE_REATIVADA: 'Unidade reativada', UNIDADE_EXCLUIDA: 'Unidade excluída',
-  SENHA_SUPERVISOR_REDEFINIDA: 'Senha do supervisor redefinida', OPERADOR_CRIADO: 'Operador cadastrado',
-  OPERADOR_EDITADO: 'Cadastro do operador alterado', OPERADOR_BLOQUEADO: 'Operador inativado', OPERADOR_ATIVADO: 'Operador ativado',
-  OPERADOR_SUSPENSO: 'Operador suspenso', DELEGACAO_ALTERADA: 'Permissão de gestão alterada',
-  PERMISSOES_TELAS_ALTERADAS: 'Permissões de tela alteradas',
-  FUNCOES_OPERACIONAIS_ALTERADAS: 'Funções operacionais alteradas',
-  SENHA_OPERADOR_REDEFINIDA: 'Senha do operador redefinida',
-}
+import { nomeAcaoAdmin } from '../utils/admin'
 
 const dataHora = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'medium' })
 
@@ -29,10 +21,9 @@ export function AdminHistoricoPage() {
   const unidades = useArmazens()
   return (
     <section className="admin-page">
-      <header className="admin-hero">
-        <div><h1>Histórico administrativo</h1><p>Consulte quem fez cada alteração e quando ela ocorreu.</p></div>
-      </header>
-      <section className="admin-directory" aria-label="Ações administrativas registradas">
+      <PageHeader title="Histórico administrativo" icon={History} description="Consulte quem fez cada alteração e quando ela ocorreu." highlight />
+      <section className="admin-directory" aria-labelledby="historico-admin-titulo">
+        <RecordPanelHeader title="Ações registradas" titleId="historico-admin-titulo" />
         <div className="admin-directory__filters">
           <div className="field">
             <label className="field__label" htmlFor="historico-unidade">Unidade</label>
@@ -63,12 +54,12 @@ function ListaHistorico({ unidadeId }: { unidadeId?: number }) {
     <>
       {eventos.length === 0 ? <EmptyState title="Nenhuma ação registrada" /> : (
         <div className="table-wrapper admin-directory__table">
-          <table className="table admin-table">
+          <table className="table admin-table" role="table">
             <thead><tr><th>Data e hora</th><th>Ação</th><th>Responsável</th><th>Unidade</th><th>Usuário afetado</th></tr></thead>
             <tbody>{eventos.map((evento) => (
               <tr key={evento.id}>
                 <td data-label="Data e hora"><time dateTime={evento.ocorridoEm}>{dataHora.format(new Date(evento.ocorridoEm))}</time></td>
-                <td data-label="Ação"><strong>{ROTULOS[evento.acao] ?? evento.acao}</strong></td>
+                <td data-label="Ação"><strong>{nomeAcaoAdmin(evento.acao)}</strong></td>
                 <td data-label="Responsável">{evento.administradorNome}<span className="cell-sub">{evento.administradorLogin}</span></td>
                 <td data-label="Unidade">{evento.armazemNome}</td>
                 <td data-label="Usuário afetado">{evento.usuarioLogin ?? '—'}</td>

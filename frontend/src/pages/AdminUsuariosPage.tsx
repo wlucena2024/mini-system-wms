@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { History, KeyRound, Pause, Pencil, Plus, UserCheck, UserRoundX } from 'lucide-react'
+import { ArrowLeft, History, KeyRound, Pause, Pencil, Plus, UserCheck, UserRoundX, Users } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
@@ -13,6 +13,7 @@ import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
 import { ErrorState } from '../components/ErrorState'
 import { Modal } from '../components/Modal'
+import { PageHeader } from '../components/PageHeader'
 import { SenhaTemporariaConteudo } from '../components/SenhaTemporariaConteudo'
 import { Spinner } from '../components/Spinner'
 import { RecordPanelHeader } from '../components/TablePanel'
@@ -25,7 +26,7 @@ const ROTULO_SITUACAO = { ATIVO: 'Ativar', INATIVO: 'Inativar', SUSPENSO: 'Suspe
 
 export function AdminUsuariosPage() {
   const id = Number(useParams().id)
-  return Number.isSafeInteger(id) && id > 0 ? <UsuariosDaUnidade key={id} id={id} /> : <Navigate to="/admin" replace />
+  return Number.isSafeInteger(id) && id > 0 ? <UsuariosDaUnidade key={id} id={id} /> : <Navigate to="/admin/unidades" replace />
 }
 
 export function UsuariosOperacionaisPage() {
@@ -148,10 +149,17 @@ function UsuariosDaUnidade({ id }: { id?: number }) {
 
   return (
     <section className="admin-page">
-      <header className="admin-hero">
-        <div><h1>Usuários da unidade</h1><p>{modoAdmin ? unidade.data?.nome : ator?.armazemNome}</p></div>
-        <Button iconLeft={<Plus size={18} aria-hidden="true" />} onClick={() => abrir({ tipo: 'criar' })}>Novo operador</Button>
-      </header>
+      {modoAdmin ? (
+        <PageHeader title="Usuários da unidade" description={unidade.data?.nome} icon={Users} highlight>
+          <Link className="btn btn--secondary" to="/admin/unidades"><ArrowLeft size={16} aria-hidden="true" /> Unidades</Link>
+          <Button iconLeft={<Plus size={18} aria-hidden="true" />} onClick={() => abrir({ tipo: 'criar' })}>Novo operador</Button>
+        </PageHeader>
+      ) : (
+        <header className="admin-hero">
+          <div><h1>Usuários da unidade</h1><p>{ator?.armazemNome}</p></div>
+          <Button iconLeft={<Plus size={18} aria-hidden="true" />} onClick={() => abrir({ tipo: 'criar' })}>Novo operador</Button>
+        </header>
+      )}
       <section className="admin-directory" aria-labelledby="usuarios-unidade-titulo">
         <RecordPanelHeader title="Contas cadastradas" titleId="usuarios-unidade-titulo">
           {modoAdmin && <Link className="admin-inline-link" to={`/admin/historico?unidadeId=${id}`}><History size={16} aria-hidden="true" /> Histórico da unidade</Link>}

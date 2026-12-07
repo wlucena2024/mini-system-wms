@@ -1,10 +1,9 @@
-import { Building2, CircleCheck, CirclePause, CirclePower, KeyRound, Pause, Pencil, Play, Plus, Power, Search, Store, Trash2, Users, Warehouse } from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
+import { ArrowUpRight, ClipboardCopy, Ellipsis, FlaskConical, History, KeyRound, Pause, Pencil, Play, Plus, Power, Search, Store, Trash2, Users, Warehouse } from 'lucide-react'
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { criarUnidadeDemo, redefinirSenhaSupervisor } from '../api/armazens'
-import type { ArmazemResponse, SenhaTemporariaResponse, StatusArmazem } from '../api/authTypes'
+import type { ArmazemResponse, SenhaTemporariaResponse } from '../api/authTypes'
 import { ArmazemFormModal } from '../components/ArmazemFormModal'
 import { Button } from '../components/Button'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -22,31 +21,14 @@ import {
   useSuspenderArmazem,
 } from '../hooks/useArmazens'
 import { useToast } from '../hooks/useToast'
+import { classeSituacaoUnidade, rotulosUnidade, unidadePrecisaAtencao } from '../utils/admin'
 import { mascararDocumento } from '../utils/documento.ts'
-
-const STATUS_LABEL: Record<StatusArmazem, string> = {
-  ATIVO: 'Ativo',
-  SUSPENSO: 'Suspenso',
-  INATIVO: 'Inativo',
-}
-
-const STATUS_BADGE: Record<StatusArmazem, string> = {
-  ATIVO: 'badge badge--success',
-  SUSPENSO: 'badge badge--warning',
-  INATIVO: 'badge badge--neutral',
-}
+import { PageHeader } from '../components/PageHeader'
 
 type AcaoMotivo = { tipo: 'suspender' | 'inativar'; armazem: ArmazemResponse }
 
-const RESUMO = [
-  { status: '', rotulo: 'Total cadastrado', Icone: Building2, tema: 'total' },
-  { status: 'ATIVO', rotulo: 'Ativos', Icone: CircleCheck, tema: 'ativo' },
-  { status: 'SUSPENSO', rotulo: 'Suspensos', Icone: CirclePause, tema: 'suspenso' },
-  { status: 'INATIVO', rotulo: 'Inativos', Icone: CirclePower, tema: 'inativo' },
-] as const
-
 export function AdminArmazensPage() {
-  const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
   const { showToast } = useToast()
   const query = useArmazens()
   const suspender = useSuspenderArmazem()
@@ -54,7 +36,6 @@ export function AdminArmazensPage() {
   const reativar = useReativarArmazem()
   const excluir = useExcluirArmazem()
 
-  const [filtro, setFiltro] = useState<'' | StatusArmazem>('')
   const [busca, setBusca] = useState('')
   // undefined = formulario fechado; null = novo; objeto = edicao.
   const [formulario, setFormulario] = useState<ArmazemResponse | null | undefined>(undefined)
@@ -67,19 +48,46 @@ export function AdminArmazensPage() {
   const [gerandoSenha, setGerandoSenha] = useState(false)
   const [criandoDemo, setCriandoDemo] = useState(false)
   const [unidadeDemo, setUnidadeDemo] = useState<Awaited<ReturnType<typeof criarUnidadeDemo>> | null>(null)
+  const [acoesId, setAcoesId] = useState<number | null>(null)
 
   const armazens = query.data ?? []
+  const emAcoes = armazens.find((item) => item.id === acoesId)
+  const loginUnidade = emAcoes?.slug ? `/${emAcoes.slug}/login` : null
+  const situacaoParam = params.get('status')
+  const situacao = situacaoParam === 'ATIVO' || situacaoParam === 'SUSPENSO' || situacaoParam === 'INATIVO' ? situacaoParam : ''
+  const tipoParam = params.get('tipo')
+  const tipo = tipoParam === 'ARMAZEM' || tipoParam === 'LOJA' ? tipoParam : ''
+  const ambienteParam = params.get('ambiente')
+  const ambiente = ambienteParam === 'demo' || ambienteParam === 'operacao' ? ambienteParam : ''
+  const filtroAtencao = params.get('atencao') === '1'
+  const idParam = Number(params.get('unidade'))
+  const idFiltrado = Number.isSafeInteger(idParam) && idParam > 0 ? idParam : null
+  const novoPorAtalho = params.get('acao') === 'nova'
   const termo = normalizarBusca(busca.trim())
   const documentoBuscado = /^[\d./-]+$/.test(termo) ? termo.replace(/\D/g, '') : ''
   const visiveis = armazens.filter((a) => {
-    if (filtro && a.status !== filtro) return false
+    if (situacao && a.status !== situacao) return false
+    if (tipo && a.tipo !== tipo) return false
+    if (ambiente && (ambiente === 'demo') !== !!a.demonstracao) return false
+    if (idFiltrado !== null && a.id !== idFiltrado) return false
+    if (filtroAtencao && !unidadePrecisaAtencao(a)) return false
     if (!termo) return true
-    return [a.nome, a.nomeFantasia, a.cidade, a.uf, a.slug].some((valor) =>
+    return [a.nome, a.nomeFantasia, a.cidade, a.uf, a.slug, a.supervisorNome, a.supervisorLogin].some((valor) =>
       valor && normalizarBusca(valor).includes(termo),
     ) || (documentoBuscado !== '' && a.documento.replace(/\D/g, '').includes(documentoBuscado))
   })
-  const totais: Record<StatusArmazem, number> = { ATIVO: 0, SUSPENSO: 0, INATIVO: 0 }
-  for (const armazem of armazens) totais[armazem.status]++
+
+  function alterarFiltro(chave: string, valor: string) {
+    const novos = new URLSearchParams(params)
+    if (valor) novos.set(chave, valor)
+    else novos.delete(chave)
+    setParams(novos, { replace: true })
+  }
+
+  function abrirAcao(acao: () => void) {
+    setAcoesId(null)
+    acao()
+  }
 
   function mensagemDe(err: unknown, padrao: string): string {
     return err instanceof ApiError ? err.message : padrao
@@ -169,30 +177,12 @@ export function AdminArmazensPage() {
 
   return (
     <section className="admin-page">
-      <header className="admin-hero">
-        <div>
-          <h1>Armazéns e lojas</h1>
-          <p>Gerencie os cadastros e o acesso das unidades ao PonteWMS.</p>
-        </div>
-        <div className="filters__actions">
-          <Button variant="secondary" loading={criandoDemo} onClick={() => void criarDemonstracao()}>
-            Criar unidade de demonstração
-          </Button>
-          <Button iconLeft={<Plus size={18} aria-hidden="true" />} onClick={() => setFormulario(null)}>Nova unidade</Button>
-        </div>
-      </header>
-
-      <ul className="admin-metrics" aria-label="Resumo das unidades">
-        {RESUMO.map(({ status, rotulo, Icone, tema }) => (
-          <li className="admin-metric" key={tema}>
-            <span className={`admin-metric__icon admin-metric__icon--${tema}`}><Icone size={21} aria-hidden="true" /></span>
-            <div>
-              <span className="admin-metric__label">{rotulo}</span>
-              <strong>{query.isSuccess ? (status ? totais[status] : armazens.length) : '—'}</strong>
-            </div>
-          </li>
-        ))}
-      </ul>
+      <PageHeader title="Armazéns e lojas" icon={Warehouse} description="Gerencie os cadastros e o acesso das unidades." highlight>
+        <Button variant="secondary" iconLeft={<FlaskConical size={17} />} loading={criandoDemo} onClick={() => void criarDemonstracao()}>
+          Criar unidade de demonstração
+        </Button>
+        <Button iconLeft={<Plus size={18} aria-hidden="true" />} onClick={() => setFormulario(null)}>Nova unidade</Button>
+      </PageHeader>
 
       <section className="admin-directory" aria-labelledby="admin-directory-title">
         <RecordPanelHeader title="Unidades cadastradas" titleId="admin-directory-title">
@@ -200,7 +190,7 @@ export function AdminArmazensPage() {
             <span className="record-panel__count" role="status">{visiveis.length} de {armazens.length} {armazens.length === 1 ? 'unidade' : 'unidades'}</span>
           )}
         </RecordPanelHeader>
-        <div className="admin-directory__filters">
+        <div className="admin-directory__filters admin-directory__filters--units">
           <div className="field">
             <label className="field__label" htmlFor="busca-unidade">Buscar unidade</label>
             <div className="admin-search">
@@ -209,7 +199,7 @@ export function AdminArmazensPage() {
                 id="busca-unidade"
                 className="field__input"
                 type="search"
-                placeholder="Nome, cidade, CPF ou CNPJ"
+                placeholder="Nome, cidade, supervisor ou documento"
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
               />
@@ -222,8 +212,8 @@ export function AdminArmazensPage() {
             <select
               id="filtro-status"
               className="field__input"
-              value={filtro}
-              onChange={(e) => setFiltro(e.target.value as '' | StatusArmazem)}
+              value={situacao}
+              onChange={(e) => alterarFiltro('status', e.target.value)}
             >
               <option value="">Todas</option>
               <option value="ATIVO">Ativos</option>
@@ -231,6 +221,21 @@ export function AdminArmazensPage() {
               <option value="INATIVO">Inativos</option>
             </select>
           </div>
+          <label className="field"><span className="field__label">Tipo</span>
+            <select className="field__input" value={tipo} onChange={(e) => alterarFiltro('tipo', e.target.value)}>
+              <option value="">Todos</option><option value="ARMAZEM">Armazém</option><option value="LOJA">Loja</option>
+            </select>
+          </label>
+          <label className="field"><span className="field__label">Ambiente</span>
+            <select className="field__input" value={ambiente} onChange={(e) => alterarFiltro('ambiente', e.target.value)}>
+              <option value="">Todos</option><option value="operacao">Operação</option><option value="demo">Demonstração</option>
+            </select>
+          </label>
+          {(termo || situacao || tipo || ambiente || filtroAtencao || idFiltrado !== null) && <div className="admin-directory__reset">
+            {filtroAtencao && <span className="badge badge--warning">Unidades que precisam de atenção</span>}
+            {idFiltrado !== null && <span className="badge badge--neutral">Unidade #{idFiltrado}</span>}
+            <Button variant="ghost" size="sm" onClick={() => { setBusca(''); setParams({}, { replace: true }) }}>Limpar filtros</Button>
+          </div>}
         </div>
 
         {query.isLoading && <Spinner label="Carregando armazéns..." />}
@@ -253,12 +258,10 @@ export function AdminArmazensPage() {
 
         {query.isSuccess && visiveis.length > 0 && (
           <div className="table-wrapper admin-directory__table">
-            <table className="table admin-table">
+            <table className="table admin-table admin-table--units" role="table">
               <thead>
                 <tr>
                   <th>Unidade</th>
-                  <th>Documento</th>
-                  <th>Cidade/UF</th>
                   <th>Supervisor</th>
                   <th className="table__num">Usuários</th>
                   <th>Situação</th>
@@ -276,22 +279,13 @@ export function AdminArmazensPage() {
                         <div>
                           <strong>{armazem.nome}</strong>
                           <span className="cell-sub">
-                            {armazem.demonstracao ? 'Ambiente de demonstração' : armazem.tipo === 'ARMAZEM' ? 'Armazém' : 'Loja'}
-                            {armazem.nomeFantasia && ` · ${armazem.nomeFantasia}`}
+                            {armazem.tipo === 'ARMAZEM' ? 'Armazém' : 'Loja'} · {armazem.cidade}/{armazem.uf}
+                            {armazem.nomeFantasia && armazem.nomeFantasia !== armazem.nome && ` · ${armazem.nomeFantasia}`}
                           </span>
-                          {armazem.slug && <a className="cell-sub" href={'/' + armazem.slug + '/login'}
-                            target="_blank" rel="noopener noreferrer">/{armazem.slug}/login</a>}
+                          {armazem.demonstracao ? <span className="badge badge--info">Demonstração</span>
+                            : <span className="cell-sub">{armazem.tipoDocumento} {mascararDocumento(armazem.tipoDocumento, armazem.documento)}</span>}
                         </div>
                       </div>
-                    </td>
-                    <td data-label="Documento">
-                      {armazem.demonstracao ? 'Cadastro fictício' : <>
-                        <span className="cell-sub cell-sub--inline">{armazem.tipoDocumento}</span>{' '}
-                        {mascararDocumento(armazem.tipoDocumento, armazem.documento)}
-                      </>}
-                    </td>
-                    <td data-label="Cidade/UF">
-                      {armazem.cidade}/{armazem.uf}
                     </td>
                     <td data-label="Supervisor">
                       {armazem.supervisorNome ?? '-'}
@@ -301,8 +295,8 @@ export function AdminArmazensPage() {
                     </td>
                     <td className="table__num" data-label="Usuários">{armazem.totalUsuarios}</td>
                     <td className="admin-table__status" data-label="Situação">
-                      <span className={STATUS_BADGE[armazem.status]}>
-                        {STATUS_LABEL[armazem.status]}
+                      <span className={classeSituacaoUnidade[armazem.status]}>
+                        {rotulosUnidade[armazem.status]}
                       </span>
                       {armazem.motivoStatus && (
                         <span className="cell-sub">{armazem.motivoStatus}</span>
@@ -310,21 +304,10 @@ export function AdminArmazensPage() {
                     </td>
                     <td className="table__actions">
                       <div className="admin-row-actions" role="group" aria-label={`Ações para ${armazem.nome}`}>
-                        {!armazem.demonstracao && <AcaoUnidade icon={Pencil} legenda="Editar" onClick={() => setFormulario(armazem)} />}
-                        <AcaoUnidade icon={Users} legenda="Usuários" onClick={() => navigate(`/admin/unidades/${armazem.id}/usuarios`)} />
-                        {armazem.supervisorLogin && (
-                          <AcaoUnidade icon={KeyRound} legenda="Senha" titulo="Redefinir senha do supervisor"
-                            onClick={() => setRedefinindo(armazem)} />
-                        )}
-                        {armazem.status === 'ATIVO' ? (
-                          <>
-                            <AcaoUnidade icon={Pause} legenda="Suspender" onClick={() => abrirMotivo('suspender', armazem)} />
-                            <AcaoUnidade icon={Power} legenda="Inativar" onClick={() => abrirMotivo('inativar', armazem)} />
-                          </>
-                        ) : (
-                          <AcaoUnidade icon={Play} legenda="Reativar" onClick={() => setReativando(armazem)} />
-                        )}
-                        <AcaoUnidade icon={Trash2} legenda="Excluir" perigo onClick={() => setExcluindo(armazem)} />
+                        <Link className="btn btn--secondary btn--sm" to={`/admin/unidades/${armazem.id}/usuarios`}
+                          aria-label={`Usuários de ${armazem.nome}`}><Users size={16} aria-hidden="true" /> Usuários</Link>
+                        <Button variant="ghost" size="sm" iconLeft={<Ellipsis size={18} aria-hidden="true" />}
+                          aria-label={`Mais ações para ${armazem.nome}`} onClick={() => setAcoesId(armazem.id)}>Mais ações</Button>
                       </div>
                     </td>
                   </tr>
@@ -335,6 +318,45 @@ export function AdminArmazensPage() {
         )}
       </section>
 
+      <Modal open={!!emAcoes} title={emAcoes?.nome ?? 'Ações da unidade'} onClose={() => setAcoesId(null)}>
+        {emAcoes && <div className="form admin-unit-actions">
+          <div><span className={classeSituacaoUnidade[emAcoes.status]}>{rotulosUnidade[emAcoes.status]}</span></div>
+          {loginUnidade && <div className="form admin-unit-actions__access">
+            <label className="field"><span className="field__label">Endereço de acesso</span>
+              <input className="field__input" readOnly value={new URL(loginUnidade, window.location.origin).href}
+                onFocus={(e) => e.target.select()} />
+            </label>
+            <div className="filters__actions">
+              <a className="btn btn--secondary btn--sm" href={loginUnidade} target="_blank" rel="noreferrer">
+                <ArrowUpRight size={16} aria-hidden="true" /> Abrir login
+              </a>
+              <Button variant="secondary" size="sm" iconLeft={<ClipboardCopy size={16} aria-hidden="true" />}
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(new URL(loginUnidade, window.location.origin).href)
+                    showToast('Link da unidade copiado.', 'success')
+                  } catch {
+                    showToast('Selecione e copie o endereço no campo.', 'error')
+                  }
+                }}>Copiar link</Button>
+            </div>
+          </div>}
+          <div className="admin-unit-actions__list">
+            {!emAcoes.demonstracao && <Button variant="ghost" iconLeft={<Pencil size={17} />}
+              onClick={() => abrirAcao(() => setFormulario(emAcoes))}>Editar cadastro</Button>}
+            <Link className="btn btn--ghost" to={`/admin/historico?unidadeId=${emAcoes.id}`}><History size={17} /> Ver histórico</Link>
+            {emAcoes.supervisorLogin && <Button variant="ghost" iconLeft={<KeyRound size={17} />}
+              onClick={() => abrirAcao(() => setRedefinindo(emAcoes))}>Redefinir senha do supervisor</Button>}
+            {emAcoes.status === 'ATIVO' ? <>
+              <Button variant="ghost" iconLeft={<Pause size={17} />} onClick={() => abrirAcao(() => abrirMotivo('suspender', emAcoes))}>Suspender acesso</Button>
+              <Button variant="ghost" iconLeft={<Power size={17} />} onClick={() => abrirAcao(() => abrirMotivo('inativar', emAcoes))}>Inativar unidade</Button>
+            </> : <Button variant="ghost" iconLeft={<Play size={17} />} onClick={() => abrirAcao(() => setReativando(emAcoes))}>Reativar acesso</Button>}
+            <Button className="admin-unit-actions__danger" variant="ghost" iconLeft={<Trash2 size={17} />}
+              onClick={() => abrirAcao(() => setExcluindo(emAcoes))}>Excluir unidade</Button>
+          </div>
+        </div>}
+      </Modal>
+
       <Modal open={unidadeDemo !== null} title="Unidade de demonstração criada" onClose={() => setUnidadeDemo(null)}>
         {unidadeDemo && <div className="form">
           <SenhaTemporariaConteudo resultado={unidadeDemo.acesso} />
@@ -344,11 +366,14 @@ export function AdminArmazensPage() {
           </a>
         </div>}
       </Modal>
-      {formulario !== undefined && (
+      {(formulario !== undefined || novoPorAtalho) && (
         <ArmazemFormModal
           key={formulario?.id ?? 'novo'}
-          armazem={formulario}
-          onClose={() => setFormulario(undefined)}
+          armazem={formulario ?? null}
+          onClose={() => {
+            setFormulario(undefined)
+            if (novoPorAtalho) alterarFiltro('acao', '')
+          }}
         />
       )}
 
@@ -430,20 +455,4 @@ export function AdminArmazensPage() {
 
 function normalizarBusca(valor: string): string {
   return valor.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{Diacritic}/gu, '')
-}
-
-function AcaoUnidade({ icon: Icon, legenda, titulo = legenda, perigo = false, onClick }: {
-  icon: LucideIcon
-  legenda: string
-  titulo?: string
-  perigo?: boolean
-  onClick: () => void
-}) {
-  return (
-    <button type="button" className={perigo ? 'admin-row-action admin-row-action--danger' : 'admin-row-action'}
-      title={titulo} aria-label={titulo} onClick={onClick}>
-      <Icon size={17} aria-hidden="true" />
-      <span>{legenda}</span>
-    </button>
-  )
 }

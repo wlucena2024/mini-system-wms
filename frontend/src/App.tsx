@@ -11,6 +11,7 @@ import { ColetorInicio, ColetorLayout } from './components/ColetorLayout'
 import { Layout } from './components/Layout'
 import { Spinner } from './components/Spinner'
 import { AdminArmazensPage } from './pages/AdminArmazensPage'
+import { AdminVisaoGeralPage } from './pages/AdminVisaoGeralPage'
 import { AdminLoginPage } from './pages/AdminLoginPage'
 import { AdminHistoricoPage } from './pages/AdminHistoricoPage'
 import { AdminUsuariosPage, UsuariosOperacionaisPage } from './pages/AdminUsuariosPage'
@@ -59,6 +60,7 @@ import { CheckoutPage } from './pages/CheckoutPage'
 import { ColetorLoginPage } from './pages/ColetorLoginPage'
 import { UnidadesPage } from './pages/UnidadesPage'
 import './styles/auth-admin.css'
+import './styles/admin-workspace.css'
 import './styles/dashboard-alertas.css'
 
 const DocumentacaoIntegracaoPage = lazy(() => import('./pages/DocumentacaoIntegracaoPage'))
@@ -96,7 +98,8 @@ export function App() {
       {/* Área do administrador geral (somente MASTER) */}
       {!slugDaPagina && <Route path="/admin" element={<RequireAuth area="admin" />}>
         <Route element={<AdminLayout />}>
-          <Route index element={<AdminArmazensPage />} />
+          <Route index element={<AdminVisaoGeralPage />} />
+          <Route path="unidades" element={<AdminArmazensPage />} />
           <Route path="historico" element={<AdminHistoricoPage />} />
           <Route path="transferencias" element={<AdminVinculosTransferenciaPage />} />
           <Route path="unidades/:id/usuarios" element={<AdminUsuariosPage />} />

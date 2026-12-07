@@ -1,27 +1,49 @@
-import { ArrowLeftRight, History, LogOut, ShieldCheck, Warehouse } from 'lucide-react'
-import { NavLink, Outlet } from 'react-router-dom'
+import { ArrowLeftRight, History, LayoutDashboard, LogOut, ShieldCheck, Warehouse } from 'lucide-react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { AlternarTema } from './AlternarTema'
 import { Button } from './Button'
 
-/** Casca da área do administrador geral: cabeçalho simples com usuário e Sair. */
+const destinos = [
+  { rota: '/admin', nome: 'Visão geral', icon: LayoutDashboard },
+  { rota: '/admin/unidades', nome: 'Unidades', icon: Warehouse },
+  { rota: '/admin/transferencias', nome: 'Transferências', icon: ArrowLeftRight },
+  { rota: '/admin/historico', nome: 'Histórico', icon: History },
+] as const
+
 export function AdminLayout() {
   const { usuario, sair } = useAuth()
+  const { pathname } = useLocation()
+  const rota = pathname.replace(/\/+$/, '')
+  const titulo = rota.endsWith('/usuarios') ? 'Usuários da unidade'
+    : destinos.find((destino) => destino.rota === rota)?.nome ?? 'Administração'
+
   return (
-    <div className="admin-shell">
-      <header className="admin-header">
-        <div className="admin-header__brand">
+    <div className="admin-shell admin-workspace">
+      <a className="admin-skip" href="#admin-conteudo">Ir para o conteúdo</a>
+      <aside className="admin-rail">
+        <NavLink to="/admin" end className="admin-header__brand admin-rail__brand" aria-label="PonteWMS, visão geral">
           <span className="brand-mark" aria-hidden="true"><Warehouse size={20} /></span>
           <div className="admin-header__titles">
-            <strong>PonteWMS</strong>
+            <strong>Ponte<span>WMS</span></strong>
             <span>Administração geral</span>
           </div>
-        </div>
+        </NavLink>
+        <nav className="admin-nav" aria-label="Administração">
+          {destinos.map(({ rota: destino, nome, icon: Icon }) => (
+            <NavLink key={destino} to={destino} end={destino === '/admin'}>
+              <Icon size={18} aria-hidden="true" /><span>{nome}</span>
+            </NavLink>
+          ))}
+        </nav>
+      </aside>
+      <header className="admin-header">
+        <span className="admin-header__context">{titulo}</span>
         <div className="admin-header__user">
           {usuario && (
             <div className="admin-header__identity">
               <ShieldCheck size={19} aria-hidden="true" />
-              <span>{usuario.nome}</span>
+              <span title={usuario.nome}>{usuario.nome}</span>
             </div>
           )}
           <AlternarTema />
@@ -36,12 +58,7 @@ export function AdminLayout() {
           </Button>
         </div>
       </header>
-      <main className="admin-content">
-        <nav className="admin-nav" aria-label="Administração">
-          <NavLink to="/admin" end><Warehouse size={17} aria-hidden="true" /> Unidades</NavLink>
-          <NavLink to="/admin/transferencias"><ArrowLeftRight size={17} aria-hidden="true" /> Transferências</NavLink>
-          <NavLink to="/admin/historico"><History size={17} aria-hidden="true" /> Histórico</NavLink>
-        </nav>
+      <main className="admin-content" id="admin-conteudo" tabIndex={-1}>
         <Outlet />
       </main>
     </div>
