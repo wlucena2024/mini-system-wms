@@ -548,10 +548,10 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
 
         {query.isSuccess && pedidosVisiveis.length > 0 && (
             <TablePanel title={somenteReservas ? 'Pedidos com reserva ativa' : 'Pedidos registrados'} count={pedidosVisiveis.length}>
-              <table className="table">
+              <table className="table table--cards" role="table">
                 <thead>
                 <tr>
-                  <th>Numero</th>
+                  <th>Número</th>
                   <th>Tipo</th>
                   <th>Cliente</th>
                   <th>Data</th>
@@ -564,17 +564,17 @@ export function PedidosPage({ somenteReservas = false }: { somenteReservas?: boo
                 <tbody>
                 {pedidosVisiveis.map((pedido) => (
                     <tr key={pedido.id}>
-                      <td>{pedido.numero}</td>
-                      <td>{TIPO_LABEL[pedido.tipo]}</td>
-                      <td>{pedido.cliente ?? '-'}</td>
-                      <td>{pedido.data}</td>
-                      <td>
+                      <td data-label="Número"><span className="table__identifier">{pedido.numero}</span></td>
+                      <td data-label="Tipo">{TIPO_LABEL[pedido.tipo]}</td>
+                      <td className="table__identity" data-label="Cliente">{pedido.cliente ?? '—'}</td>
+                      <td data-label="Data"><time dateTime={pedido.data}>{pedido.data}</time></td>
+                      <td data-label="Status">
                         <StatusBadge status={pedido.statusOperacional ?? pedido.status} />
                       </td>
-                      <td>{MODO_BAIXA_LABEL[pedido.modoBaixa]}</td>
-                      <td className="table__num">{formatarMoeda(pedido.valorTotal)}</td>
+                      <td data-label="Baixa">{MODO_BAIXA_LABEL[pedido.modoBaixa]}</td>
+                      <td className="table__num" data-label="Valor">{formatarMoeda(pedido.valorTotal)}</td>
                       <td className="table__actions">
-                        <Button variant="secondary" size="sm" iconLeft={<Eye size={16} aria-hidden="true" />}
+                        <Button variant="secondary" size="sm" className="table__action--main" iconLeft={<Eye size={16} aria-hidden="true" />}
                             onClick={() => setPedidoConsultado(pedido)} aria-label={`Consultar pedido ${pedido.numero}`}>
                           Consultar
                         </Button>

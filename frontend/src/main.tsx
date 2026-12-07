@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom'
 import { slugDaPagina } from './auth/rotaUnidade'
 import { App } from './App.tsx'
 import { AuthProvider } from './auth/AuthContext'
+import { TemaProvider } from './components/TemaProvider'
 import { ToastProvider } from './components/Toast'
 import './index.css'
 
@@ -26,11 +27,13 @@ createRoot(rootElement).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <ToastProvider>
-          <BrowserRouter basename={slugDaPagina ? '/' + slugDaPagina : undefined}>
-            <App />
-          </BrowserRouter>
-        </ToastProvider>
+        <TemaProvider>
+          <ToastProvider>
+            <BrowserRouter basename={slugDaPagina ? '/' + slugDaPagina : undefined}>
+              <App />
+            </BrowserRouter>
+          </ToastProvider>
+        </TemaProvider>
       </AuthProvider>
     </QueryClientProvider>
   </StrictMode>,

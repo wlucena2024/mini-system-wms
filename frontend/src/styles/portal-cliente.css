@@ -1,0 +1,5 @@
+.portal-cliente {
+  width: min(1100px, 100%);
+  margin: 0 auto;
+  padding: clamp(14px, 4vw, 36px);
+}

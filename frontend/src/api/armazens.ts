@@ -11,6 +11,10 @@ export function criarArmazem(body: ArmazemRequest): Promise<ArmazemResponse> {
   return post<ArmazemResponse>(BASE, body)
 }
 
+export function criarUnidadeDemo() {
+  return post<{ unidade: ArmazemResponse; acesso: SenhaTemporariaResponse }>(`${BASE}/demonstracao`)
+}
+
 export function atualizarArmazem(id: number, body: ArmazemRequest): Promise<ArmazemResponse> {
   return put<ArmazemResponse>(`${BASE}/${id}`, body)
 }

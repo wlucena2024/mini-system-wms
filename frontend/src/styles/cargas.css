@@ -1,5 +1,19 @@
 .romaneio-carga-print { display: none; }
 
+.pendencias-transporte { display: grid; gap: var(--space-4); }
+.pendencias-transporte__topo,
+.pendencias-transporte__filtro { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); }
+.pendencias-transporte__topo { justify-content: space-between; }
+.pendencias-transporte__etapas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.pendencias-transporte__etapa { text-align: start; cursor: pointer; }
+.pendencias-transporte__etapa[aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-accent-soft); }
+.pendencias-transporte .pendencias-transporte__ocorrencia { color: var(--color-warning-text); }
+.pendencias-transporte .pendencias-transporte__atraso { color: var(--color-danger-text); font-weight: 700; }
+
+@media (max-width: 480px) {
+  .pendencias-transporte__etapas { grid-template-columns: 1fr; }
+}
+
 @media print {
   body:has(> .romaneio-carga-print) { background: white; overflow: visible; }
   body:has(> .romaneio-carga-print) > :not(.romaneio-carga-print) { display: none !important; }

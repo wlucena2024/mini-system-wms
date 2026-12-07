@@ -29,7 +29,7 @@ public record ArmazemResponse(
         String motivoStatus,
         String supervisorNome,
         String supervisorLogin,
-        long totalUsuarios) {
+        long totalUsuarios, boolean demonstracao) {
 
     public static ArmazemResponse from(
             Armazem a, String supervisorNome, String supervisorLogin, long totalUsuarios) {
@@ -37,6 +37,6 @@ public record ArmazemResponse(
                 a.id, a.slug, a.tipo, a.tipoDocumento, a.documento, a.nome, a.nomeFantasia,
                 a.inscricaoEstadual, a.inscricaoMunicipal, a.regimeTributario, a.cnae,
                 a.cep, a.logradouro, a.numero, a.complemento, a.bairro, a.cidade, a.uf,
-                a.status, a.motivoStatus, supervisorNome, supervisorLogin, totalUsuarios);
+                a.status, a.motivoStatus, supervisorNome, supervisorLogin, totalUsuarios, a.demonstracao);
     }
 }

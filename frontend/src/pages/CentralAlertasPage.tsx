@@ -9,8 +9,10 @@ import { EmptyState } from '../components/EmptyState'
 import { ErrorState } from '../components/ErrorState'
 import { PageHeader } from '../components/PageHeader'
 import { Spinner } from '../components/Spinner'
+import { SITUAÇÕES_TRATATIVA, TratativaAlerta } from '../components/TratativaAlerta'
 import { useAlertasOperacionais, useMarcarAlertaLido, useResumoAlertas } from '../hooks/useAlertas'
 import { useToast } from '../hooks/useToast'
+import { formatarDataIso } from '../utils/semana'
 import '../styles/central-alertas.css'
 
 const estados = [
@@ -30,6 +32,8 @@ const tipos = {
   VALIDADE_LOTE: { rotulo: 'Validade de lote', rota: '/estoque/lotes', acao: 'Abrir saldo do lote', parametro: 'saldo' },
   RECEBIMENTO_ATRASADO: { rotulo: 'Recebimento atrasado', rota: '/recebimentos/previsoes', acao: 'Abrir previsão', parametro: 'id' },
   DIVERGENCIA_RECEBIMENTO: { rotulo: 'Divergência de recebimento', rota: '/recebimentos/previsoes', acao: 'Abrir previsão', parametro: 'id' },
+  COLETA_ATRASADA: { rotulo: 'Coleta atrasada', rota: '/cargas', acao: 'Abrir carga', parametro: 'carga' },
+  ENTREGA_ATRASADA: { rotulo: 'Entrega atrasada', rota: '/cargas', acao: 'Abrir carga', parametro: 'carga' },
   DIVERGENCIA_INVENTARIO: { rotulo: 'Inventário', rota: '/estoque/inventario', acao: 'Abrir contagem', parametro: 'contagem' },
 } as const
 
@@ -53,6 +57,7 @@ export function CentralAlertasPage() {
   const [estado, setEstado] = useState<EstadoAlerta>('ABERTOS')
   const [tipo, setTipo] = useState<TipoAlerta | ''>('')
   const [pagina, setPagina] = useState(0)
+  const [emTratativa, setEmTratativa] = useState<AlertaOperacional | null>(null)
   const fila = useAlertasOperacionais(estado, tipo, pagina)
   const marcarLido = useMarcarAlertaLido()
 
@@ -132,6 +137,10 @@ export function CentralAlertasPage() {
                   </div>
                   <h3>{alerta.titulo}</h3>
                   <p>{alerta.detalhe}</p>
+                  {alerta.tratativa && <p>
+                    {alerta.tratativa.responsavel} · {formatarDataIso(alerta.tratativa.prazo)} · {SITUAÇÕES_TRATATIVA[alerta.tratativa.situacao]}
+                    {alerta.tratativa.atrasada && <strong className="badge badge--danger">Prazo vencido</strong>}
+                  </p>}
                   <small>
                     {alerta.resolvidoEm
                       ? `Resolvido em ${dataHora.format(new Date(alerta.resolvidoEm))} · ${tempoDecorrido(alerta.abertoEm, alerta.resolvidoEm)} em aberto`
@@ -140,6 +149,8 @@ export function CentralAlertasPage() {
                 </div>
                 <div className="central-alertas-acoes">
                   {acaoDoAlerta(alerta)}
+                  {(!alerta.resolvidoEm || alerta.tratativa) && <Button variant="secondary" size="sm"
+                    onClick={() => setEmTratativa(alerta)}>{alerta.resolvidoEm ? 'Ver tratativa' : 'Tratar alerta'}</Button>}
                   {!alerta.lido && !alerta.resolvidoEm && (
                     <Button variant="ghost" size="sm" iconLeft={<Eye size={15} aria-hidden="true" />}
                       loading={marcarLido.isPending && marcarLido.variables === alerta.id}
@@ -158,6 +169,7 @@ export function CentralAlertasPage() {
           <Button variant="secondary" size="sm" disabled={!fila.data?.temMais} onClick={() => setPagina(pagina + 1)}>Próxima</Button>
         </div>}
       </section>
+      {emTratativa && <TratativaAlerta alerta={emTratativa} fechar={() => setEmTratativa(null)} />}
     </section>
   )
 }

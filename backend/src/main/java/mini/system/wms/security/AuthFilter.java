@@ -73,6 +73,8 @@ public class AuthFilter {
             return;
         }
         if (ehLogin(caminho)) return;
+        // O PortalClienteResource valida o link revogável e configura o RLS antes de consultar qualquer pedido.
+        if (caminho.equals("/api/portal-cliente") || caminho.startsWith("/api/portal-cliente/")) return;
         if (caminho.equals("/api/integracao/v1/swagger.json")
                 && (HttpMethod.GET.equals(contexto.getMethod()) || HttpMethod.HEAD.equals(contexto.getMethod()))) {
             return;

@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import mini.system.wms.exception.ConflictException;
+import mini.system.wms.entity.Armazem;
 import mini.system.wms.util.HorarioOperacional;
 import mini.system.wms.security.AdministradorAutenticado;
 
@@ -43,6 +44,12 @@ public class VinculoTransferenciaResource {
     public void salvar(@Valid @NotNull Alteracao alteracao) {
         administrador.exigir();
         if (alteracao.origemId().equals(alteracao.destinoId())) throw new ConflictException("As unidades devem ser diferentes.");
+        var origem = em.find(Armazem.class, alteracao.origemId());
+        var destino = em.find(Armazem.class, alteracao.destinoId());
+        if (origem == null || destino == null) throw new ConflictException("Uma das unidades não existe.");
+        if (origem.demonstracao || destino.demonstracao) {
+            throw new ConflictException("Unidades de demonstração são isoladas de transferências entre unidades.");
+        }
         int resultado = em.createNativeQuery("""
                 insert into vinculo_transferencia (origem_id, destino_id, ativo, criado_em)
                 select o.id, d.id, :ativo, :agora from armazem o cross join armazem d

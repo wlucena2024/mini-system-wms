@@ -4,7 +4,7 @@
   gap: 12px;
 }
 
-.indicador--azul { --indicador-cor: var(--color-primary); }
+.indicador--azul { --indicador-cor: var(--color-chart-navy); }
 .indicador--vermelho { --indicador-cor: var(--color-danger); }
 .indicador--amarelo { --indicador-cor: var(--color-accent); }
 .indicador--verde { --indicador-cor: var(--color-success); }
@@ -76,8 +76,8 @@
   cursor: pointer;
 }
 
-.tracking-priorities__row:hover { background-color: #1a2d47; }
-.tracking-priorities__row:focus-visible { outline-color: #ffbb89; }
+.tracking-priorities__row:hover { background-color: var(--color-dark-hover); }
+.tracking-priorities__row:focus-visible { outline-color: var(--color-dark-focus); }
 .tracking-priorities__row > svg { color: #a4b8d3; }
 .tracking-priorities__row strong { font-size: var(--text-lg); font-variant-numeric: tabular-nums; }
 .tracking-priorities__row small { display: block; color: #afc1da; font-size: var(--text-xs); }
@@ -160,7 +160,7 @@
   width: 100%;
   height: 8px;
   margin-top: 4px;
-  accent-color: var(--color-primary);
+  accent-color: var(--color-chart-navy);
 }
 
 .dashboard-resumo-estoque { margin-top: 18px; }
@@ -174,6 +174,8 @@
 .dashboard-tabela {
   margin-top: 12px;
   overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
 }
 
 .dashboard-tabela th { white-space: nowrap; }

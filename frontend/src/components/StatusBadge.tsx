@@ -20,6 +20,9 @@ const TONE_BY_STATUS: Record<string, string> = {
   CONFIRMADO: 'success',
   // Expedição
   PENDENTE: 'warning',
+  PREPARADA: 'warning',
+  COLETADA: 'info',
+  ENTREGUE: 'success',
   // Situação de cadastro (produto)
   ATIVO: 'success',
   INATIVO: 'neutral',
@@ -42,6 +45,9 @@ const LABEL_BY_STATUS: Record<string, string> = {
   RASCUNHO: 'Rascunho',
   CONFIRMADO: 'Confirmado',
   PENDENTE: 'Pendente',
+  PREPARADA: 'Preparada',
+  COLETADA: 'Coletada',
+  ENTREGUE: 'Entregue',
   // Situação de cadastro (produto)
   ATIVO: 'Ativo',
   INATIVO: 'Inativo',
@@ -61,5 +67,5 @@ interface StatusBadgeProps {
 export function StatusBadge({ status }: StatusBadgeProps) {
   const tone = TONE_BY_STATUS[status] ?? 'neutral'
   const label = LABEL_BY_STATUS[status] ?? status
-  return <span className={`badge badge--${tone}`}>{label}</span>
+  return <span className={`badge status-badge badge--${tone}`}>{label}</span>
 }

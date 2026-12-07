@@ -15,12 +15,15 @@ import { AdminLoginPage } from './pages/AdminLoginPage'
 import { AdminHistoricoPage } from './pages/AdminHistoricoPage'
 import { AdminUsuariosPage, UsuariosOperacionaisPage } from './pages/AdminUsuariosPage'
 import { AlterarSenhaPage } from './pages/AlterarSenhaPage'
+import { AgendaDocasPage } from './pages/AgendaDocasPage'
 import { CentralAlertasPage } from './pages/CentralAlertasPage'
 import { DadosMestresPage } from './pages/DadosMestresPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { DashboardEstoquePage } from './pages/DashboardEstoquePage'
 import { DashboardFinanceiroPage } from './pages/DashboardFinanceiroPage'
+import { DashboardMetasPage } from './pages/DashboardMetasPage'
 import { DashboardOperacionalPage } from './pages/DashboardOperacionalPage'
+import { DemonstracaoPage } from './pages/DemonstracaoPage'
 import { LotesEstoquePage } from './pages/LotesEstoquePage'
 import { RastreabilidadeLotesPage } from './pages/RastreabilidadeLotesPage'
 import { EnderecamentoPage } from './pages/EnderecamentoPage'
@@ -39,7 +42,9 @@ import { ExpedicoesPage } from './pages/ExpedicoesPage'
 import { LoginPage } from './pages/LoginPage'
 import { HomePage } from './pages/HomePage'
 import { MovimentacoesPage } from './pages/MovimentacoesPage'
+import { MenuUnidadePage } from './pages/MenuUnidadePage'
 import { PedidosPage } from './pages/PedidosPage'
+import { PortalClientePage } from './pages/PortalClientePage'
 import { ProdutosPage } from './pages/ProdutosPage'
 import { PrevisoesRecebimentoPage } from './pages/PrevisoesRecebimentoPage'
 import { RecebimentosPage } from './pages/RecebimentosPage'
@@ -81,6 +86,7 @@ export function App() {
       {/* Públicas */}
       <Route index element={<HomePage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/portal-cliente" element={<PortalClientePage />} />
       {!slugDaPagina && <Route path="/admin/login" element={<AdminLoginPage />} />}
       <Route path={ROTA_LOGIN_COLETOR} element={<ColetorLoginPage />} />
       <Route path="/recebimentos/coletor" element={<RedirecionarColetor destino={ROTA_COLETOR_RECEBIMENTO} />} />
@@ -122,8 +128,11 @@ export function App() {
             <Route path="financeiro" element={<DashboardFinanceiroPage />} />
             <Route path="estoque" element={<DashboardEstoquePage />} />
             <Route path="operacional" element={<DashboardOperacionalPage />} />
+            <Route path="metas" element={<DashboardMetasPage />} />
           </Route>
           <Route path="alertas" element={<CentralAlertasPage />} />
+          <Route path="agenda-docas" element={<AgendaDocasPage />} />
+          <Route path="demonstracao" element={<DemonstracaoPage />} />
           <Route path="unidades" element={<UnidadesPage />} />
           <Route path="produtos" element={<ProdutosPage />} />
           <Route path="estoque" element={<EstoquePage />} />
@@ -152,6 +161,7 @@ export function App() {
           <Route path="configuracoes/dados-mestres/fornecedores" element={<DadosMestresPage key="fornecedores" papel="FORNECEDOR" />} />
           <Route path="configuracoes/dados-mestres/transportadoras" element={<DadosMestresPage key="transportadoras" papel="TRANSPORTADORA" />} />
           <Route path="configuracoes/usuarios" element={<UsuariosOperacionaisPage />} />
+          <Route path="configuracoes/menus" element={<MenuUnidadePage />} />
           <Route path="configuracoes/integracoes" element={<ConfiguracoesIntegracaoPage />} />
           <Route path="configuracoes/integracoes/logs" element={<LogsIntegracaoPage />} />
           <Route path="configuracoes/integracoes/documentacao" element={

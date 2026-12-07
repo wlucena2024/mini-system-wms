@@ -9,7 +9,7 @@ import mini.system.wms.entity.Usuario;
 public enum PermissaoTela {
     DASHBOARD(0), ALERTAS(1), UNIDADES(2), PRODUTOS(3), PEDIDOS(4), RESERVAS(5),
     RECEBIMENTOS(6), EXPEDICOES(7), ESTOQUE(8), MOVIMENTACOES(9), ESTRATEGIAS(10), ESTRATEGIAS_EDITAR(11),
-    INTEGRACOES(12), DADOS_MESTRES(13);
+    INTEGRACOES(12), DADOS_MESTRES(13), PORTARIA(14);
 
     private final long bit;
 
@@ -28,11 +28,12 @@ public enum PermissaoTela {
     }
 
     public static long efetivas(Usuario usuario) {
-        return switch (usuario.perfil) {
+        long permissoes = switch (usuario.perfil) {
             case MASTER -> 0;
             case SUPERVISOR -> usuario.permissoesTelas != null ? usuario.permissoesTelas & TODAS : TODAS;
             case OPERADOR -> usuario.permissoesTelas != null ? usuario.permissoesTelas : LEGADO;
         };
+        return usuario.armazem != null && usuario.armazem.demonstracao ? permissoes & ~INTEGRACOES.bit : permissoes;
     }
 
     public boolean permite(Usuario usuario) {

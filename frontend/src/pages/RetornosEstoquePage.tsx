@@ -5,6 +5,7 @@ import { get, post, postIdempotente } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { Button } from '../components/Button'
 import { SelecionarSaldoLote } from '../components/SelecionarSaldoLote'
+import { SolicitacoesDevolucao } from '../components/SolicitacoesDevolucao'
 import { EmptyState } from '../components/EmptyState'
 import { ErrorState } from '../components/ErrorState'
 import { Modal } from '../components/Modal'
@@ -22,7 +23,7 @@ interface PedidoRetorno {
 interface Retorno {
   id: number; pedidoNumero: string | null; produto: string; quantidade: number; estado: 'QUARENTENA' | Decisao
   motivo: string; registradoEm: string; registradoPor: string; decididoPor: string | null
-  codigoLote?: string | null; validade?: string | null; endereco?: string | null; requerLote?: boolean
+  codigoLote?: string | null; validade?: string | null; endereco?: string | null; requerLote?: boolean; solicitacaoId?: number | null
 }
 const BASE = '/retornos'
 
@@ -78,6 +79,7 @@ export function RetornosEstoquePage() {
     <section className="page">
       <PageHeader title="Devoluções e avarias" icon={Undo2}
         description="Registre itens em quarentena e acompanhe a decisão sobre cada entrada." highlight />
+      <SolicitacoesDevolucao />
       <section className="panel">
         <label className="field">
           <span className="field__label">Tipo de registro</span>
@@ -134,7 +136,8 @@ export function RetornosEstoquePage() {
         <table className="table">
           <thead><tr><th>Origem</th><th>Produto</th><th>Qtd.</th><th>Motivo</th><th>Situação</th></tr></thead>
           <tbody>{lista.data.map((r) => <tr key={r.id}>
-            <td>{r.pedidoNumero ?? 'Avaria'}</td><td>{r.produto}{r.codigoLote && <span className="cell-sub">Lote {r.codigoLote}
+            <td>{r.pedidoNumero ?? 'Avaria'}{r.solicitacaoId && <span className="cell-sub">Solicitação #{r.solicitacaoId}</span>}</td>
+            <td>{r.produto}{r.codigoLote && <span className="cell-sub">Lote {r.codigoLote}
               {r.validade && ' · ' + r.validade.split('-').reverse().join('/')}
               {!r.pedidoNumero && ' · ' + (r.endereco ?? 'Sem endereço')}
             </span>}</td><td>{r.quantidade}</td>

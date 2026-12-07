@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Users } from 'lucide-react'
 import { listarEntidades, PAPEIS_ENTIDADE, salvarEntidade } from '../api/dadosMestres'
 import type { CadastroEntidade, Entidade, PapelEntidade } from '../api/dadosMestres'
+import { useAuth } from '../auth/AuthContext'
+import { AcessoPortalCliente } from '../components/AcessoPortalCliente'
 import { Button } from '../components/Button'
 import { ErrorState } from '../components/ErrorState'
 import { Modal } from '../components/Modal'
@@ -21,6 +23,8 @@ const campos = [
 export function DadosMestresPage({ papel }: { papel: PapelEntidade }) {
   const categoria = PAPEIS_ENTIDADE[papel]
   const cache = useQueryClient()
+  const { usuario } = useAuth()
+  const [portal, setPortal] = useState<Entidade | null>(null)
   const [busca, setBusca] = useState('')
   const [pagina, setPagina] = useState(0)
   const [form, setForm] = useState<CadastroEntidade | null>(null)
@@ -70,10 +74,15 @@ export function DadosMestresPage({ papel }: { papel: PapelEntidade }) {
             <td>{e.nome}{e.endereco && <span className="cell-sub">{e.endereco}</span>}</td>
             <td>{e.documento ?? '—'}</td><td>{e.email ?? '—'}{e.telefone && <span className="cell-sub">{e.telefone}</span>}</td>
             <td>{e.papeis.map((p) => PAPEIS_ENTIDADE[p].singular).join(', ')}</td><td>{e.ativo ? 'Ativo' : 'Inativo'}</td>
-            <td><Button variant="secondary" size="sm" onClick={() => abrir(e)}>Editar<span className="sr-only"> {e.nome}</span></Button></td>
+            <td className="table__actions">
+              <Button variant="secondary" size="sm" onClick={() => abrir(e)}>Editar<span className="sr-only"> {e.nome}</span></Button>
+              {papel === 'CLIENTE' && e.ativo && usuario?.perfil === 'SUPERVISOR' &&
+                <Button variant="secondary" size="sm" onClick={() => setPortal(e)}>Acesso ao portal<span className="sr-only"> {e.nome}</span></Button>}
+            </td>
           </tr>)}</tbody>
         </table>}
       </TablePanel>
+      {portal && <AcessoPortalCliente cliente={portal} fechar={() => setPortal(null)} />}
       {(pagina > 0 || lista.data?.length === 50) && <div className="filters__actions">
         <Button variant="secondary" disabled={!pagina || lista.isFetching} onClick={() => setPagina(pagina - 1)}>Anterior</Button>
         <span>Página {pagina + 1}</span>

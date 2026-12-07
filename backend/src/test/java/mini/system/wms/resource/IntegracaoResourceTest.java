@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -26,6 +27,8 @@ import mini.system.wms.entity.enums.PerfilUsuario;
 import mini.system.wms.entity.enums.TipoArmazem;
 import mini.system.wms.entity.enums.TipoDocumento;
 import mini.system.wms.security.JwtService;
+import mini.system.wms.security.SenhaService;
+import mini.system.wms.util.HorarioOperacional;
 
 @QuarkusTest
 @TestProfile(IsolamentoArmazemResourceTest.Autenticado.class)
@@ -40,6 +43,7 @@ class IntegracaoResourceTest {
 
     @Inject EntityManager em;
     @Inject JwtService jwt;
+    @Inject SenhaService senhas;
 
     @Test
     void acompanhaPrevisaoPorProdutoComAtrasoEExcedente() {
@@ -134,6 +138,7 @@ class IntegracaoResourceTest {
         String slug = given().auth().oauth2(loja.token()).get("/api/auth/eu").then().statusCode(200).extract().path("armazemSlug");
         String tela = "/api/" + slug + "/catalogo/dados-mestres";
         String api = "/api/" + slug + "/integracoes/v1";
+        String cargas = "/api/" + slug + "/cargas";
         String token = chave(loja, List.of("DADOS_MESTRES_LEITURA", "DADOS_MESTRES_ESCRITA",
                 "PEDIDOS", "ESTOQUE_AJUSTE", "RECEBIMENTOS", "EXPEDICAO")).getString("token");
         String leitura = chave(loja, List.of("DADOS_MESTRES_LEITURA")).getString("token");
@@ -155,7 +160,7 @@ class IntegracaoResourceTest {
         api(token, Map.of("codigoProduto", sku, "quantidade", 4, "motivo", "Estoque QA"))
                 .post(api + "/ajustes-estoque").then().statusCode(201);
         var itens = List.of(Map.of("codigoProduto", sku, "quantidade", 1, "custoUnitario", 10));
-        int pedido = api(token, Map.of("tipo", "FISICO", "canalOperacional", "BALCAO", "clienteId", id, "itens", itens))
+        int pedido = api(token, Map.of("tipo", "FISICO", "clienteId", id, "itens", itens))
                 .post(api + "/pedidos").then().statusCode(201).body("clienteId", equalTo(id))
                 .body("cliente", equalTo("Parceiro QA")).extract().path("id");
         api(token, Map.of("fornecedorId", id, "notaFiscal", "NF-QA", "itens", itens)).post(api + "/recebimentos").then().statusCode(201)
@@ -168,15 +173,277 @@ class IntegracaoResourceTest {
         api(token, alteracao).put(api + "/dados-mestres/{id}", id).then().statusCode(200);
         api(token, Map.of("fornecedorId", id, "notaFiscal", "NF-QA", "itens", itens))
                 .post(api + "/recebimentos").then().statusCode(409);
+        int retirada = api(token, Map.of("tipo", "FISICO", "canalOperacional", "BALCAO", "clienteId", id, "itens", itens))
+                .post(api + "/pedidos").then().statusCode(201).extract().path("id");
+        int expedicaoBalcao = api(token, Map.of("pedidoId", retirada))
+                .post(api + "/expedicoes").then().statusCode(201).extract().path("id");
+        api(token, Map.of()).post(api + "/expedicoes/{id}/confirmar", expedicaoBalcao).then().statusCode(200);
+
+        given().auth().oauth2(loja.token()).get(cargas + "/expedicoes").then().statusCode(200)
+                .body("id", allOf(hasItem(expedicao), not(hasItem(expedicaoBalcao))))
+                .body("find { it.id == " + expedicao + " }.expedidoEm", notNullValue());
         given().auth().oauth2(loja.token()).contentType(ContentType.JSON)
-                .body(Map.of("transportadoraId", id, "expedicoes", List.of(expedicao))).post("/api/" + slug + "/cargas")
-                .then().statusCode(200);
+                .body(Map.of("transportadoraId", id, "expedicoes", List.of(expedicaoBalcao))).post(cargas)
+                .then().statusCode(409).body("message", containsString("retirada no balcão"));
+        given().auth().oauth2(loja.token()).get(cargas + "/pendencias").then().statusCode(200)
+                .body("totais.CARGA", equalTo(1)).body("registros.id", contains(expedicao));
+        String ontem = HorarioOperacional.hoje().minusDays(1).toString();
+        String estrategia = "/api/" + slug + "/estrategias/rastreio";
+        api(loja.token(), Map.of("automatico", true, "prefixo", "TST-", "proximo", 37, "digitos", 4))
+                .put(estrategia).then().statusCode(200).body("proximo", equalTo(37));
+        UUID chaveCarga = UUID.randomUUID();
+        var preparacao = Map.of("transportadoraId", id, "expedicoes", List.of(expedicao),
+                "coletaPrevista", ontem, "entregaPrevista", ontem);
+        int carga = given().auth().oauth2(loja.token()).contentType(ContentType.JSON)
+                .header("Idempotency-Key", chaveCarga).body(preparacao).post(cargas)
+                .then().statusCode(200).extract().as(Integer.class);
+        given().auth().oauth2(loja.token()).contentType(ContentType.JSON)
+                .header("Idempotency-Key", chaveCarga).body(preparacao).post(cargas)
+                .then().statusCode(200).body(equalTo(String.valueOf(carga)));
+        given().auth().oauth2(loja.token()).get(cargas + "/{id}", carga).then().statusCode(200)
+                .body("carga.rastreio", equalTo("TST-0037")).body("carga.rastreioInterno", equalTo("TST-0037"));
+        given().auth().oauth2(loja.token()).get(estrategia).then().statusCode(200).body("proximo", equalTo(38));
+        validarAgendaDaCarga(loja, slug, carga);
+        given().auth().oauth2(loja.token()).contentType(ContentType.JSON)
+                .post(cargas + "/{id}/expedicoes/{expedicao}", carga, expedicaoBalcao)
+                .then().statusCode(409).body("message", containsString("retirada no balcão"));
+        given().auth().oauth2(loja.token()).get(cargas + "/expedicoes").then().statusCode(200).body("id", empty());
+        given().auth().oauth2(loja.token()).queryParam("etapa", "COLETA").queryParam("transportadora", "RENOMEADO")
+                .get(cargas + "/pendencias").then().statusCode(200).body("totais.CARGA", equalTo(0))
+                .body("totais.COLETA", equalTo(1)).body("registros.id", contains(carga))
+                .body("registros.atrasada", contains(true));
+        given().auth().oauth2(loja.token()).queryParam("etapa", "COLETA").queryParam("transportadora", "Outra")
+                .get(cargas + "/pendencias").then().statusCode(200).body("totais.COLETA", equalTo(0));
+        String central = "/api/" + slug + "/alertas/central";
+        int alerta = given().auth().oauth2(loja.token()).queryParam("tipo", "COLETA_ATRASADA")
+                .get(central).then().statusCode(200).body("alertas.destinoId", hasItem(carga)).extract().path("alertas[0].id");
+        String tratativa = central + "/" + alerta + "/tratativa";
+        String operador = operador(loja, false);
+        int responsavel = given().auth().oauth2(operador).get("/api/auth/eu").then().statusCode(200).extract().path("id");
+        var acao = Map.of("revisao", 0, "responsavelId", responsavel, "proximaAcao", "Ligar para a transportadora",
+                "prazo", ontem, "situacao", "PENDENTE");
+        api(operador, acao).put(tratativa).then().statusCode(403);
+        api(loja.token(), acao).put(tratativa).then().statusCode(200).body("historico[0].responsavelId", equalTo(responsavel));
+        given().auth().oauth2(loja.token()).queryParam("tipo", "COLETA_ATRASADA").get(central).then().statusCode(200)
+                .body("alertas[0].tratativa.atrasada", equalTo(true));
+        api(operador, Map.of("revisao", 1, "responsavelId", responsavel, "proximaAcao", "Ligação registrada",
+                "prazo", ontem, "situacao", "ACAO_CONCLUIDA")).put(tratativa).then().statusCode(200)
+                .body("historico.size()", equalTo(2));
+        given().auth().oauth2(loja.token()).contentType(ContentType.JSON).body(Map.of("evento", "COLETA"))
+                .post(cargas + "/{id}/eventos", carga).then().statusCode(200);
+        given().auth().oauth2(loja.token()).contentType(ContentType.JSON)
+                .body(Map.of("evento", "OCORRENCIA", "observacao", "Veículo aguardando liberação"))
+                .post(cargas + "/{id}/eventos", carga).then().statusCode(200);
+        given().auth().oauth2(loja.token()).queryParam("etapa", "ENTREGA")
+                .get(cargas + "/pendencias").then().statusCode(200).body("totais.COLETA", equalTo(0))
+                .body("registros.id", contains(carga)).body("registros.minutos", contains(notNullValue()))
+                .body("registros.ocorrencia", contains("Veículo aguardando liberação"));
+        String hoje = HorarioOperacional.hoje().toString();
+        given().auth().oauth2(loja.token()).contentType(ContentType.JSON).body(Map.of("entregaPrevista", hoje))
+                .put(cargas + "/{id}/prazos", carga).then().statusCode(200)
+                .body("carga.coletaPrevista", equalTo(ontem)).body("carga.entregaPrevista", equalTo(hoje));
+        given().auth().oauth2(loja.token()).queryParam("etapa", "ENTREGA")
+                .get(cargas + "/pendencias").then().statusCode(200).body("registros.atrasada", contains(false));
+        given().auth().oauth2(loja.token()).contentType(ContentType.JSON).body(Map.of("evento", "ENTREGA"))
+                .post(cargas + "/{id}/eventos", carga).then().statusCode(200);
+        given().auth().oauth2(loja.token()).queryParam("etapa", "ENTREGA").get(cargas + "/pendencias")
+                .then().statusCode(200).body("totais.ENTREGA", equalTo(0));
+        given().auth().oauth2(loja.token()).get("/api/" + slug + "/dashboard/metas/TRANSPORTE").then().statusCode(200)
+                .body("realizado", equalTo(1)).body("dias.realizado", contains(1));
+        testarPortalEDevolucao(loja, outra, slug, id, pedido, carga);
         alteracao.put("ativo", false);
         api(token, alteracao).put(api + "/dados-mestres/{id}", id).then().statusCode(200);
         given().auth().oauth2(leitura).get(api + "/dados-mestres/{id}", id).then().statusCode(200).body("ativo", equalTo(false));
         given().auth().oauth2(token).get(api + "/pedidos/{id}", pedido).then().statusCode(200)
                 .body("cliente", equalTo("Parceiro QA"));
         api(token, Map.of("tipo", "FISICO", "clienteId", id, "itens", itens)).post(api + "/pedidos").then().statusCode(409);
+    }
+
+    private static void validarAgendaDaCarga(Unidade loja, String slug, int carga) {
+        String rota = "/api/" + slug + "/agenda-docas";
+        int doca = api(loja.token(), Map.of("nome", "Doca 01")).post(rota + "/docas")
+                .then().statusCode(200).extract().path("id");
+        String data = HorarioOperacional.hoje().toString();
+        var dados = Map.of("docaId", doca, "tipo", "CARGA", "referenciaId", carga, "placa", "ABC1D23",
+                "inicio", data + "T08:00", "fim", data + "T09:00");
+        int id = api(loja.token(), dados).post(rota).then().statusCode(200).extract().as(Integer.class);
+        api(loja.token(), dados).post(rota).then().statusCode(409).body("message", containsString("já está reservada"));
+        api(loja.token(), Map.of("estado", "SAIU")).put(rota + "/{id}/estado", id).then().statusCode(409);
+        for (String estado : List.of("CHEGOU", "EM_OPERACAO", "SAIU")) {
+            api(loja.token(), Map.of("estado", estado)).put(rota + "/{id}/estado", id).then().statusCode(204);
+        }
+        given().auth().oauth2(loja.token()).queryParam("dia", data).get(rota).then().statusCode(200)
+                .body("horarios[0].estado", equalTo("SAIU")).body("horarios[0].saida", notNullValue());
+    }
+
+    private static void testarPortalEDevolucao(Unidade loja, Unidade outra, String slug, int cliente, int pedido, int carga) {
+        String prefixo = "/api/" + slug;
+        String gestao = prefixo + "/catalogo/dados-mestres/" + cliente + "/portal";
+        String portal = prefixo + "/portal-cliente";
+        String link = given().auth().oauth2(loja.token()).post(gestao).then().statusCode(200)
+                .header("Cache-Control", "no-store").extract().path("caminho");
+        String token = link.substring(link.indexOf('#') + 1);
+        given().get(portal).then().statusCode(401);
+        given().auth().oauth2(token).get(portal).then().statusCode(200).body("pedidos.id", hasItem(pedido));
+        String slugOutra = given().auth().oauth2(outra.token()).get("/api/auth/eu").then().statusCode(200).extract().path("armazemSlug");
+        given().auth().oauth2(token).get("/api/" + slugOutra + "/portal-cliente").then().statusCode(401);
+        int outroCliente = api(loja.token(), Map.of("nome", "Cliente sem pedidos QA", "papeis", List.of("CLIENTE"), "ativo", true))
+                .post(prefixo + "/catalogo/dados-mestres").then().statusCode(201).extract().path("id");
+        String outroLink = given().auth().oauth2(loja.token()).post(prefixo + "/catalogo/dados-mestres/" + outroCliente + "/portal")
+                .then().statusCode(200).extract().path("caminho");
+        String outroToken = outroLink.substring(outroLink.indexOf('#') + 1);
+        String pedidoPortal = portal + "/pedidos/" + pedido;
+        given().auth().oauth2(outroToken).get(pedidoPortal).then().statusCode(404);
+        byte[] anexo = "%PDF-1.4\n%%EOF".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        api(loja.token(), Map.of("recebidoPor", "Recebedor de Teste",
+                "anexo", java.util.Base64.getEncoder().encodeToString(anexo)))
+                .put(prefixo + "/cargas/{carga}/comprovantes/{pedido}", carga, pedido).then().statusCode(200);
+        var detalhe = given().auth().oauth2(token).get(pedidoPortal).then().statusCode(200)
+                .body("pedido.rastreio", equalTo("TST-0037")).body("pedido.comprovante", equalTo(true)).extract().jsonPath();
+        assertEquals(java.util.Arrays.toString(anexo), java.util.Arrays.toString(given().auth().oauth2(token)
+                .get(pedidoPortal + "/comprovante").then().statusCode(200).contentType("application/pdf")
+                .header("Content-Disposition", containsString("attachment")).extract().asByteArray()));
+        given().auth().oauth2(outroToken).get(pedidoPortal + "/comprovante").then().statusCode(404);
+        int produto = detalhe.getInt("itens[0].produtoId");
+        String devolucao = pedidoPortal + "/devolucoes";
+        var itens = List.of(Map.of("produtoId", produto, "quantidade", 1));
+        var dados = Map.of("motivo", "Produto devolvido", "itens", itens);
+        int solicitacao = api(token, dados).post(devolucao).then().statusCode(200)
+                .body("estado", equalTo("SOLICITADA")).extract().path("id");
+        api(token, dados).post(devolucao).then().statusCode(409);
+        String interna = prefixo + "/retornos/solicitacoes/" + solicitacao;
+        api(loja.token(), Map.of("aprovada", true)).put(interna + "/decisao").then().statusCode(204);
+        api(loja.token(), Map.of("itens", itens)).put(interna + "/recebimento").then().statusCode(204);
+        given().auth().oauth2(loja.token()).get(prefixo + "/retornos").then().statusCode(200)
+                .body("solicitacaoId", hasItem(solicitacao)).body("estado", hasItem("QUARENTENA"));
+        given().auth().oauth2(token).get(pedidoPortal).then().statusCode(200)
+                .body("devolucoes[0].estado", equalTo("RECEBIDA"));
+        given().auth().oauth2(loja.token()).delete(gestao).then().statusCode(204);
+        given().auth().oauth2(token).get(portal).then().statusCode(401);
+    }
+
+    @Test
+    void metasSaoMensaisIsoladasEEditadasPelaSupervisao() {
+        var loja = unidade(TipoArmazem.LOJA);
+        var outra = unidade(TipoArmazem.LOJA);
+        String operador = operador(loja, false);
+        String delegado = operador(loja, true);
+        String meta = "/api/dashboard/metas/RECEBIMENTO";
+        String mes = YearMonth.from(HorarioOperacional.hoje()).toString();
+        dadosMeta(operador, 40, 0).queryParam("mes", mes).put(meta).then().statusCode(403);
+        dadosMeta(loja.token(), 40, 0).queryParam("mes", mes).put(meta).then().statusCode(200)
+                .body("meta.versao", equalTo(1)).body("podeEditar", equalTo(true));
+        given().auth().oauth2(operador).queryParam("mes", mes).get(meta).then().statusCode(200)
+                .body("meta.versao", equalTo(1)).body("podeEditar", equalTo(false));
+        dadosMeta(delegado, 45, 1).queryParam("mes", mes).put(meta).then().statusCode(200)
+                .body("meta.versao", equalTo(2)).body("podeEditar", equalTo(true));
+        dadosMeta(loja.token(), 60, 1).queryParam("mes", mes).put(meta).then().statusCode(409);
+        given().auth().oauth2(outra.token()).queryParam("mes", mes).get(meta).then().statusCode(200)
+                .body("meta", nullValue());
+        given().auth().oauth2(loja.token()).queryParam("mes", YearMonth.parse(mes).minusMonths(1).toString())
+                .get(meta).then().statusCode(200).body("meta", nullValue());
+        String passado = YearMonth.parse(mes).minusMonths(1).toString();
+        dadosMeta(loja.token(), 20, 0).queryParam("mes", passado).put(meta).then().statusCode(200).body("podeFechar", equalTo(true));
+        api(operador, Map.of("versao", 1, "justificativa", "Teste")).queryParam("mes", passado)
+                .put(meta + "/fechamento").then().statusCode(403);
+        api(delegado, Map.of("versao", 1)).queryParam("mes", passado).put(meta + "/fechamento").then().statusCode(422);
+        api(delegado, Map.of("versao", 1, "justificativa", "Operação em implantação")).queryParam("mes", passado)
+                .put(meta + "/fechamento").then().statusCode(200).body("podeEditar", equalTo(false))
+                .body("fechamento.justificativa", equalTo("Operação em implantação"));
+        dadosMeta(loja.token(), 30, 2).queryParam("mes", passado).put(meta).then().statusCode(409);
+        given().auth().oauth2(operador).queryParam("mes", mes).get(meta).then().statusCode(200)
+                .body("comparacao[0].mes", equalTo(passado));
+        given().auth().oauth2(loja.token()).queryParam("mes", "2026-13").get(meta).then().statusCode(422);
+        for (String area : List.of("PEDIDOS", "SEPARACAO", "CONFERENCIA", "EXPEDICAO", "ESTOQUE", "FINANCEIRO")) {
+            given().auth().oauth2(loja.token()).get("/api/dashboard/metas/" + area).then().statusCode(200)
+                    .body("dias", empty());
+        }
+    }
+
+    @Test
+    void personalizaMenuApenasComSenhaDoTitular() {
+        String senha = "Senha-teste-" + UUID.randomUUID();
+        var loja = unidade(TipoArmazem.LOJA, senhas.gerarHash(senha));
+        var outra = unidade(TipoArmazem.LOJA);
+        String delegado = operador(loja, true);
+        String slug = given().auth().oauth2(loja.token()).get("/api/auth/eu").then().statusCode(200).extract().path("armazemSlug");
+        String menu = "/api/" + slug + "/menu";
+        api(delegado, Map.of("senha", senha)).post(menu + "/autorizar").then().statusCode(403);
+        api(loja.token(), Map.of("senha", "errada")).post(menu + "/autorizar").then().statusCode(403);
+        String codigo = api(loja.token(), Map.of("senha", senha)).post(menu + "/autorizar")
+                .then().statusCode(200).header("Cache-Control", "no-store").extract().path("codigo");
+        var preferencias = Map.of("grupos", List.of(Map.of("nome", "Prioridades", "rotas", List.of("/pedidos"))),
+                "atalhos", List.of("/pedidos"), "ocultas", List.of("/estoque"));
+        api(loja.token(), Map.of("codigo", UUID.randomUUID(), "versao", 0, "preferencias", preferencias))
+                .put(menu).then().statusCode(403);
+        api(loja.token(), Map.of("codigo", codigo, "versao", 0, "preferencias", preferencias))
+                .put(menu).then().statusCode(200).body("versao", equalTo(1));
+        given().auth().oauth2(delegado).get(menu).then().statusCode(200)
+                .body("preferencias.grupos[0].nome", equalTo("Prioridades"));
+        given().auth().oauth2(outra.token()).get("/api/menu").then().statusCode(200).body("versao", equalTo(0));
+    }
+
+    @Test
+    void demonstraOperacaoCompletaEmUnidadeIsolada() {
+        var real = unidade(TipoArmazem.ARMAZEM);
+        String master = QuarkusTransaction.requiringNew().call(() -> jwt.emitirMasterVerificado(em.createQuery(
+                "from Usuario where perfil = :perfil and ativo = true", Usuario.class)
+                .setParameter("perfil", PerfilUsuario.MASTER).setMaxResults(1).getSingleResult()).token());
+        given().auth().oauth2(real.token()).get("/api/demonstracao").then().statusCode(403);
+        var demo = given().auth().oauth2(master).post("/api/admin/armazens/demonstracao")
+                .then().statusCode(201).body("unidade.demonstracao", equalTo(true)).extract().jsonPath();
+        int id = demo.getInt("unidade.id");
+        api(master, Map.of("origemId", real.id(), "destinoId", id, "ativo", true))
+                .put("/api/admin/transferencias/vinculos").then().statusCode(409);
+        String base = "/api/" + demo.getString("unidade.slug");
+        String temporario = given().contentType(ContentType.JSON)
+                .body(Map.of("login", demo.getString("acesso.login"), "senha", demo.getString("acesso.senhaTemporaria")))
+                .post(base + "/auth/login").then().statusCode(200).body("usuario.trocaSenhaObrigatoria", equalTo(true))
+                .extract().path("token");
+        String supervisor = api(temporario, Map.of("novaSenha", "Senha-demo-QA-" + UUID.randomUUID()))
+                .post(base + "/auth/alterar-senha").then().statusCode(200).extract().path("token");
+        given().auth().oauth2(supervisor).get(base + "/integracoes/credenciais").then().statusCode(403);
+        var cenario = given().auth().oauth2(supervisor).post(base + "/demonstracao/cenario")
+                .then().statusCode(200).body("cenario.recebimentoStatus", equalTo("RASCUNHO"))
+                .body("cenario.pedidoStatus", equalTo("RESERVADO")).extract().jsonPath();
+        int pedido = cenario.getInt("cenario.pedidoId");
+        int nota = cenario.getInt("cenario.recebimentoId");
+        String ean = cenario.getString("cenario.ean");
+        int endereco = Integer.parseInt(cenario.getString("cenario.etiquetaEndereco").substring(1));
+        given().auth().oauth2(supervisor).post(base + "/demonstracao/cenario").then().statusCode(200)
+                .body("cenario.pedidoId", equalTo(pedido)).body("cenario.recebimentoId", equalTo(nota));
+        given().auth().oauth2(real.token()).get("/api/pedidos/{id}", pedido).then().statusCode(404);
+        for (int i = 0; i < 6; i++) {
+            api(supervisor, Map.of("ean13", ean, "variacao", 1))
+                    .post(base + "/recebimentos/{id}/coletor/conferir", nota).then().statusCode(200);
+        }
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .post(base + "/recebimentos/{id}/coletor/concluir", nota).then().statusCode(200);
+        String separacao = base + "/expedicoes/coletor/separacao/" + pedido;
+        for (int i = 0; i < 3; i++) {
+            api(supervisor, Map.of("codigo", ean, "enderecoId", endereco)).post(separacao + "/ler").then().statusCode(200);
+        }
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON).post(separacao + "/concluir").then().statusCode(204);
+        String checkout = base + "/expedicoes/checkout/" + pedido;
+        var volume = api(supervisor, Map.of()).post(checkout + "/volumes").then().statusCode(200).extract().jsonPath();
+        String etiqueta = volume.getString("volumes[0].codigo");
+        api(supervisor, Map.of("codigo", ean, "embalagens", 3))
+                .post(checkout + "/volumes/{volume}/itens", volume.getInt("volumes[0].id")).then().statusCode(200);
+        int expedicao = given().auth().oauth2(supervisor).contentType(ContentType.JSON).post(checkout + "/concluir")
+                .then().statusCode(200).extract().path("expedicaoId");
+        String saida = base + "/expedicoes/coletor/expedicao/" + expedicao;
+        api(supervisor, Map.of("codigo", etiqueta)).post(saida + "/ler").then().statusCode(200);
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON).post(saida + "/concluir").then().statusCode(204);
+        int carga = api(supervisor, Map.of("transportadora", "Transportadora Fictícia", "expedicoes", List.of(expedicao)))
+                .post(base + "/cargas").then().statusCode(200).extract().as(Integer.class);
+        String detalhes = base + "/cargas/" + carga;
+        api(supervisor, Map.of("codigo", etiqueta)).post(detalhes + "/carregamento/ler").then().statusCode(200);
+        given().auth().oauth2(supervisor).contentType(ContentType.JSON)
+                .post(detalhes + "/carregamento/concluir").then().statusCode(200);
+        api(supervisor, Map.of("evento", "COLETA")).post(detalhes + "/eventos").then().statusCode(200);
+        api(supervisor, Map.of("evento", "ENTREGA")).post(detalhes + "/eventos").then().statusCode(200);
+        given().auth().oauth2(supervisor).get(base + "/demonstracao").then().statusCode(200)
+                .body("cenario.recebimentoStatus", equalTo("CONFIRMADO")).body("cenario.cargaEstado", equalTo("ENTREGUE"));
     }
 
     @Test
@@ -311,6 +578,10 @@ class IntegracaoResourceTest {
     }
 
     private Unidade unidade(TipoArmazem tipo) {
+        return unidade(tipo, "fixture-descartavel");
+    }
+
+    private Unidade unidade(TipoArmazem tipo, String senhaHash) {
         return QuarkusTransaction.requiringNew().call(() -> {
             var unidade = new Armazem();
             unidade.tipo = tipo;
@@ -328,11 +599,31 @@ class IntegracaoResourceTest {
             supervisor.nome = "Supervisor QA";
             supervisor.login = "qa-integracao-" + UUID.randomUUID();
             supervisor.perfil = PerfilUsuario.SUPERVISOR;
-            supervisor.senhaHash = "fixture-descartavel";
+            supervisor.senhaHash = senhaHash;
             supervisor.criadoEm = LocalDateTime.now();
             em.persist(supervisor);
             return new Unidade(unidade.id, jwt.emitir(supervisor).token());
         });
+    }
+
+    private String operador(Unidade unidade, boolean delegado) {
+        return QuarkusTransaction.requiringNew().call(() -> {
+            var operador = new Usuario();
+            operador.armazem = em.getReference(Armazem.class, unidade.id());
+            operador.nome = "Operador QA";
+            operador.login = "qa-metas-" + UUID.randomUUID();
+            operador.perfil = PerfilUsuario.OPERADOR;
+            operador.gerenciaUsuarios = delegado;
+            operador.senhaHash = "fixture-descartavel";
+            operador.criadoEm = LocalDateTime.now();
+            em.persist(operador);
+            return jwt.emitir(operador).token();
+        });
+    }
+
+    private static RequestSpecification dadosMeta(String token, int objetivo, long versao) {
+        return given().auth().oauth2(token).contentType(ContentType.JSON)
+                .body(Map.of("objetivo", objetivo, "versao", versao));
     }
 
     private static io.restassured.path.json.JsonPath chave(Unidade unidade, List<String> escopos) {

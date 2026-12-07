@@ -11,7 +11,7 @@
 
 .central-alertas-resumo .stat-card:hover,
 .central-alertas-resumo .stat-card[aria-pressed="true"] {
-  border-color: var(--color-primary);
+  border-color: var(--color-chart-navy);
 }
 
 .central-alertas-resumo .stat-card[aria-pressed="true"] {

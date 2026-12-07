@@ -44,7 +44,8 @@ public class RetornoEstoqueResource {
             List<LoteEstoqueService.LoteExpedido> lotes) {}
     public record PedidoParaDevolucao(Long id, String numero, List<ItemPedido> itens) {}
     public record Registro(long id, String pedidoNumero, String produto, int quantidade, String estado, String motivo,
-            LocalDateTime registradoEm, String registradoPor, LocalDateTime decididoEm, String decididoPor, String codigoLote, java.time.LocalDate validade, String endereco, boolean requerLote) {}
+            LocalDateTime registradoEm, String registradoPor, LocalDateTime decididoEm, String decididoPor, String codigoLote,
+            java.time.LocalDate validade, String endereco, boolean requerLote, Long solicitacaoId) {}
 
     private final EntityManager em;
     private final MovimentacaoEstoqueService estoque;
@@ -67,7 +68,7 @@ public class RetornoEstoqueResource {
         List<Object[]> rows = em.createNativeQuery("""
                 select r.id, p.numero, pr.codigo || ' · ' || pr.nome, r.quantidade, r.estado, r.motivo, r.registrado_em,
                     r.registrado_por, r.decidido_em, r.decidido_por, l.codigo, l.validade, e.codigo,
-                    r.pedido_id is not null and pr.controla_lote and r.saldo_lote_id is null
+                    r.pedido_id is not null and pr.controla_lote and r.saldo_lote_id is null, r.solicitacao_id
                 from retorno_estoque r join produto pr on pr.id = r.produto_id
                 left join pedido p on p.id = r.pedido_id
                 left join saldo_lote s on s.id = r.saldo_lote_id
@@ -76,7 +77,8 @@ public class RetornoEstoqueResource {
                 """).setFirstResult(pagina * 50).setMaxResults(50).getResultList();
         return rows.stream().map(r -> new Registro(numero(r[0]), (String) r[1], (String) r[2],
                 (int) numero(r[3]), (String) r[4], (String) r[5], horario(r[6]), (String) r[7],
-                horario(r[8]), (String) r[9], (String) r[10], LoteEstoqueService.data(r[11]), (String) r[12], (boolean) r[13])).toList();
+                horario(r[8]), (String) r[9], (String) r[10], LoteEstoqueService.data(r[11]), (String) r[12],
+                (boolean) r[13], r[14] == null ? null : numero(r[14]))).toList();
     }
 
     @GET

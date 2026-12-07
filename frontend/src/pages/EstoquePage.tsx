@@ -61,7 +61,7 @@ export function EstoquePage() {
 
             {query.isSuccess && saldos.length > 0 && (
                 <TablePanel title="Saldos por produto" count={saldos.length}>
-                    <table className="table">
+                    <table className="table table--cards" role="table">
                         <thead>
                         <tr>
                             <th>Código</th>
@@ -81,15 +81,15 @@ export function EstoquePage() {
                             const baixo = isEstoqueBaixo(produto)
                             return (
                                 <tr key={produto.id} className={baixo ? 'row--alert' : undefined}>
-                                    <td>{produto.codigo}</td>
-                                    <td>{produto.nome}</td>
-                                    <td className="table__num">{produto.saldoFisico}</td>
-                                    <td className="table__num">{produto.saldoReservado}</td>
-                                    <td className="table__num">{produto.saldoDisponivel}</td>
-                                    <td className="table__num">{produto.estoqueMinimo ?? '-'}</td>
-                                    <td className="table__num">{formatarCustoUnitario(produto.custoMedioUnitario)}</td>
-                                    <td className="table__num">{produto.valorEstoque == null ? 'Sem custo' : formatarMoeda(produto.valorEstoque)}</td>
-                                    <td>
+                                    <td data-label="Código"><span className="table__identifier">{produto.codigo}</span></td>
+                                    <td className="table__identity" data-label="Produto">{produto.nome}</td>
+                                    <td className="table__num" data-label="Físico">{produto.saldoFisico}</td>
+                                    <td className="table__num" data-label="Reservado">{produto.saldoReservado}</td>
+                                    <td className="table__num" data-label="Disponível">{produto.saldoDisponivel}</td>
+                                    <td className="table__num" data-label="Mínimo">{produto.estoqueMinimo ?? '-'}</td>
+                                    <td className="table__num" data-label="Custo médio unit.">{formatarCustoUnitario(produto.custoMedioUnitario)}</td>
+                                    <td className="table__num" data-label="Valor em estoque">{produto.valorEstoque == null ? 'Sem custo' : formatarMoeda(produto.valorEstoque)}</td>
+                                    <td data-label="Situação">
                                         {baixo ? (
                                             <span className="badge badge--warning">Estoque baixo</span>
                                         ) : (

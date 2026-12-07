@@ -4,11 +4,14 @@ import {
   BellRing,
   BookOpen,
   Boxes,
+  CalendarDays,
   ChevronDown,
   ClipboardCheck,
   ClipboardList,
   LayoutDashboard,
+  FlaskConical,
   LogOut,
+  ListTree,
   Package,
   PanelLeftClose,
   PanelLeftOpen,
@@ -20,6 +23,7 @@ import {
   Send,
   Settings,
   SlidersHorizontal,
+  Target,
   Truck,
   Users,
   Wallet,
@@ -28,8 +32,10 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { matchPath, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { podeGerenciarUsuarios } from '../api/authTypes'
+import { chaveMenu, obterMenu } from '../api/menu'
 import { useAuth } from '../auth/AuthContext'
 import {
   podeAcessarRota, ROTA_COLETOR_RECEBIMENTO, ROTA_DOCUMENTACAO_INTEGRACAO, ROTA_INTEGRACOES,
@@ -58,9 +64,12 @@ type NavSection =
   | { id?: undefined; titulo?: undefined; items: NavItem[] }
 
 const GRUPOS: { id: string; label: string; icon: LucideIcon; secoes: NavSection[] }[] = [
+  { id: 'portaria', label: 'Portaria', icon: CalendarDays, secoes: [{ items: [
+    { to: '/agenda-docas', label: 'Agenda de docas', icon: CalendarDays, end: true },
+  ] }] },
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, secoes: [{ items:
     TELAS_DASHBOARD.map(({ rota, nome }, index) => ({
-      to: rota, label: nome, icon: [ClipboardList, Wallet, ClipboardCheck, Activity][index], end: true,
+      to: rota, label: nome, icon: [ClipboardList, Wallet, ClipboardCheck, Activity, Target][index], end: true,
     })),
   }] },
   { id: 'pedidos', label: 'Pedidos', icon: Send, secoes: [{ items: [
@@ -127,6 +136,11 @@ const GRUPOS: { id: string; label: string; icon: LucideIcon; secoes: NavSection[
   ] },
 ]
 
+export const CATALOGO_MENU = [...ACESSO_RAPIDO, ...GRUPOS.flatMap(({ secoes }) => secoes.flatMap(({ items }) => items))]
+const ITENS_POR_ROTA = new Map(CATALOGO_MENU.map((item) => [item.to, item]))
+const MENU_EDITOR: NavItem = { to: '/configuracoes/menus', label: 'Personalizar menus', icon: ListTree, end: true }
+const ROTEIRO_DEMO: NavItem = { to: '/demonstracao', label: 'Roteiro de demonstração', icon: FlaskConical, end: true }
+
 interface SidebarProps {
   /** Controla o estado off-canvas do drawer em telas < 1024px. */
   open?: boolean
@@ -150,6 +164,8 @@ export function Sidebar({ open = false, collapsed = false, onToggleCollapse, onN
   const { usuario, sair } = useAuth()
   const { pathname } = useLocation()
   const navigate = useNavigate()
+  const menu = useQuery({ queryKey: chaveMenu(usuario?.armazemId), queryFn: obterMenu,
+    enabled: !!usuario?.armazemId, staleTime: 30_000, refetchOnWindowFocus: true })
   const coletorAtivo = useStatusColetor(temPermissaoTela(usuario, 'RECEBIMENTOS')).data?.ativo
   const coletoresSaidaAtivos = useStatusColetoresSaida(temPermissaoTela(usuario, 'EXPEDICOES')).data?.ativo
   const atalhoPermitido = (item: NavItem) => {
@@ -158,9 +174,28 @@ export function Sidebar({ open = false, collapsed = false, onToggleCollapse, onN
         && !coletoresSaidaAtivos) return false
     return podeAcessarRota(usuario, item.to.split('?')[0])
   }
-  const atalhos = ACESSO_RAPIDO.filter(atalhoPermitido)
-  const grupos = GRUPOS.map((grupo) => ({ ...grupo,
-    secoes: grupo.secoes.map((secao) => ({ ...secao, items: secao.items.filter(atalhoPermitido) }))
+  const preferencias = menu.data?.versao ? menu.data.preferencias : undefined
+  const ocultas = new Set(preferencias?.ocultas)
+  const agrupadas = new Set(preferencias?.grupos.flatMap((grupo) => grupo.rotas))
+  const itensVisiveis = (rotas: string[]) => rotas.flatMap((rota) => {
+    const item = ITENS_POR_ROTA.get(rota)
+    return item && !ocultas.has(rota) && atalhoPermitido(item) ? [item] : []
+  })
+  const atalhos = preferencias ? itensVisiveis(preferencias.atalhos) : ACESSO_RAPIDO.filter(atalhoPermitido)
+  if (usuario?.demonstracao) atalhos.unshift(ROTEIRO_DEMO)
+  const gruposPersonalizados: typeof GRUPOS = preferencias?.grupos.map((grupo, indice) => ({
+    id: 'custom-' + indice, label: grupo.nome, icon: ListTree, secoes: [{ items: itensVisiveis(grupo.rotas) }],
+  })) ?? []
+  const gruposPadrao = GRUPOS.map((grupo) => ({
+    ...grupo, secoes: grupo.secoes.map((secao) => ({ ...secao,
+      items: secao.items.filter((item) => !ocultas.has(item.to) && !agrupadas.has(item.to) && atalhoPermitido(item)),
+    })),
+  }))
+  if (usuario?.perfil === 'SUPERVISOR') {
+    gruposPadrao.find(({ id }) => id === 'configuracoes')?.secoes.push({ items: [MENU_EDITOR] })
+  }
+  const grupos = [...gruposPersonalizados, ...gruposPadrao].map((grupo) => ({ ...grupo,
+    secoes: grupo.secoes
       .filter((secao) => secao.items.length > 0),
   })).filter((grupo) => grupo.secoes.length > 0)
   const rotaAtiva = pathname.replace(/\/+$/, '') || '/'
@@ -181,11 +216,18 @@ export function Sidebar({ open = false, collapsed = false, onToggleCollapse, onN
   const termo = normalizarSlug(busca)
   const pesquisando = !compacto && busca.trim() !== ''
   const termos = termo.split('-')
-  const resultados = termo ? [
+  const catalogoVisivel = [
     ...atalhos.map((item) => ({ item, caminho: 'Acesso rápido' })),
     ...grupos.flatMap(({ label, secoes }) => secoes.flatMap(({ titulo, items }) =>
       items.map((item) => ({ item, caminho: titulo ? `${label} › ${titulo}` : label })))),
-  ].map((resultado) => ({ ...resultado, nome: normalizarSlug(resultado.item.label) }))
+  ]
+  const visiveis = new Set(catalogoVisivel.map(({ item }) => item.to))
+  const resultados = termo ? [...new Map([
+    ...catalogoVisivel,
+    ...CATALOGO_MENU.filter((item) => !visiveis.has(item.to) && atalhoPermitido(item))
+      .map((item) => ({ item, caminho: 'Telas disponíveis' })),
+  ].map((resultado) => [resultado.item.to, resultado])).values()]
+    .map((resultado) => ({ ...resultado, nome: normalizarSlug(resultado.item.label) }))
     .filter(({ nome, caminho }) => {
       const indice = `${nome}-${normalizarSlug(caminho)}`
       return termos.every((palavra) => indice.includes(palavra))

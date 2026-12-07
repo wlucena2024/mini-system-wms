@@ -18,6 +18,9 @@ final class AcessoTelas {
         if (partes.length < 3) negar();
         boolean permitido = switch (partes[2]) {
             case "alertas" -> ALERTAS.permite(usuario);
+            case "agenda-docas" -> PORTARIA.permite(usuario);
+            case "menu" -> (leitura && "/api/menu".equals(rota)) || usuario.perfil == PerfilUsuario.SUPERVISOR;
+            case "demonstracao" -> usuario.armazem.demonstracao && (leitura || usuario.perfil == PerfilUsuario.SUPERVISOR);
             case "unidades" -> UNIDADES.permite(usuario);
             case "produtos" -> PRODUTOS.permite(usuario);
             case "estoque" -> ESTOQUE.permite(usuario) && (leitura || (HttpMethod.POST.equals(metodo)
@@ -31,7 +34,8 @@ final class AcessoTelas {
             case "integracoes" -> INTEGRACOES.permite(usuario)
                     && ((rota.equals("/api/integracoes/logs") || rota.startsWith("/api/integracoes/logs/"))
                             ? leitura : usuario.perfil == PerfilUsuario.SUPERVISOR);
-            case "dashboard" -> leitura && DASHBOARD.permite(usuario);
+            case "dashboard" -> DASHBOARD.permite(usuario) && (leitura
+                    || (HttpMethod.PUT.equals(metodo) && rota.startsWith("/api/dashboard/metas/")));
             case "financeiro" -> leitura && DASHBOARD.permite(usuario);
             case "pedidos" -> switch (rota) {
                 case "/api/pedidos/reservas" -> leitura && RESERVAS.permite(usuario);

@@ -19,7 +19,7 @@ export function PageHeader({ title, icon: Icon, description, highlight, children
           {description && <p className="page__description">{description}</p>}
         </div>
       </div>
-      {children}
+      {children != null && <div className="page__header-actions">{children}</div>}
     </header>
   )
 }

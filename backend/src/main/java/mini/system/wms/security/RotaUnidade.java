@@ -11,10 +11,10 @@ import mini.system.wms.exception.AcessoNegadoException;
 
 @RequestScoped
 public class RotaUnidade {
-    static final Set<String> OPERACOES = Set.of("alertas", "auth", "cargas", "catalogo", "dashboard", "enderecos",
+    static final Set<String> OPERACOES = Set.of("agenda-docas", "alertas", "auth", "cargas", "catalogo", "dashboard", "demonstracao", "enderecos",
             "estoque", "estrategias", "expedicoes", "fila-operacional", "financeiro", "integracao",
-            "integracoes", "inventarios", "lotes", "movimentacoes", "pedidos", "produtos", "recebimentos",
-            "retornos", "transferencias", "unidades", "usuarios");
+            "integracoes", "inventarios", "lotes", "menu", "movimentacoes", "pedidos", "produtos", "recebimentos",
+            "portal-cliente", "retornos", "transferencias", "unidades", "usuarios");
     private static final Set<String> RESERVADOS = Set.of("admin", "api", "q", "assets", "login", "coletor",
             "alterar-senha", "configuracoes");
     private static final Pattern SLUG = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");

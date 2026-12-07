@@ -3,9 +3,13 @@ package mini.system.wms.resource;
 import java.util.List;
 
 import jakarta.transaction.Transactional;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -59,6 +63,17 @@ public class AlertaResource {
     @Path("/central/{id}/marcar-lido")
     public void marcarLidoCentral(@PathParam("id") long id) {
         central.marcarLido(id);
+    }
+
+    @GET @Path("/central/{id}/tratativa")
+    public CentralAlertasService.Tratativa tratativa(@PathParam("id") long id) {
+        return central.tratativa(id);
+    }
+
+    @PUT @Path("/central/{id}/tratativa") @Consumes(MediaType.APPLICATION_JSON)
+    public CentralAlertasService.Tratativa registrarTratativa(@PathParam("id") long id,
+            @NotNull @Valid CentralAlertasService.Edicao dados) {
+        return central.registrarTratativa(id, dados);
     }
 
     @GET

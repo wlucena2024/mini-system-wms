@@ -227,7 +227,7 @@ export function ExpedicoesPage() {
 
       {query.isSuccess && expedicoes.length > 0 && (
         <TablePanel title="Expedições registradas" count={expedicoes.length}>
-          <table className="table">
+          <table className="table table--cards" role="table">
             <thead>
               <tr>
                 <th className="table__num">#</th>
@@ -243,14 +243,14 @@ export function ExpedicoesPage() {
             <tbody>
               {expedicoes.map((expedicao) => (
                 <tr key={expedicao.id}>
-                  <td className="table__num">{expedicao.id}</td>
-                  <td>{expedicao.pedidoNumero}</td>
-                  <td>{expedicao.data}</td>
-                  <td>{expedicao.transportadora ?? '-'}</td>
-                  <td>
+                  <td className="table__num" data-label="Expedição"><span className="table__identifier">{expedicao.id}</span></td>
+                  <td data-label="Pedido">{expedicao.pedidoNumero}</td>
+                  <td data-label="Data"><time dateTime={expedicao.data}>{expedicao.data}</time></td>
+                  <td data-label="Transportadora">{expedicao.transportadora ?? '—'}</td>
+                  <td data-label="Status">
                     <StatusBadge status={expedicao.status} />
                   </td>
-                  {armazem && <td>
+                  {armazem && <td data-label="NF-e">
                     {(expedicao.faturamento || expedicao.status === 'PENDENTE') ? (
                       <Button variant="ghost" size="sm" iconLeft={<FileText size={16} aria-hidden="true" />}
                         onClick={() => setFaturamento(expedicao)}>
@@ -259,7 +259,7 @@ export function ExpedicoesPage() {
                     ) : '—'}
                   </td>}
                   {coletoresAtivos && (
-                    <td>{expedicao.pedidoSeparado ? 'Concluída' : expedicao.status === 'PENDENTE' ? 'Pendente' : '—'}</td>
+                    <td data-label="Separação">{expedicao.pedidoSeparado ? 'Concluída' : expedicao.status === 'PENDENTE' ? 'Pendente' : '—'}</td>
                   )}
                   <td className="table__actions">
                     {expedicao.status === 'EXPEDIDO' && (

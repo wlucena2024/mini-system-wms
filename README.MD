@@ -26,12 +26,13 @@ O painel web atende à supervisão e à administração. No portal do coletor, a
 
 - **Pedidos** · Cadastro manual e importação CSV, reservas, fila de separação com prioridade e ondas com roteiro por posição e conferência da caixa de cada pedido.
 - **Expedição** · Checkout de volumes, impressão de etiquetas, registro de faturamento e conferência de saída. Armazéns usam checkout por volumes. Lojas podem operar com venda de balcão, conferência de itens ou checkout, conforme o canal e a configuração.
-- **Transferências e entregas** · Sugestões de reposição, recebimentos parciais de transferências, devoluções e avarias em quarentena, conferência de carregamento, romaneio e histórico de eventos da transportadora.
+- **Transferências e entregas** · Sugestões de reposição, recebimentos parciais de transferências, devoluções e avarias em quarentena, conferência de carregamento, romaneio, rastreio e fila de pendências de transporte.
+- **Portaria e portal do cliente** · Agenda de docas, check-in de veículos, códigos de rastreio por sequência, comprovantes por pedido e solicitação de devoluções pelo cliente.
 
 ### Gestão e integrações
 
 - **Cadastros** · Produtos e SKUs, unidades de medida, embalagens, códigos GTIN, clientes, fornecedores e transportadoras.
-- **Painéis e alertas** · Indicadores de pedidos, estoque, finanças e operação, Central de Alertas e estratégias por unidade.
+- **Painéis e alertas** · Indicadores de pedidos, estoque, finanças e operação, metas mensais por área, Central de Alertas e estratégias por unidade.
 - **Administração** · Gestão de armazéns, lojas, supervisores e operadores, permissões por tela e histórico administrativo. A conta MASTER usa autenticação em dois fatores e o PostgreSQL aplica isolamento de dados por unidade com RLS.
 - **Integrações** · API para ERPs e intermediadores, credenciais por unidade e escopo, operações idempotentes e envio de eventos HTTP com logs e novas tentativas.
 

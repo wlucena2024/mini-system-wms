@@ -7,11 +7,17 @@ import {
 } from '../auth/permissoesTelas'
 import { useStatusColetoresSaida } from '../hooks/useExpedicoes'
 import { useStatusColetor } from '../hooks/useRecebimentos'
+import { AlternarTema } from './AlternarTema'
 import { EmptyState } from './EmptyState'
 import { Sidebar } from './Sidebar.tsx'
 import '../styles/sidebar.css'
 
 const COLLAPSE_STORAGE_KEY = 'aurax.sidebar.collapsed'
+const TITULOS: Record<string, string> = {
+  [ROTA_GESTAO_USUARIOS]: 'Usuários',
+  '/configuracoes/menus': 'Personalizar menus',
+  '/demonstracao': 'Roteiro de demonstração',
+}
 
 export function Layout() {
   const { pathname } = useLocation()
@@ -34,7 +40,7 @@ export function Layout() {
   })
 
   const permiteTela = podeAcessarRota(usuario, pathname)
-  const title = permiteTela ? identificarTela(pathname)?.nome ?? (pathname === ROTA_GESTAO_USUARIOS ? 'Usuários' : 'PonteWMS')
+  const title = permiteTela ? identificarTela(pathname)?.nome ?? TITULOS[pathname] ?? 'PonteWMS'
     : 'Acesso restrito'
 
   // Persiste a preferência de recolhimento.
@@ -106,17 +112,16 @@ export function Layout() {
             <Menu size={20} aria-hidden="true" />
           </button>
           <h1 className="topbar__title">{title}</h1>
-          {(mostrarColetor || usuario?.armazemNome) && (
-            <div className="topbar__actions">
-              {mostrarColetor && (
-                <Link className="btn btn--secondary btn--sm topbar__coletor" to={ROTA_PORTAL_COLETOR}
-                    target="_blank" rel="noopener noreferrer" aria-label="Coletor (abre em nova guia)">
-                  <ScanBarcode size={17} aria-hidden="true" /> Coletor
-                </Link>
-              )}
-              {usuario?.armazemNome && <span className="topbar__armazem" title={usuario.armazemNome}>{usuario.armazemNome}</span>}
-            </div>
-          )}
+          <div className="topbar__actions">
+            {mostrarColetor && (
+              <Link className="btn btn--secondary btn--sm topbar__coletor" to={ROTA_PORTAL_COLETOR}
+                  target="_blank" rel="noopener noreferrer" aria-label="Coletor (abre em nova guia)">
+                <ScanBarcode size={17} aria-hidden="true" /> Coletor
+              </Link>
+            )}
+            {usuario?.armazemNome && <span className="topbar__armazem" title={usuario.armazemNome}>{usuario.armazemNome}</span>}
+            <AlternarTema />
+          </div>
         </header>
         <main className="content">
           <div className="content__inner">

@@ -3,6 +3,7 @@ import { Link, Navigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { podeAcessarRota, primeiraRota, ROTA_PORTAL_COLETOR } from '../auth/permissoesTelas'
 import armazem from '../assets/home-armazem.jpg'
+import { AlternarTema } from '../components/AlternarTema'
 import '../styles/home.css'
 
 const modulos = [
@@ -33,6 +34,7 @@ export function HomePage() {
           <nav className="home__nav" aria-label="Navegação inicial">
             {disponiveis.length > 0 && <a className="home__nav-modules" href="#modulos">Módulos</a>}
             {coletor && <Link to={ROTA_PORTAL_COLETOR}><ScanBarcode size={18} aria-hidden="true" /> Coletor</Link>}
+            <AlternarTema />
             {usuario
               ? <button type="button" className="home__nav-button" onClick={() => sair()}><LogOut size={17} aria-hidden="true" /> Sair</button>
               : <Link className="home__nav-button" to="/login">Entrar <ArrowRight size={16} aria-hidden="true" /></Link>}

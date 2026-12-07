@@ -3,7 +3,7 @@ import type { LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError } from '../api/client'
-import { redefinirSenhaSupervisor } from '../api/armazens'
+import { criarUnidadeDemo, redefinirSenhaSupervisor } from '../api/armazens'
 import type { ArmazemResponse, SenhaTemporariaResponse, StatusArmazem } from '../api/authTypes'
 import { ArmazemFormModal } from '../components/ArmazemFormModal'
 import { Button } from '../components/Button'
@@ -13,6 +13,7 @@ import { ErrorState } from '../components/ErrorState'
 import { Modal } from '../components/Modal'
 import { Spinner } from '../components/Spinner'
 import { SenhaTemporariaConteudo } from '../components/SenhaTemporariaConteudo'
+import { RecordPanelHeader } from '../components/TablePanel'
 import {
   useArmazens,
   useExcluirArmazem,
@@ -64,6 +65,8 @@ export function AdminArmazensPage() {
   const [redefinindo, setRedefinindo] = useState<ArmazemResponse | null>(null)
   const [senhaTemporaria, setSenhaTemporaria] = useState<SenhaTemporariaResponse | null>(null)
   const [gerandoSenha, setGerandoSenha] = useState(false)
+  const [criandoDemo, setCriandoDemo] = useState(false)
+  const [unidadeDemo, setUnidadeDemo] = useState<Awaited<ReturnType<typeof criarUnidadeDemo>> | null>(null)
 
   const armazens = query.data ?? []
   const termo = normalizarBusca(busca.trim())
@@ -80,6 +83,18 @@ export function AdminArmazensPage() {
 
   function mensagemDe(err: unknown, padrao: string): string {
     return err instanceof ApiError ? err.message : padrao
+  }
+
+  async function criarDemonstracao() {
+    setCriandoDemo(true)
+    try {
+      setUnidadeDemo(await criarUnidadeDemo())
+      void query.refetch()
+    } catch (erro) {
+      showToast(mensagemDe(erro, 'Não foi possível criar a unidade de demonstração.'), 'error')
+    } finally {
+      setCriandoDemo(false)
+    }
   }
 
   function abrirMotivo(tipo: AcaoMotivo['tipo'], armazem: ArmazemResponse) {
@@ -159,9 +174,12 @@ export function AdminArmazensPage() {
           <h1>Armazéns e lojas</h1>
           <p>Gerencie os cadastros e o acesso das unidades ao PonteWMS.</p>
         </div>
-        <Button iconLeft={<Plus size={18} aria-hidden="true" />} onClick={() => setFormulario(null)}>
-          Nova unidade
-        </Button>
+        <div className="filters__actions">
+          <Button variant="secondary" loading={criandoDemo} onClick={() => void criarDemonstracao()}>
+            Criar unidade de demonstração
+          </Button>
+          <Button iconLeft={<Plus size={18} aria-hidden="true" />} onClick={() => setFormulario(null)}>Nova unidade</Button>
+        </div>
       </header>
 
       <ul className="admin-metrics" aria-label="Resumo das unidades">
@@ -177,12 +195,11 @@ export function AdminArmazensPage() {
       </ul>
 
       <section className="admin-directory" aria-labelledby="admin-directory-title">
-        <div className="admin-directory__header">
-          <h2 id="admin-directory-title">Unidades cadastradas</h2>
+        <RecordPanelHeader title="Unidades cadastradas" titleId="admin-directory-title">
           {query.isSuccess && (
-            <p role="status">{visiveis.length} de {armazens.length} {armazens.length === 1 ? 'unidade' : 'unidades'}</p>
+            <span className="record-panel__count" role="status">{visiveis.length} de {armazens.length} {armazens.length === 1 ? 'unidade' : 'unidades'}</span>
           )}
-        </div>
+        </RecordPanelHeader>
         <div className="admin-directory__filters">
           <div className="field">
             <label className="field__label" htmlFor="busca-unidade">Buscar unidade</label>
@@ -259,7 +276,7 @@ export function AdminArmazensPage() {
                         <div>
                           <strong>{armazem.nome}</strong>
                           <span className="cell-sub">
-                            {armazem.tipo === 'ARMAZEM' ? 'Armazém' : 'Loja'}
+                            {armazem.demonstracao ? 'Ambiente de demonstração' : armazem.tipo === 'ARMAZEM' ? 'Armazém' : 'Loja'}
                             {armazem.nomeFantasia && ` · ${armazem.nomeFantasia}`}
                           </span>
                           {armazem.slug && <a className="cell-sub" href={'/' + armazem.slug + '/login'}
@@ -268,8 +285,10 @@ export function AdminArmazensPage() {
                       </div>
                     </td>
                     <td data-label="Documento">
-                      <span className="cell-sub cell-sub--inline">{armazem.tipoDocumento}</span>{' '}
-                      {mascararDocumento(armazem.tipoDocumento, armazem.documento)}
+                      {armazem.demonstracao ? 'Cadastro fictício' : <>
+                        <span className="cell-sub cell-sub--inline">{armazem.tipoDocumento}</span>{' '}
+                        {mascararDocumento(armazem.tipoDocumento, armazem.documento)}
+                      </>}
                     </td>
                     <td data-label="Cidade/UF">
                       {armazem.cidade}/{armazem.uf}
@@ -291,7 +310,7 @@ export function AdminArmazensPage() {
                     </td>
                     <td className="table__actions">
                       <div className="admin-row-actions" role="group" aria-label={`Ações para ${armazem.nome}`}>
-                        <AcaoUnidade icon={Pencil} legenda="Editar" onClick={() => setFormulario(armazem)} />
+                        {!armazem.demonstracao && <AcaoUnidade icon={Pencil} legenda="Editar" onClick={() => setFormulario(armazem)} />}
                         <AcaoUnidade icon={Users} legenda="Usuários" onClick={() => navigate(`/admin/unidades/${armazem.id}/usuarios`)} />
                         {armazem.supervisorLogin && (
                           <AcaoUnidade icon={KeyRound} legenda="Senha" titulo="Redefinir senha do supervisor"
@@ -316,6 +335,15 @@ export function AdminArmazensPage() {
         )}
       </section>
 
+      <Modal open={unidadeDemo !== null} title="Unidade de demonstração criada" onClose={() => setUnidadeDemo(null)}>
+        {unidadeDemo && <div className="form">
+          <SenhaTemporariaConteudo resultado={unidadeDemo.acesso} />
+          <p>No primeiro acesso, defina uma nova senha e abra <strong>Roteiro de demonstração</strong>.</p>
+          <a className="btn btn--secondary" href={`/${unidadeDemo.unidade.slug}/login`} target="_blank" rel="noreferrer">
+            Abrir login da demonstração
+          </a>
+        </div>}
+      </Modal>
       {formulario !== undefined && (
         <ArmazemFormModal
           key={formulario?.id ?? 'novo'}

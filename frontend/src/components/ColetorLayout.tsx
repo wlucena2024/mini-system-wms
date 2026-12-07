@@ -7,10 +7,12 @@ import {
 } from '../auth/permissoesTelas'
 import { useStatusColetoresSaida } from '../hooks/useExpedicoes'
 import { useStatusColetor } from '../hooks/useRecebimentos'
+import { AlternarTema } from './AlternarTema'
 import { Button } from './Button'
 import { EmptyState } from './EmptyState'
 import { EstadoLeiturasColetor } from './EstadoLeiturasColetor'
 import { ErrorState } from './ErrorState'
+import { PageHeader } from './PageHeader'
 import { Spinner } from './Spinner'
 import '../styles/coletor-portal.css'
 
@@ -102,6 +104,7 @@ export function ColetorLayout() {
             <Link className="coletor-portal__painel" to="/">
               <LayoutDashboard size={17} aria-hidden="true" /> Painel
             </Link>
+            <AlternarTema />
             <Button variant="ghost" className="coletor-portal__sair" onClick={() => sair()}
                 iconLeft={<LogOut size={17} aria-hidden="true" />}>Sair</Button>
           </div>
@@ -131,7 +134,7 @@ export function ColetorInicio() {
   const { disponiveis, podeOperar, carregando, falhou, tentarNovamente } = useOutletContext<PortalContext>()
   return (
     <section className="page">
-      <h1 className="page__title">Escolha uma operação</h1>
+      <PageHeader title="Escolha uma operação" icon={ScanBarcode} />
       {!podeOperar && <EmptyState title="Nenhum coletor liberado" message="Peça ao supervisor para liberar as operações do seu usuário." />}
       {carregando && <Spinner label="Carregando operações..." />}
       {falhou && <ErrorState message="Não foi possível consultar os coletores da unidade." onRetry={tentarNovamente} />}

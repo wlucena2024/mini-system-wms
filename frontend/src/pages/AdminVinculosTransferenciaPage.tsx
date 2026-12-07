@@ -32,7 +32,7 @@ export function AdminVinculosTransferenciaPage() {
           <label key={campo} className="field"><span className="field__label">{titulo}</span>
             <select className="field__input" name={campo} required>
               <option value="">Selecione</option>
-              {unidades.data?.map((u) => <option key={u.id} value={u.id}>{u.nomeFantasia ?? u.nome}</option>)}
+              {unidades.data?.filter((u) => !u.demonstracao).map((u) => <option key={u.id} value={u.id}>{u.nomeFantasia ?? u.nome}</option>)}
             </select>
           </label>)}
         <Button type="submit" loading={salvar.isPending}>Habilitar vínculo</Button>

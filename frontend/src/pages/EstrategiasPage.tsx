@@ -15,6 +15,7 @@ import type {
 } from '../api/types'
 import { Button } from '../components/Button'
 import { ErrorState } from '../components/ErrorState'
+import { EstrategiaRastreio } from '../components/EstrategiaRastreio'
 import { FieldError } from '../components/FieldError'
 import { Spinner } from '../components/Spinner'
 import {
@@ -632,7 +633,10 @@ export function EstrategiasPage() {
             </p>}
             {(Object.keys(areas) as Secao[]).map((id) => {
               const Area = areas[id]
-              return <div key={id} id={'estrategias-' + id} hidden={secao !== id}><Area /></div>
+              return <div key={id} id={'estrategias-' + id} hidden={secao !== id}>
+                <Area />
+                {id === 'expedicao' && secao === id && <EstrategiaRastreio />}
+              </div>
             })}
             {(secao === 'recebimento' || secao === 'expedicao') && !armazem &&
               <p className="estrategias-nota">Alterações de fluxo valem para documentos novos.</p>}

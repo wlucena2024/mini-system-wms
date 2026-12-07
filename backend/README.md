@@ -99,6 +99,34 @@ A migração `db/039-conciliacao-carregamento-rastreio.sql` adiciona a conferên
 - **Estoque › Devoluções e avarias** mantém itens em quarentena até a decisão do supervisor. Avarias deixam o disponível ao entrar na quarentena. Devoluções ficam vinculadas a um pedido expedido e limitadas ao que foi enviado.
 - **Estoque › Transferências** envia itens para destinos habilitados em **Administração geral › Transferências**. O vínculo é direcional. O destino recebe o mesmo SKU em parcelas e pode encerrar diferenças mediante justificativa.
 - **Saída › Cargas e entregas** agrupa expedições concluídas e registra coleta, entrega e ocorrências. Os eventos são registrados na própria operação. O tracking dos expedidos abre a carga vinculada.
+- A migração `db/040-pendencias-transporte.sql` acrescenta datas previstas de coleta e entrega. A fila separa expedições sem carga, cargas preparadas e cargas coletadas. Coletas e entregas em aberto entram na Central de Alertas a partir do dia seguinte à data prevista, quando ela foi informada.
+
+### Metas mensais por área
+
+Aplique `db/041-metas-dashboard.sql` após a migração 040. Em **Dashboard › Metas por área**, acompanhe pedidos, recebimento, separação, conferência, expedição, estoque, transporte e financeiro. O progresso é calculado com os registros da unidade no mês escolhido. O gráfico compara o realizado ao ritmo planejado, que distribui a meta pelos dias corridos do mês.
+
+Usuários com acesso ao Dashboard podem consultar as metas. O supervisor titular e o supervisor delegado podem defini-las ou alterá-las. Com um papel separado de execução no PostgreSQL, conceda `SELECT, INSERT, UPDATE` em `meta_dashboard`.
+
+### Configuração de menus, tratativas e demonstração
+
+Aplique as migrações de `042-personalizacao-menu.sql` até `045-unidade-demonstracao.sql` em ordem. Para papéis separados no PostgreSQL, conceda `SELECT, INSERT, UPDATE` em `menu_unidade` e `menu_autorizacao` e `SELECT, INSERT` em `alerta_tratativa` e `demonstracao_cenario`.
+
+- **Configurações › Personalizar menus** permite ao Supervisor titular criar e ordenar grupos, mover telas, ocultar itens e fixar atalhos. A confirmação da própria senha libera o editor por dez minutos. A configuração é da unidade, e cada acesso respeita as permissões da conta.
+- **Central de Alertas › Tratar alerta** permite à supervisão atribuir a pendência a um usuário ativo com acesso ao alerta. O responsável registra o andamento. A fila mostra o prazo e preserva o histórico. A regularização operacional continua sendo registrada pelo fluxo de origem.
+- **Dashboard › Metas por área › Fechar mês** guarda a meta e a série do mês encerrado. Resultados abaixo da meta exigem justificativa. A tela compara com até seis meses anteriores fechados.
+- **Administração › Armazéns e lojas › Criar unidade de demonstração** entrega um login e uma senha temporária. Após o primeiro acesso, abra **Roteiro de demonstração › Preparar cenário**. O roteiro acompanha o recebimento, a armazenagem, a separação, o checkout, a expedição e a entrega. A unidade usa estoque próprio e bloqueia integrações e vínculos de transferência.
+
+### Portaria, rastreio e portal do cliente
+
+Aplique as migrações de `046-rastreio-sequencial.sql` até `049-portal-cliente-devolucoes.sql` em ordem.
+
+- Em **Estratégias › Expedição › Rastreio sequencial**, ajuste prefixo, próximo número e mínimo de dígitos. A configuração inicial gera códigos como `PW-000001` para cargas novas com o campo de rastreio em branco. Quando uma transportadora fornece seu código, ele pode ser informado diretamente no preparo. Uma troca posterior segue as regras de vínculo com o histórico externo.
+- Em **Portaria › Agenda de docas**, o titular cadastra as docas. Quem tem acesso à tela agenda recebimentos previstos ou cargas preparadas e registra chegada, início da operação e saída do veículo.
+- No detalhe de uma carga entregue, registre **Comprovantes de entrega** por pedido. O comprovante guarda o nome do recebedor, a data e a hora e um arquivo PDF, JPEG ou PNG de até 4 MB.
+- Em **Cadastro de Dados Mestres › Clientes › Acesso ao portal**, o titular gera um link válido por 30 dias. O link pode ser revogado ou substituído. O portal consulta os pedidos vinculados ao cadastro do cliente e permite baixar os próprios comprovantes e solicitar devolução.
+- Em **Devoluções e avarias › Solicitações de devolução**, o titular aprova ou recusa os pedidos. No recebimento, a equipe informa os lotes quando necessário e registra os itens em quarentena pelo fluxo existente.
+
+Com papéis separados no PostgreSQL, conceda `SELECT, INSERT, UPDATE` em `estrategia_rastreio`, `agenda_doca`, `comprovante_entrega` e `solicitacao_devolucao`, `SELECT, INSERT` em `doca_operacional` e `solicitacao_devolucao_item`, e `SELECT, INSERT, UPDATE, DELETE` em `portal_cliente_acesso`. Conceda também `USAGE` nas sequências de identidade de `doca_operacional`, `agenda_doca` e `solicitacao_devolucao`.
 
 `GET /q/health/ready` verifica o esquema e as proteções de acesso. A API operacional responde HTTP 503 quando o banco está indisponível ou o esquema exigido ainda não foi aplicado.
 

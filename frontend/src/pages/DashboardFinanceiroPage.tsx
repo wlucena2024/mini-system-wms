@@ -74,7 +74,7 @@ function MovimentacaoFinanceira({ periodo }: { periodo: PeriodoSelecionado }) {
                     nome: 'Vendas físico',
                     valor: financeiroQuery.data.vendasFisico,
                     de: 'var(--color-chart-navy-light)',
-                    ate: 'var(--color-primary)',
+                    ate: 'var(--color-chart-navy)',
                   },
                   {
                     nome: 'Vendas virtual',

@@ -88,22 +88,44 @@ public class ArmazemService {
         armazem.criadoEm = LocalDateTime.now();
         armazemRepository.persist(armazem);
 
-        Usuario supervisor = new Usuario();
-        supervisor.armazem = armazem;
-        supervisor.nome = request.supervisor().nome().trim();
-        supervisor.login = loginSupervisor;
+        Usuario supervisor = novoSupervisor(armazem, request.supervisor().nome().trim(), loginSupervisor);
         supervisor.senhaHash = senhaService.gerarHash(request.supervisor().senha());
-        supervisor.perfil = PerfilUsuario.SUPERVISOR;
-        supervisor.ativo = true;
-        supervisor.criadoEm = LocalDateTime.now();
         usuarioRepository.persist(supervisor);
 
         return paraResposta(armazem);
     }
 
+    public record UnidadeDemo(ArmazemResponse unidade, SenhaTemporariaResponse acesso) {}
+
+    @Transactional
+    public UnidadeDemo criarDemonstracao() {
+        administrador.exigir();
+        String sufixo = UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+        Armazem unidade = new Armazem();
+        unidade.slug = "demonstracao-" + sufixo;
+        unidade.demonstracao = true;
+        unidade.tipo = mini.system.wms.entity.enums.TipoArmazem.ARMAZEM;
+        unidade.tipoDocumento = TipoDocumento.CNPJ;
+        unidade.documento = "DEMO" + sufixo.toUpperCase(Locale.ROOT);
+        unidade.nome = "Demonstração PonteWMS";
+        unidade.cep = "00000000";
+        unidade.logradouro = "Rua de Demonstração";
+        unidade.numero = "1";
+        unidade.bairro = "Ambiente fictício";
+        unidade.cidade = "Cidade de Demonstração";
+        unidade.uf = "SP";
+        unidade.criadoEm = LocalDateTime.now();
+        armazemRepository.persist(unidade);
+        Usuario supervisor = novoSupervisor(unidade, "Supervisor de demonstração", "supervisor-demo-" + sufixo);
+        SenhaTemporariaResponse acesso = gerarSenhaTemporaria(supervisor);
+        usuarioRepository.persist(supervisor);
+        return new UnidadeDemo(paraResposta(unidade), acesso);
+    }
+
     @Transactional
     public ArmazemResponse atualizar(Long id, ArmazemRequest request) {
         Armazem armazem = obter(id);
+        if (armazem.demonstracao) throw new ConflictException("A unidade de demonstração usa cadastro fictício próprio.");
         if (request.slug() != null && !armazem.slug.equals(RotaUnidade.normalizar(request.slug()))) {
             throw new ConflictException("O slug da unidade é permanente para preservar os links de acesso.");
         }
@@ -312,6 +334,17 @@ public class ArmazemService {
         usuario.versaoCredencial++;
         usuario.trocaSenhaObrigatoria = true;
         return new SenhaTemporariaResponse(usuario.login, senhaTemporaria);
+    }
+
+    private static Usuario novoSupervisor(Armazem unidade, String nome, String login) {
+        Usuario supervisor = new Usuario();
+        supervisor.armazem = unidade;
+        supervisor.nome = nome;
+        supervisor.login = login;
+        supervisor.perfil = PerfilUsuario.SUPERVISOR;
+        supervisor.ativo = true;
+        supervisor.criadoEm = LocalDateTime.now();
+        return supervisor;
     }
 
     /** Exclui a unidade vazia. As dependências operacionais impedem a exclusão. */

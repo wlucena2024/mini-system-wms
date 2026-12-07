@@ -436,10 +436,10 @@ export function RecebimentosPage() {
                 <tbody>
                 {query.data.map((recebimento) => (
                     <tr key={recebimento.id}>
-                      <td className="table__num recebimentos-tabela__id" data-label="Recebimento">{recebimento.id}</td>
+                      <td className="table__num recebimentos-tabela__id" data-label="Recebimento"><span className="table__identifier">{recebimento.id}</span></td>
                       <td className="recebimentos-tabela__nota" data-label="Nota fiscal">{recebimento.notaFiscal || '—'}</td>
                       <td className="recebimentos-tabela__fornecedor" data-label="Fornecedor">
-                        {recebimento.fornecedor || '—'}
+                        <span className="table__identity">{recebimento.fornecedor || '—'}</span>
                         {recebimento.previsaoId && <Link className="cell-sub"
                           to={'/recebimentos/previsoes?id=' + recebimento.previsaoId}>Previsão #{recebimento.previsaoId}</Link>}
                       </td>
@@ -455,7 +455,7 @@ export function RecebimentosPage() {
                         <div className="recebimentos-acoes">
                           {recebimento.status === 'CONFIRMADO' && (
                             <>
-                              <Button variant="secondary" size="sm" iconLeft={<FileText size={16} aria-hidden="true" />}
+                              <Button variant="secondary" size="sm" className="table__action--main" iconLeft={<FileText size={16} aria-hidden="true" />}
                                   onClick={() => setReport(recebimento)}>
                                 Relatório
                               </Button>

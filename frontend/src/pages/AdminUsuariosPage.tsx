@@ -15,6 +15,7 @@ import { ErrorState } from '../components/ErrorState'
 import { Modal } from '../components/Modal'
 import { SenhaTemporariaConteudo } from '../components/SenhaTemporariaConteudo'
 import { Spinner } from '../components/Spinner'
+import { RecordPanelHeader } from '../components/TablePanel'
 import { useToast } from '../hooks/useToast'
 
 type Acao = { tipo: 'criar' } | { tipo: 'editar' | 'senha' | 'meu-acesso'; usuario: UsuarioUnidade }
@@ -152,10 +153,9 @@ function UsuariosDaUnidade({ id }: { id?: number }) {
         <Button iconLeft={<Plus size={18} aria-hidden="true" />} onClick={() => abrir({ tipo: 'criar' })}>Novo operador</Button>
       </header>
       <section className="admin-directory" aria-labelledby="usuarios-unidade-titulo">
-        <div className="admin-directory__header admin-users-heading">
-          <h2 id="usuarios-unidade-titulo">Contas cadastradas</h2>
+        <RecordPanelHeader title="Contas cadastradas" titleId="usuarios-unidade-titulo">
           {modoAdmin && <Link className="admin-inline-link" to={`/admin/historico?unidadeId=${id}`}><History size={16} aria-hidden="true" /> Histórico da unidade</Link>}
-        </div>
+        </RecordPanelHeader>
         {usuarios.isLoading && <Spinner label="Carregando usuários..." />}
         {usuarios.isError && <ErrorState message="Não foi possível carregar os usuários." onRetry={() => usuarios.refetch()} />}
         {usuarios.data?.length === 0 && <EmptyState title="Nenhum usuário nesta unidade" />}

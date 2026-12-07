@@ -17,6 +17,8 @@
   margin-bottom: 0;
 }
 
+.panel.report-period { background-color: var(--color-surface-sunken); }
+
 .report-results {
   display: grid;
   gap: var(--space-5);
@@ -60,7 +62,7 @@
 
 .report-disclosure__summary svg {
   flex: none;
-  color: var(--color-primary);
+  color: var(--color-text);
 }
 
 .report-disclosure[open] .report-disclosure__summary > svg {
@@ -166,16 +168,16 @@
   margin-bottom: var(--space-2);
   border-radius: var(--radius-md);
   background-color: var(--color-primary-soft);
-  color: var(--color-primary);
+  color: var(--color-text);
 }
 
 .stat-card--brand .stat-card__icon {
-  background-color: var(--color-primary);
-  color: var(--color-primary-contrast);
+  background-color: var(--color-accent-soft);
+  color: var(--color-accent-text);
 }
 
 .stat-card--brand .stat-card__value {
-  color: var(--color-primary);
+  color: var(--color-text);
 }
 
 .item-row__subtotal {
@@ -195,7 +197,7 @@
   border-radius: var(--radius-md);
   background-color: var(--color-primary-soft);
   font-size: var(--text-sm);
-  color: var(--color-primary);
+  color: var(--color-text);
 }
 
 .items-total strong {

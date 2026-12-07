@@ -10,6 +10,7 @@ export const TELAS = [
   { permissao: 'RESERVAS', rota: '/pedidos/reservas', nome: 'Reservas' },
   { permissao: 'RECEBIMENTOS', rota: '/recebimentos', nome: 'Recebimento de mercadorias' },
   { permissao: 'EXPEDICOES', rota: '/expedicoes', nome: 'Expedição' },
+  { permissao: 'PORTARIA', rota: '/agenda-docas', nome: 'Agenda de docas e portaria' },
   { permissao: 'ESTOQUE', rota: '/estoque', nome: 'Estoque' },
   { permissao: 'MOVIMENTACOES', rota: '/movimentacoes', nome: 'Movimentações' },
   { permissao: 'DADOS_MESTRES', rota: '/configuracoes/dados-mestres/clientes', nome: 'Cadastro de Dados Mestres' },
@@ -22,6 +23,7 @@ export const TELAS_DASHBOARD = [
   { rota: '/dashboard/financeiro', nome: 'Financeiro' },
   { rota: '/dashboard/estoque', nome: 'Acuracidade de estoque' },
   { rota: '/dashboard/operacional', nome: 'Acompanhamento operacional' },
+  { rota: '/dashboard/metas', nome: 'Metas por área' },
 ] as const
 
 export const ROTA_GESTAO_USUARIOS = '/configuracoes/usuarios'
@@ -48,7 +50,7 @@ export const ROTAS_COLETORES_SAIDA = {
 export function temPermissaoTela(usuario: UsuarioLogado | null, permissao: PermissaoTela): boolean {
   if (!usuario || usuario.perfil === 'MASTER') return false
   return usuario.permissoesTelas?.includes(permissao) ?? (usuario.perfil === 'SUPERVISOR'
-    || !['ESTRATEGIAS_EDITAR', 'INTEGRACOES', 'DADOS_MESTRES'].includes(permissao))
+    || !['ESTRATEGIAS_EDITAR', 'INTEGRACOES', 'DADOS_MESTRES', 'PORTARIA'].includes(permissao))
 }
 
 export function identificarTela(rota: string) {
@@ -122,6 +124,8 @@ export function identificarTela(rota: string) {
 
 export function podeAcessarRota(usuario: UsuarioLogado | null, rota: string): boolean {
   const normalizada = rota.replace(/\/+$/, '') || '/'
+  if (normalizada === '/configuracoes/menus') return usuario?.perfil === 'SUPERVISOR'
+  if (normalizada === '/demonstracao') return usuario?.demonstracao === true
   if (normalizada === '/estoque/conciliacao') return usuario?.perfil === 'SUPERVISOR' && temPermissaoTela(usuario, 'ESTOQUE')
   if (normalizada === ROTA_GESTAO_USUARIOS) return podeGerenciarUsuarios(usuario)
   if (normalizada === ROTA_INTEGRACOES) {

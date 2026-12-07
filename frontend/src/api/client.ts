@@ -155,6 +155,30 @@ export function get<T>(path: string, params?: QueryParams): Promise<T> {
   return request<T>('GET', path, { params })
 }
 
+export function getComToken<T>(path: string, tokenExplicito: string, params?: QueryParams): Promise<T> {
+  return request<T>('GET', path, { tokenExplicito, params })
+}
+
+export function postIdempotenteComToken<T>(path: string, tokenExplicito: string, body: unknown): Promise<T> {
+  return request<T>('POST', path, { tokenExplicito, body, idempotente: true })
+}
+
+export async function baixarComprovante(path: string, tokenExplicito?: string) {
+  const token = tokenExplicito ?? obterToken()
+  const resposta = await fetch(buildUrl(path), {
+    cache: 'no-store', headers: token ? { Authorization: `Bearer ${token}` } : {},
+  })
+  if (!resposta.ok) throw new Error('O comprovante não está disponível para este acesso.')
+  const arquivo = await resposta.blob()
+  const extensao = arquivo.type === 'image/png' ? 'png' : arquivo.type === 'image/jpeg' ? 'jpg' : 'pdf'
+  const url = URL.createObjectURL(arquivo)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `comprovante-entrega.${extensao}`
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 export function post<T>(path: string, body?: unknown, params?: QueryParams): Promise<T> {
   return request<T>('POST', path, { body, params })
 }

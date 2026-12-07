@@ -32,6 +32,9 @@ public class Armazem {
     @Column(nullable = false, length = 63, updatable = false)
     public String slug;
 
+    @Column(nullable = false, updatable = false)
+    public boolean demonstracao;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     public TipoArmazem tipo;

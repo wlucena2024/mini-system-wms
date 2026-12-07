@@ -19,7 +19,7 @@ public record UsuarioLogadoResponse(
         TipoArmazem armazemTipo,
         boolean trocaSenhaObrigatoria,
         boolean gerenciaUsuarios,
-        List<PermissaoTela> permissoesTelas) {
+        List<PermissaoTela> permissoesTelas, boolean demonstracao) {
 
     public static UsuarioLogadoResponse from(Usuario usuario) {
         return new UsuarioLogadoResponse(
@@ -33,6 +33,6 @@ public record UsuarioLogadoResponse(
                 usuario.armazem != null ? usuario.armazem.tipo : null,
                 usuario.trocaSenhaObrigatoria,
                 usuario.gerenciaUsuarios,
-                PermissaoTela.listar(usuario));
+                PermissaoTela.listar(usuario), usuario.armazem != null && usuario.armazem.demonstracao);
     }
 }

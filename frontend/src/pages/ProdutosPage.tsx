@@ -382,20 +382,20 @@ export function ProdutosPage() {
 
         {query.isSuccess && produtos.length > 0 && (
             <TablePanel title="Produtos cadastrados" count={produtos.length}>
-              <table className="table">
+              <table className="table table--cards" role="table">
                 <thead>
                 <tr>
-                  <th>Codigo</th>
+                  <th>Código</th>
                   <th>Nome</th>
                   <th>GTIN</th>
                   <th>Unid.</th>
-                  <th className="table__num">Fisico</th>
+                  <th className="table__num">Físico</th>
                   <th className="table__num">Reservado</th>
-                  <th className="table__num">Disponivel</th>
+                  <th className="table__num">Disponível</th>
                   <th className="table__num">Min.</th>
                   <th className="table__num">Preço de venda</th>
-                  <th>Situacao</th>
-                  <th className="table__actions-col">Acoes</th>
+                  <th>Situação</th>
+                  <th className="table__actions-col">Ações</th>
                 </tr>
                 </thead>
                 <tbody>
@@ -404,13 +404,13 @@ export function ProdutosPage() {
                   const temEstoque = produto.saldoFisico > 0
                   return (
                       <tr key={produto.id} className={baixo ? 'row--alert' : undefined}>
-                        <td>{produto.codigo}</td>
-                        <td>{produto.nome}</td>
-                        <td>{produto.ean13 || '—'}</td>
-                        <td>{produto.unidadeSigla}</td>
-                        <td className="table__num">{produto.saldoFisico}</td>
-                        <td className="table__num">{produto.saldoReservado}</td>
-                        <td className="table__num">
+                        <td data-label="Código"><span className="table__identifier">{produto.codigo}</span></td>
+                        <td className="table__identity" data-label="Nome">{produto.nome}</td>
+                        <td data-label="GTIN">{produto.ean13 || '—'}</td>
+                        <td data-label="Unidade">{produto.unidadeSigla}</td>
+                        <td className="table__num" data-label="Físico">{produto.saldoFisico}</td>
+                        <td className="table__num" data-label="Reservado">{produto.saldoReservado}</td>
+                        <td className="table__num" data-label="Disponível">
                           {produto.saldoDisponivel}
                           {baixo && (
                               <span className="badge badge--warning" style={{ marginLeft: 8 }}>
@@ -418,9 +418,9 @@ export function ProdutosPage() {
                         </span>
                           )}
                         </td>
-                        <td className="table__num">{produto.estoqueMinimo ?? '-'}</td>
-                        <td className="table__num">{formatarMoeda(produto.precoVenda)}</td>
-                        <td>
+                        <td className="table__num" data-label="Mínimo">{produto.estoqueMinimo ?? '-'}</td>
+                        <td className="table__num" data-label="Preço de venda">{formatarMoeda(produto.precoVenda)}</td>
+                        <td data-label="Situação">
                           <StatusBadge status={produto.ativo ? 'ATIVO' : 'INATIVO'} />
 
                         </td>

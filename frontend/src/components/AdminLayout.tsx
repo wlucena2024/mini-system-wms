@@ -1,6 +1,7 @@
 import { ArrowLeftRight, History, LogOut, ShieldCheck, Warehouse } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
+import { AlternarTema } from './AlternarTema'
 import { Button } from './Button'
 
 /** Casca da área do administrador geral: cabeçalho simples com usuário e Sair. */
@@ -23,6 +24,7 @@ export function AdminLayout() {
               <span>{usuario.nome}</span>
             </div>
           )}
+          <AlternarTema />
           <Button
             variant="ghost"
             size="sm"

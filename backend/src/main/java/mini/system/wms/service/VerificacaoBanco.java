@@ -18,6 +18,8 @@ public class VerificacaoBanco {
                     ('endereco_estoque'), ('saldo_endereco'), ('reserva_endereco'), ('movimento_endereco'),
                     ('tarefa_pedido'), ('retorno_estoque'), ('transferencia_estoque'), ('recebimento_transferencia'),
                     ('carga_transporte'), ('carga_expedicao'), ('carga_evento'), ('carga_volume_leitura'),
+                    ('estrategia_rastreio'), ('doca_operacional'), ('agenda_doca'), ('comprovante_entrega'),
+                    ('portal_cliente_acesso'), ('solicitacao_devolucao'), ('solicitacao_devolucao_item'),
                     ('entidade_mestre'), ('previsao_recebimento'), ('previsao_recebimento_item'), ('ciclo_inventario'), ('lote_estoque'), ('saldo_lote'), ('reserva_lote'), ('movimento_lote'), ('decisao_lote'), ('realocacao_reserva_lote')) as esperada(nome)
                 where not exists (
                     select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -27,6 +29,7 @@ public class VerificacaoBanco {
             ) and not exists (
                 select 1 from (values ('produto','custo_medio_unitario'), ('volume_checkout','caixa_fechada'),
                     ('carga_transporte','conferencia_obrigatoria'), ('carga_transporte','carregamento_concluido_em'),
+                    ('carga_transporte','rastreio_interno'), ('retorno_estoque','solicitacao_id'),
                     ('carga_transporte','carregamento_concluido_por'), ('integracao_chave','transportadora_id'),
                     ('onda_separacao_pedido','caixa_codigo'), ('carga_evento','ocorrido_em'), ('carga_evento','evento_externo_id'),
                     ('integracao_destino','excluido_em'), ('usuario','funcao_separador'), ('usuario','funcao_conferente'),

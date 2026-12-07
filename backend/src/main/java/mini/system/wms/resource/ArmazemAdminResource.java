@@ -64,6 +64,14 @@ public class ArmazemAdminResource {
         return Response.created(URI.create("/api/admin/armazens/" + criado.id())).entity(criado).build();
     }
 
+    @POST @Path("/demonstracao") @Consumes(MediaType.WILDCARD)
+    public Response criarDemonstracao() {
+        var criada = service.criarDemonstracao();
+        registrar(Acao.UNIDADE_CRIADA, criada.unidade());
+        return Response.created(URI.create("/api/admin/armazens/" + criada.unidade().id())).entity(criada)
+                .header("Cache-Control", "no-store").build();
+    }
+
     @PUT
     @Path("/{id}")
     @Operation(summary = "Edita os dados do armazém/loja")

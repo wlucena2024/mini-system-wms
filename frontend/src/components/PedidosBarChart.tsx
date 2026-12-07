@@ -12,7 +12,7 @@ import {
 import { EmptyState } from './EmptyState'
 
 // Azul-marinho para pedidos físicos e laranja para pedidos virtuais.
-const FISICO = { de: 'var(--color-chart-navy-light)', ate: 'var(--color-primary)' }
+const FISICO = { de: 'var(--color-chart-navy-light)', ate: 'var(--color-chart-navy)' }
 const VIRTUAL = { de: 'var(--color-chart-orange-light)', ate: 'var(--color-accent)' }
 
 interface BarraDados {

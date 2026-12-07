@@ -1,7 +1,7 @@
 const segmentosReservados = new Set([
-  'admin', 'api', 'q', 'assets', 'auth', 'login', 'coletor', 'alterar-senha', 'configuracoes', 'alertas',
-  'cargas', 'catalogo', 'dashboard', 'enderecos', 'estoque', 'estrategias', 'expedicoes', 'fila-operacional',
-  'financeiro', 'integracao', 'integracoes', 'inventarios', 'lotes', 'movimentacoes', 'pedidos', 'produtos',
+  'admin', 'api', 'q', 'assets', 'auth', 'login', 'coletor', 'alterar-senha', 'configuracoes', 'alertas', 'agenda-docas', 'portal-cliente',
+  'cargas', 'catalogo', 'dashboard', 'demonstracao', 'enderecos', 'estoque', 'estrategias', 'expedicoes', 'fila-operacional',
+  'financeiro', 'integracao', 'integracoes', 'inventarios', 'lotes', 'menu', 'movimentacoes', 'pedidos', 'produtos',
   'recebimentos', 'retornos', 'transferencias', 'unidades', 'usuarios',
 ])
 
